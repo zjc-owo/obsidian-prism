@@ -1063,6 +1063,43 @@
       }
     };
 
+    const CONV_ERR_SEL =
+      '[data-testid="agent-error-banner"], [data-testid="error-message"], .ag-cs-thinking-spark[data-state="error"], [data-testid="agent-error"], [role="alert"][data-error="true"]';
+    const SUBAGENT_TAB_SEL = '[data-testid="subagent-tab-conversation"]';
+    const seenConvErrNodes = typeof WeakSet === 'function' ? new WeakSet() : null;
+    const isVisibleErrNode = (el) => {
+      if (!el || el.hidden === true || !isConn(el)) return false;
+      const st = el.style;
+      if (st && (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0')) return false;
+      if (closestOf(el, '[hidden], .hidden')) return false;
+      if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) return false;
+      return true;
+    };
+    const consumeFreshConvError = (d, formalViews) => {
+      if (!d) return false;
+      const scopes = formalViews && formalViews.length > 0 ? formalViews : [];
+      if (scopes.length === 0 && qsa(d, '[data-testid="conversation-view"]').length === 0) {
+        scopes.push(d);
+      }
+      let hit = false;
+      for (let i = 0; i < scopes.length; i++) {
+        const sc = scopes[i];
+        if (!sc || (sc !== d && !isVisibleErrNode(sc))) continue;
+        const nodes = qsa(sc, CONV_ERR_SEL);
+        for (let j = 0; j < nodes.length; j++) {
+          const n = nodes[j];
+          if (closestOf(n, SUBAGENT_TAB_SEL) || closestOf(n, '.agy-home')) continue;
+          if (!isVisibleErrNode(n)) continue;
+          if (seenConvErrNodes) {
+            if (seenConvErrNodes.has(n)) continue;
+            seenConvErrNodes.add(n);
+          }
+          hit = true;
+        }
+      }
+      return hit;
+    };
+
     const syncHeroCCaustics = (measuredHeaders) => {
       const d = docOf();
       const now = nowOf();
@@ -1116,10 +1153,7 @@
         wasRunning = false;
         const elapsed = runStartAt > 0 ? now - runStartAt : 0;
         runStartAt = 0;
-        const errDom = qs(
-          d,
-          '[data-testid="conversation-view"] [data-testid="agent-error-banner"], [data-testid="conversation-view"] [data-testid="error-message"]'
-        );
+        const errDom = consumeFreshConvError(d, views);
         if (errDom) {
           notifyMascot('streamDone', { error: true, durationMs: elapsed });
         } else {

@@ -777,13 +777,22 @@
     return null;
   };
 
+  const isCheapRunningHandleValid = (el, scope) => {
+    if (!el || el.hidden === true || el[K_IC] !== true) return false;
+    const st = el.style;
+    if (st && (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0')) return false;
+    if (typeof el.nodeType !== 'number' || !isFn(el.matches) || !el.matches(RUNNING_IND_SEL)) return false;
+    if (cl(el, SUBAGENT_TAB_SEL) || cl(el, '[hidden], .hidden')) return false;
+    return isWithinRunningScope(el, scope);
+  };
+
   function isConvRunning(skipSyncVis = false, scopeEl = null) {
     if (typeof D === 'undefined' || !D) return false;
     const scope = scopeEl && isFn(scopeEl.querySelectorAll) ? scopeEl : D;
     const now = typeof performance !== 'undefined' && isFn(performance.now) ? performance.now() : Date.now();
     if (cachedRunningScope === scope && cachedRunningAt >= 0 && Math.abs(now - cachedRunningAt) < 200) {
       if (!cachedRunningVal) return false;
-      if (isLiveRunningIndicator(cachedRunningEl, skipSyncVis, scope)) return true;
+      if (isCheapRunningHandleValid(cachedRunningEl, scope)) return true;
     }
     if (cachedRunningScope === scope && isLiveRunningIndicator(cachedRunningEl, skipSyncVis, scope)) {
       cachedRunningVal = true;
@@ -2163,6 +2172,7 @@
     const modelPanelNow = isFullSync || flags.c || flags.o ? qs(D, MODEL_PANEL_SEL) : null;
     const modelOverlayChanged = !!(flags.o) && (!!modelPanelNow || hadModelPanelOpen);
     const cPlan = isFullSync || flags.c || modelOverlayChanged ? measureCrabClearanceAll() : null;
+    if (isFullSync || flags.f || flags.r || flags.c || flags.t) cachedRunningAt = -1;
     const checkCaustics = !!(flags.f || flags.cf || flags.r);
     return { inHome, inHero, formalConv, curCascadeId, isConvSwap, isAsyncConvEntry, homeComposerSampled, convInputRect, sidebarSnap, visibleChangedHeaders, lensOverlays, caretList, modelPanelNow, modelOverlayChanged, cPlan, checkCaustics };
   };
@@ -2230,9 +2240,6 @@
     const prevWasInHome = streamChoreoCtl.heroState.wasInHome;
     const prevWasInConv = streamChoreoCtl.heroState.wasInFormalConv;
     const effectiveFull = !!(forceFull || flags.f);
-    if (effectiveFull || flags.c || flags.r || flags.l || flags.cf || flags.tk) {
-      cachedRunningAt = -1;
-    }
 
     // ── Phase 1: Pure Measure ──
     const measured = measureSyncPhase(flags, effectiveFull);
@@ -2501,7 +2508,8 @@
   const onWinPointerMove = (ev) => {
     try {
       wakeWinBlur();
-      if (destroyed || D.hidden || ga(de(), BLUR_ATTR) === '1') return;
+      const hasRealFocus = !isFn(D.hasFocus) || Boolean(D.hasFocus());
+      if (destroyed || D.hidden || !hasRealFocus || ga(de(), BLUR_ATTR) === '1') return;
       const x = Number(ev?.clientX), y = Number(ev?.clientY);
       if (Number.isFinite(x) && Number.isFinite(y)) {
         lastPointerPos.x = x;
@@ -2866,10 +2874,11 @@
   const CARET_LISTENERS = 'keyup:1|mouseup:0|input:1|selectionchange:1|focusin:0|focusout:0|scroll:0|compositionupdate:1|compositionend:1'.split('|');
   const DOC_LISTENERS = [
     ['pointerdown', onDocPointerDown, CAP_PASSIVE],
-    ['pointerleave', onDocPointerLeave, { passive: true }],
     ['transitionend', onDocTransitionEnd, CAP_PASSIVE],
     ['visibilitychange', onDocVisibilityChange, true],
   ];
+  let pointerLeaveRoot = null;
+  const POINTER_LEAVE_OPT = { passive: true };
   let caretListenersBound = false;
   const syncCaretListeners = (enabled) => {
     const want = !!(enabled && !destroyed && lifecycleStarted);
@@ -2924,6 +2933,10 @@
     axO = axE = null;
     syncCaretListeners(false);
     for (const [ev, fn, opt] of DOC_LISTENERS) safe(() => D.removeEventListener(ev, fn, opt));
+    if (pointerLeaveRoot) {
+      safe(() => pointerLeaveRoot.removeEventListener('pointerleave', onDocPointerLeave, POINTER_LEAVE_OPT));
+      pointerLeaveRoot = null;
+    }
     if (isFn(W.removeEventListener)) for (const [ev, fn, opt] of WIN_LISTENERS) safe(() => W.removeEventListener(ev, fn, opt));
     safe(() => motionBinding?.unbind?.()); motionBinding = null;
     safe(() => pulseBridgeInst?.destroy?.()); pulseBridgeInst = null;
@@ -2968,6 +2981,10 @@
       attributeFilter: ['class', 'hidden', 'aria-expanded', 'data-state', 'data-ag-queued-act', 'data-selected', 'data-cascade-id', 'data-ag-prism-host-i18n', 'data-ag-prism-mode', 'data-ag-prism-wallpaper', 'data-has-browser-hole', 'data-has-drawer-browser-hole'],
     });
     for (const [evName, handler, opts] of DOC_LISTENERS) D.addEventListener(evName, handler, opts);
+    if (isFn(root.addEventListener)) {
+      root.addEventListener('pointerleave', onDocPointerLeave, POINTER_LEAVE_OPT);
+      pointerLeaveRoot = root;
+    }
     syncCaretListeners(cfg.smoothCaret !== false);
     if (isFn(W.addEventListener)) {
       for (const [evName, handler, opts] of WIN_LISTENERS) W.addEventListener(evName, handler, opts);
