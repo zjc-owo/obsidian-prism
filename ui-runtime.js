@@ -2482,15 +2482,26 @@
       }
     } catch {}
   };
-  const wakeWinBlur = () => {
+  const refreshBlurTimerOnly = (t) => {
+    if (blurTm && t - lbr < 400) return;
+    lbr = t;
+    if (blurTm) { CT(blurTm); blurTm = 0; }
+    onWinBlur();
+  };
+  const wakeWinBlur = (allowUnblur = true) => {
     try {
+      if (destroyed || D.hidden) return;
       const hasA = ha(de(), BLUR_ATTR);
       if (!hasA && !blurTm) return;
+      const hasRealFocus = !isFn(D.hasFocus) || Boolean(D.hasFocus());
       const t = performance.now();
+      if (!allowUnblur || !hasRealFocus) {
+        refreshBlurTimerOnly(t);
+        return;
+      }
       if (!hasA && blurTm && t - lbr < 400) return;
       lbr = t;
       clearWinBlur();
-      if (typeof document.hasFocus === 'function' && !document.hasFocus()) onWinBlur();
     } catch {}
   };
   function onWinBlur() {
@@ -2515,9 +2526,14 @@
   }
   const onWinPointerMove = (ev) => {
     try {
-      wakeWinBlur();
+      if (destroyed || D.hidden) return;
       const hasRealFocus = !isFn(D.hasFocus) || Boolean(D.hasFocus());
-      if (destroyed || D.hidden || !hasRealFocus || ga(de(), BLUR_ATTR) === '1') return;
+      if (!hasRealFocus) {
+        wakeWinBlur(false);
+        return;
+      }
+      wakeWinBlur(true);
+      if (ga(de(), BLUR_ATTR) === '1') return;
       const x = Number(ev?.clientX), y = Number(ev?.clientY);
       if (Number.isFinite(x) && Number.isFinite(y)) {
         lastPointerPos.x = x;

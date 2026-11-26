@@ -155,10 +155,6 @@
     0 30px 60px -14px rgba(0, 0, 0, 0.78);
   --focus-glow: 0 0 0 3px rgba(91, 137, 214, 0.14);
 
-  /* Quiet neutral silver-grey ASCII ripple floor */
-  --ag-v2-ripple-ink: rgb(146, 148, 156);
-  --ag-v2-ripple-wave: rgb(214, 218, 228);
-
   /* Low-saturation Slate Cobalt -> Iris heatmap levels (0..5)，0 级退隐 */
   --ag-v2-heat-0: rgba(255, 255, 255, 0.04);
   --ag-v2-heat-1: rgba(91, 137, 214, 0.2);
@@ -254,9 +250,6 @@
     0 0 0 1px rgba(15, 23, 42, 0.10);
   --focus-glow: 0 0 0 3px rgba(37, 99, 235, 0.16);
 
-  --ag-v2-ripple-ink: rgb(100, 116, 139);
-  --ag-v2-ripple-wave: rgb(37, 99, 235);
-
   --ag-v2-heat-0: rgba(15, 23, 42, 0.055);
   --ag-v2-heat-1: rgba(37, 99, 235, 0.22);
   --ag-v2-heat-2: rgba(37, 99, 235, 0.42);
@@ -349,9 +342,6 @@
     0 2px 6px rgba(2, 4, 10, 0.55),
     0 20px 48px -8px rgba(1, 3, 10, 0.78);
   --focus-glow: 0 0 0 3px rgba(102, 157, 246, 0.16);
-
-  --ag-v2-ripple-ink: rgb(116, 134, 186);
-  --ag-v2-ripple-wave: rgb(146, 178, 255);
 
   --ag-v2-heat-0: rgba(148, 168, 224, 0.06);
   --ag-v2-heat-1: rgba(102, 157, 246, 0.25);
@@ -446,9 +436,6 @@
     0 18px 42px -8px rgba(18, 26, 52, 0.14);
   --focus-glow: 0 0 0 3px rgba(59, 120, 231, 0.14);
 
-  --ag-v2-ripple-ink: rgb(88, 106, 152);
-  --ag-v2-ripple-wave: rgb(76, 125, 246);
-
   --ag-v2-heat-0: rgba(30, 46, 90, 0.06);
   --ag-v2-heat-1: rgba(59, 120, 231, 0.22);
   --ag-v2-heat-2: rgba(59, 120, 231, 0.45);
@@ -520,8 +507,6 @@
     0 18px 42px -12px rgba(0, 0, 0, 0.62);
   --focus-glow: 0 0 0 3px rgba(217, 119, 87, 0.14);
 
-  --ag-v2-ripple-ink: rgb(180, 174, 162);
-  --ag-v2-ripple-wave: rgb(217, 119, 87);
   --ag-v2-heat-0: rgba(245, 240, 230, 0.055);
   --ag-v2-heat-1: rgba(217, 119, 87, 0.24);
   --ag-v2-heat-2: rgba(217, 119, 87, 0.44);
@@ -615,8 +600,6 @@
     0 0 0 1px rgba(42, 32, 20, 0.10);
   --focus-glow: 0 0 0 3px rgba(201, 100, 66, 0.16);
 
-  --ag-v2-ripple-ink: rgb(118, 110, 96);
-  --ag-v2-ripple-wave: rgb(201, 100, 66);
   --ag-v2-heat-0: rgba(42, 32, 20, 0.055);
   --ag-v2-heat-1: rgba(201, 100, 66, 0.22);
   --ag-v2-heat-2: rgba(201, 100, 66, 0.44);

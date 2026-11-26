@@ -366,6 +366,7 @@
       }
       runningCidMap.clear();
       expirableClasses.clear();
+      runBaselineErrs.clear();
       for (const id of transientTimers) CT(id);
       transientTimers.clear();
     };
@@ -1066,7 +1067,10 @@
     const CONV_ERR_SEL =
       '[data-testid="agent-error-banner"], [data-testid="error-message"], .ag-cs-thinking-spark[data-state="error"], [data-testid="agent-error"], [role="alert"][data-error="true"]';
     const SUBAGENT_TAB_SEL = '[data-testid="subagent-tab-conversation"]';
-    const seenConvErrNodes = typeof WeakSet === 'function' ? new WeakSet() : null;
+    // Per-run baseline snapshot of already-visible error nodes (Map<Element, signature>).
+    // Prevents stale visible banners from polluting subsequent normal runs while allowing
+    // reused DOM banners that hide/clear or change text to report fresh failures accurately.
+    const runBaselineErrs = new Map();
     const isVisibleErrNode = (el) => {
       if (!el || el.hidden === true || !isConn(el)) return false;
       const st = el.style;
@@ -1075,13 +1079,17 @@
       if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) return false;
       return true;
     };
-    const consumeFreshConvError = (d, formalViews) => {
-      if (!d) return false;
+    const errNodeSignature = (n) => {
+      const txt = typeof n?.textContent === 'string' ? n.textContent.trim().slice(0, 160) : '';
+      return `${txt}|${ga(n, 'data-state') || ''}|${ga(n, 'data-error') || ''}|${ga(n, 'aria-label') || ''}`;
+    };
+    const collectVisibleConvErrors = (d, formalViews) => {
+      const found = new Map();
+      if (!d) return found;
       const scopes = formalViews && formalViews.length > 0 ? formalViews : [];
       if (scopes.length === 0 && qsa(d, '[data-testid="conversation-view"]').length === 0) {
         scopes.push(d);
       }
-      let hit = false;
       for (let i = 0; i < scopes.length; i++) {
         const sc = scopes[i];
         if (!sc || (sc !== d && !isVisibleErrNode(sc))) continue;
@@ -1090,12 +1098,35 @@
           const n = nodes[j];
           if (closestOf(n, SUBAGENT_TAB_SEL) || closestOf(n, '.agy-home')) continue;
           if (!isVisibleErrNode(n)) continue;
-          if (seenConvErrNodes) {
-            if (seenConvErrNodes.has(n)) continue;
-            seenConvErrNodes.add(n);
-          }
+          found.set(n, errNodeSignature(n));
+        }
+      }
+      return found;
+    };
+    const snapshotBaselineConvErrors = (d, formalViews) => {
+      runBaselineErrs.clear();
+      for (const [n, sig] of collectVisibleConvErrors(d, formalViews)) {
+        runBaselineErrs.set(n, sig);
+      }
+    };
+    const pruneHiddenBaselineErrors = (d, formalViews) => {
+      if (runBaselineErrs.size === 0) return;
+      const visibleNow = collectVisibleConvErrors(d, formalViews);
+      for (const n of [...runBaselineErrs.keys()]) {
+        if (!visibleNow.has(n)) runBaselineErrs.delete(n);
+      }
+    };
+    const consumeFreshConvError = (d, formalViews) => {
+      const visibleNow = collectVisibleConvErrors(d, formalViews);
+      let hit = false;
+      for (const [n, sig] of visibleNow) {
+        if (!runBaselineErrs.has(n) || runBaselineErrs.get(n) !== sig) {
           hit = true;
         }
+      }
+      runBaselineErrs.clear();
+      for (const [n, sig] of visibleNow) {
+        runBaselineErrs.set(n, sig);
       }
       return hit;
     };
@@ -1146,9 +1177,13 @@
         runInit = true;
         wasRunning = runningNow;
         runStartAt = runningNow ? now : 0;
+        snapshotBaselineConvErrors(d, views);
       } else if (runningNow && !wasRunning) {
         wasRunning = true;
         runStartAt = now;
+        snapshotBaselineConvErrors(d, views);
+      } else if (runningNow && wasRunning) {
+        pruneHiddenBaselineErrors(d, views);
       } else if (!runningNow && wasRunning) {
         wasRunning = false;
         const elapsed = runStartAt > 0 ? now - runStartAt : 0;
@@ -1173,6 +1208,8 @@
             notifyMascot('vial-high', { fraction: 0.8 });
           }
         }
+      } else if (!runningNow) {
+        pruneHiddenBaselineErrors(d, views);
       }
     };
 

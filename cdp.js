@@ -8067,6 +8067,11 @@ const LEGACY_RETIRED_CLEANUP = Object.freeze({
     'data-ag-cs-dark-aura',
     'data-ag-cs-dark-aura-style',
   ],
+  nodeAttrs: [
+    'data-ag-cs-conv-ripple',
+    'data-ag-cs-conv-ripple-host',
+    'data-ag-cs-prism-cv',
+  ],
 });
 
 function buildLegacyRetiredCleanupSnippet(w = 'window', d = 'document', g = 'globalThis') {
@@ -8083,6 +8088,10 @@ function buildLegacyRetiredCleanupSnippet(w = 'window', d = 'document', g = 'glo
     .filter((a) => a.startsWith('data-ag-'))
     .map((a) => a.slice(8));
   const aRest = LEGACY_RETIRED_CLEANUP.htmlAttrs.filter((a) => !a.startsWith('data-ag-'));
+  const nCs = LEGACY_RETIRED_CLEANUP.nodeAttrs
+    .filter((a) => a.startsWith('data-ag-cs-'))
+    .map((a) => a.slice(11));
+  const nRest = LEGACY_RETIRED_CLEANUP.nodeAttrs.filter((a) => !a.startsWith('data-ag-cs-'));
   const sel = JSON.stringify(LEGACY_RETIRED_CLEANUP.selectors);
   const parts = [
     ...(pPrism.length ? [`..._x(${JSON.stringify(pPrism.join(','))},'__agPrism')`] : []),
@@ -8093,66 +8102,75 @@ function buildLegacyRetiredCleanupSnippet(w = 'window', d = 'document', g = 'glo
     ...(aAg.length ? [`..._x(${JSON.stringify(aAg.join(','))},'data-ag-')`] : []),
     ...aRest.map((a) => JSON.stringify(a)),
   ];
-  return `try{const _x=(s,p)=>s.split(',').map((v)=>p+v),_r=${d}.documentElement;for(const k of[${parts.join(',')}]){try{${w}[k]?.destroy?.();}catch{}try{if(${g}[k]&&${g}[k]!==${w}[k])${g}[k]?.destroy?.();}catch{}try{delete ${w}[k];}catch{}try{delete ${g}[k];}catch{}}try{${d}.querySelectorAll?.(${sel})?.forEach?.((n)=>n.remove?.());}catch{}if(_r)for(const a of[${attrParts.join(',')}])try{_r.removeAttribute?.(a);}catch{}}catch{}`;
+  const nodeAttrParts = [
+    ...(nCs.length ? [`..._x(${JSON.stringify(nCs.join(','))},'data-ag-cs-')`] : []),
+    ...nRest.map((a) => JSON.stringify(a)),
+  ];
+  return `try{const _x=(s,p)=>s.split(',').map(v=>p+v),_r=${d}.documentElement,_t=o=>{if(o&&typeof o=='object')for(const f of'unmount,teardown,destroy'.split(','))if(typeof o[f]=='function'){try{o[f]()}catch{}return}},_u=o=>{_t(o);try{_t(o?.getInstance?.())}catch{}},_z=c=>{try{(c.getContext?.('webgl2')||c.getContext?.('webgl'))?.getExtension?.('WEBGL_lose_context')?.loseContext?.()}catch{}try{c.width=c.height=0}catch{}};for(const k of[${parts.join(',')}]){const a=${w}[k],b=${g}[k];_u(a);if(b&&b!==a)_u(b);try{delete ${w}[k]}catch{}try{delete ${g}[k]}catch{}}try{for(const n of ${d}.querySelectorAll?.(${sel})||[]){if(n.tagName=='CANVAS')_z(n);else for(const c of n.querySelectorAll?.('canvas')||[])_z(c);n.remove?.()}}catch{}if(_r)for(const a of[${attrParts.join(',')}])try{_r.removeAttribute?.(a)}catch{}for(const a of[${nodeAttrParts.join(',')}])try{_r?.removeAttribute?.(a);for(const n of ${d}.querySelectorAll?.('['+a+']')||[])n.removeAttribute?.(a)}catch{}}catch{}`;
 }
+
+// legacy compat probe for in-memory old daemon, safe to drop after v1.1.0
+const PERIODIC_PICKER_MODULE_FILES = Object.freeze([]);
+function shouldEnablePeriodicPicker() {
+  return false;
+}
+function buildPeriodicPickerExpression() {
+  return '';
+}
+const PERIODIC_PICKER_REMOVE_EXPRESSION = `(() => { ${buildLegacyRetiredCleanupSnippet('window', 'document', 'globalThis')} return { ok: true, status: 'off' }; })()`;
 
 let _configRefreshTemplate = '';
 
 function getConfigRefreshTemplate() {
   if (_configRefreshTemplate) return _configRefreshTemplate;
   const rawTpl = `(() => {
-    const W = window, D = document, G = globalThis, R = D.documentElement, cfg = __AG_REF_CFG__;
-    const api = W.__agPrism || W.__agClaudeStyle;
+    const W = window, D = document, G = globalThis, R = D.documentElement, P = '__agPrism', cfg = __AG_REF_CFG__;
+    const Q = (s) => D.querySelectorAll?.(s) || [], RA = (e, a) => { try { e?.removeAttribute?.(a); } catch {} };
+    const api = W[P] || W.__agClaudeStyle;
     if (api && api.version === __AG_REF_VER__ && api.codeHash === __AG_REF_HASH__ && typeof api.refreshConfig === 'function') {
       ${buildLegacyRetiredCleanupSnippet('W', 'D', 'G')}
       const applied = api.refreshConfig(cfg);
       if (applied === false) return { refreshed: true, skippedStale: true, version: api.version };
       const ec = api.getState?.()?.cfg || cfg;
-      for (const k of ['__agPrismTelemetry','__agPrismEffortSlider','__agPrismThought','__agPrismInlineDiff']) { try { W[k]?.sync?.(ec); } catch {} }
-      if (ec?.omniModule === 'off') { try { W.__agPrismOmni?.destroy?.(); } catch {} }
-      else { try { W.__agPrismOmni?.sync?.(ec, W.__agPrismOmniServerMeta || null); } catch {} }
+      for (const k of 'Telemetry,EffortSlider,Thought,InlineDiff'.split(',')) { try { W[P + k]?.sync?.(ec); } catch {} }
+      const om = W[P + 'Omni'], sb = W[P + 'Sidebar'], hi = W[P + 'HostI18n'];
+      if (ec?.omniModule === 'off') { try { om?.destroy?.(); } catch {} }
+      else { try { om?.sync?.(ec, W[P + 'OmniServerMeta'] || null); } catch {} }
+      try { sb?.sync?.(ec, W[P + 'SidebarMeta'] || null); } catch {}
       if (ec?.sidebarStudio !== 'on') {
-        try { W.__agPrismSidebar?.sync?.(ec, W.__agPrismSidebarMeta || null); } catch {}
-        try { W.__agPrismSidebar?.destroy?.(); } catch {}
-        try { delete W.__agPrismSidebar; } catch {}
-        if (R) for (const a of 'data-ag-prism-mode,data-ag-prism-chat-kind,data-ag-prism-chat-telemetry,data-ag-cs-space,data-ag-cs-space-palette,data-ag-cs-space-accent'.split(',')) try { R.removeAttribute(a); } catch {}
-      } else {
-        try { W.__agPrismSidebar?.sync?.(ec, W.__agPrismSidebarMeta || null); } catch {}
+        try { sb?.destroy?.(); } catch {}
+        try { delete W[P + 'Sidebar']; } catch {}
+        if (R) for (const a of 'prism-mode,prism-chat-kind,prism-chat-telemetry,cs-space,cs-space-palette,cs-space-accent'.split(',')) RA(R, 'data-ag-' + a);
       }
       try {
         const hm = ec?.hostLocalization, hl = ec?.language;
         const nl = String((typeof navigator !== 'undefined' && ((navigator.languages && navigator.languages[0]) || navigator.language)) || '').trim();
-        if (hm === 'off') W.__agPrismHostI18n?.setMode?.('off');
-        else if (hm === 'on') W.__agPrismHostI18n?.setMode?.('on');
-        else if ((hl && hl !== 'zh-CN' && hl !== 'auto') || ((!hl || hl === 'auto') && nl && !/^zh(?:$|-(?:cn|hans|sg)(?:-|$))/i.test(nl))) W.__agPrismHostI18n?.destroy?.();
-        else W.__agPrismHostI18n?.setMode?.('auto');
+        if (hm === 'off' || hm === 'on') hi?.setMode?.(hm);
+        else if ((hl && hl !== 'zh-CN' && hl !== 'auto') || ((!hl || hl === 'auto') && nl && !/^zh(?:$|-(?:cn|hans|sg)(?:-|$))/i.test(nl))) hi?.destroy?.();
+        else hi?.setMode?.('auto');
       } catch {}
       if (ec?.mascot === 'off' || ec?.mascot === false) {
         try {
           try { W.__agDualMascotRig?.dispose?.(); } catch {}
-          try { (W.__agPrism || W.__agClaudeStyle)?.sync?.(); } catch {}
-          D.querySelectorAll?.('.ag-cs-crab,.ag-cs-dual-stage,.ag-cs-crab-stage,.ag-cs-mascot-stage,.ag-v2-mascot-stage,.ag-v2-habitat-prop').forEach((n) => {
-            try { n.__agMascotApi?.dispose?.(); } catch {}
-            n.remove?.();
-          });
-          D.querySelectorAll?.('[data-ag-cs-crab-anchor]').forEach((n) => n.removeAttribute?.('data-ag-cs-crab-anchor'));
-          R?.removeAttribute?.('data-ag-cs-has-crab');
-          R?.removeAttribute?.('data-ag-cs-mascot-drag');
-          for (const k of ['__agDualMascotRig','__agPrismMascotArt']) { delete W[k]; delete G[k]; }
+          try { api.sync?.(); } catch {}
+          for (const n of Q('.ag-cs-crab,.ag-cs-dual-stage,.ag-cs-crab-stage,.ag-cs-mascot-stage,.ag-v2-mascot-stage,.ag-v2-habitat-prop')) { try { n.__agMascotApi?.dispose?.(); } catch {} n.remove?.(); }
+          for (const n of Q('[data-ag-cs-crab-anchor]')) RA(n, 'data-ag-cs-crab-anchor');
+          RA(R, 'data-ag-cs-has-crab'); RA(R, 'data-ag-cs-mascot-drag');
+          for (const k of ['__agDualMascotRig', P + 'MascotArt']) { delete W[k]; delete G[k]; }
         } catch {}
       }
       if (ec?.homeLayout && ec.homeLayout !== 'studio') {
         try {
-          (W.__agPrism || W.__agClaudeStyle)?.detachHomeStudio?.();
+          api.detachHomeStudio?.();
           D.getElementById?.('ag-prism-studio-v101-css')?.remove?.();
-          D.querySelectorAll?.('.ag-cs-home-panel-seat,.ag-cs-home-panel')?.forEach?.((n) => n.remove());
-          R?.removeAttribute?.('data-ag-prism-scope');
-          for (const k of ['__agPrismHomeStudioPanel','__agHomeStudioPanel']) { delete W[k]; delete G[k]; }
+          for (const n of Q('.ag-cs-home-panel-seat,.ag-cs-home-panel')) n.remove?.();
+          RA(R, 'data-ag-prism-scope');
+          for (const k of [P + 'HomeStudioPanel', '__agHomeStudioPanel']) { delete W[k]; delete G[k]; }
         } catch {}
       }
       if (R) {
         if (ec?.thoughtTranslate && ec.thoughtTranslate !== 'off') R.setAttribute('data-ag-prism-thought-view', ec.thoughtView === 'bilingual' ? 'bilingual' : 'immersive');
-        else R.removeAttribute('data-ag-prism-thought-view');
+        else RA(R, 'data-ag-prism-thought-view');
         R.setAttribute('data-ag-prism-sidebar-studio', ec?.sidebarStudio === 'on' ? 'on' : 'off');
       }
       return { refreshed: true, version: api.version };
@@ -12422,6 +12440,11 @@ module.exports = {
   shouldEnableHomeStudio,
   buildHomeStudioChannelExpression,
   HOME_STUDIO_REMOVE_EXPRESSION,
+  // legacy compat probe for in-memory old daemon, safe to drop after v1.1.0
+  PERIODIC_PICKER_MODULE_FILES,
+  shouldEnablePeriodicPicker,
+  buildPeriodicPickerExpression,
+  PERIODIC_PICKER_REMOVE_EXPRESSION,
   isSafeV2SidebarClientSource,
 };
 
