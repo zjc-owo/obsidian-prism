@@ -1892,6 +1892,22 @@ test('dual-mascot-rig focus latch wb reconciles across missing focus events, no-
       env.stage.dispose();
     }
   }
+
+  // 6) Regression: child iframe focus triggers window.blur while doc.hasFocus() remains true -> must NOT latch wb=true or pause heartbeat
+  {
+    const env = createRealRigFocusEnv({ withHasFocus: true, initialFocused: true });
+    try {
+      assert.equal(env.stage.getLayoutSnapshot().perf.timerIntervalMs, 100);
+      env.setFocused(true);
+      env.mockWin.dispatch('blur');
+      const snap = env.stage.getLayoutSnapshot();
+      assert.equal(snap.dozing, false, 'window.blur while doc.hasFocus()===true (child iframe focus) must not doze');
+      assert.equal(snap.perf.timerIntervalMs, 100, 'window.blur while doc.hasFocus()===true must keep heartbeat running');
+      assert.equal(snap.perf.timerPaused, false, 'window.blur while doc.hasFocus()===true must not pause timer');
+    } finally {
+      env.stage.dispose();
+    }
+  }
 });
 
 test('stream-choreography emits streamDone({ error: true }) for legacy error selectors and reused banners without stale pollution, while ignoring hidden/subagent errors', () => {
@@ -2115,6 +2131,101 @@ test('stream-choreography emits streamDone({ error: true }) for legacy error sel
   assert.ok(observedErrors.size > 0);
   ctl.clearTransientTimers();
   assert.equal(observedErrors.size, 0, 'Teardown must release the error observer targets');
+
+  // 7) Idle hidden-add / hidden-remove records between two idle syncs (unchanged signature) must be drained by snapshotIdleErrors so the next clean run emits complete
+  {
+    events.length = 0;
+    const idleBanner = new env.MiniEl('div', { 'data-testid': 'agent-error-banner' }, 'Stale rate limit');
+    conv.appendChild(idleBanner);
+    running = false;
+    ctl.syncHeroCCaustics([]); // idle sync #1: establishes baseline + observes idleBanner
+    assert.ok(observedErrors.has(idleBanner));
+
+    // Between idle sync #1 and idle sync #2, enqueue hidden-add and hidden-remove records while final signature stays identical
+    queuedErrorRecords.push(
+      { type: 'attributes', target: idleBanner, attributeName: 'hidden', oldValue: null },
+      { type: 'attributes', target: idleBanner, attributeName: 'hidden', oldValue: '' }
+    );
+    ctl.syncHeroCCaustics([]); // idle sync #2: takeRecords + trackErrorEdges must drain & rebuild clean baseline
+
+    running = true;
+    ctl.syncHeroCCaustics([]);
+    env.advanceNow(1000);
+    running = false;
+    ctl.syncHeroCCaustics([]);
+    assert.equal(
+      events.some((e) => e.type === 'streamDone' && e.payload?.error === true),
+      false,
+      'Idle hidden-add/remove records drained before a clean run must NOT cause streamDone({ error: true })'
+    );
+    assert.ok(
+      events.some((e) => e.type === 'complete'),
+      'Clean run after idle hidden-add/remove records must emit complete'
+    );
+    idleBanner.remove();
+    ctl.clearTransientTimers();
+  }
+
+  // 8) Mid-run controller mount (hot re-inject / upgrade) with an already-visible historical banner must snapshot baseline on first running sync and emit complete
+  {
+    const midEnv = createRuntimeHarness();
+    const midEvents = [];
+    midEnv.sandbox.MutationObserver = class {
+      observe() {}
+      disconnect() {}
+      takeRecords() { return []; }
+    };
+    let midRunning = true;
+    vm.runInContext(scSrc, midEnv.sandbox);
+    const midCtl = midEnv.sandbox.__agPrismStreamChoreography.createStreamChoreographyController({
+      motionEngine: null,
+      isDestroyed: () => false,
+      isMotionStandardOrUltra: () => true,
+      isMotionUltra: () => true,
+      isConvRunning: () => midRunning,
+      isThoughtIsolatedNode: () => false,
+      isThoughtMutationRecord: () => false,
+      setAttrIfChanged: (el, k, v) => el?.setAttribute?.(k, v),
+      runGuardedMut: (fn) => fn(),
+      applySingleHostIcon: () => {},
+      notifyMascot: (type, payload) => midEvents.push({ type, payload }),
+    });
+    const midConv = new midEnv.MiniEl('div', { 'data-testid': 'conversation-view' });
+    const histBanner = new midEnv.MiniEl('div', { 'data-testid': 'agent-error-banner' }, 'Previous turn error');
+    midConv.appendChild(histBanner);
+    midEnv.body.appendChild(midConv);
+
+    // First sync ever happens mid-run (no prior idle sync)
+    midCtl.syncHeroCCaustics([]);
+    midEnv.advanceNow(1000);
+    midRunning = false;
+    midCtl.syncHeroCCaustics([]);
+    assert.equal(
+      midEvents.some((e) => e.type === 'streamDone' && e.payload?.error === true),
+      false,
+      'Mid-run mount with pre-existing visible historical banner must NOT emit streamDone({ error: true })'
+    );
+    assert.ok(
+      midEvents.some((e) => e.type === 'complete'),
+      'Mid-run mount with pre-existing visible historical banner must emit complete on normal finish'
+    );
+
+    // After teardown (clearTransientTimers), baselineReady resets so a subsequent mid-run sync also snapshots safely
+    midEvents.length = 0;
+    midCtl.clearTransientTimers();
+    midRunning = true;
+    midCtl.syncHeroCCaustics([]);
+    midEnv.advanceNow(1000);
+    midRunning = false;
+    midCtl.syncHeroCCaustics([]);
+    assert.equal(
+      midEvents.some((e) => e.type === 'streamDone' && e.payload?.error === true),
+      false,
+      'Post-teardown mid-run sync must reset baselineReady and snapshot historical banner'
+    );
+    assert.ok(midEvents.some((e) => e.type === 'complete'));
+    midCtl.clearTransientTimers();
+  }
 });
 
 test('Known tradeoffs verification: crystal-prism-core settles at 0fps without setCrystalPointerClient and dual-mascot-rig runs cleanly with zero rim light', () => {

@@ -368,6 +368,7 @@
       errorObserver?.disconnect();
       errorObserver = null;
       errorObserverActive = false;
+      baselineReady = false;
       runBaselineErrs.clear();
       wasRunning = false;
       runStartAt = 0;
@@ -1075,6 +1076,7 @@
     const runBaselineErrs = new Map();
     let errorObserver = null;
     let errorObserverActive = false;
+    let baselineReady = false;
     const isVisibleErrNode = (el) => {
       if (!el || el.hidden === true || !isConn(el)) return false;
       const st = el.style;
@@ -1140,6 +1142,7 @@
       }
     };
     const snapshotIdleErrors = (visible) => {
+      baselineReady = true;
       if (visible.size === 0) {
         if (errorObserverActive) {
           errorObserver?.disconnect();
@@ -1232,6 +1235,10 @@
         if (!wasRunning) {
           wasRunning = true;
           runStartAt = now;
+          if (!baselineReady) {
+            snapshotIdleErrors(collectVisibleConvErrors(d, views));
+            return;
+          }
         }
         if (runBaselineErrs.size) {
           trackErrorEdges(errorObserver?.takeRecords?.() || []);

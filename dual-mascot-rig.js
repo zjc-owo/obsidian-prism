@@ -4371,7 +4371,7 @@
     };
     const onWBlur = () => {
       if (disposed) return;
-      wb = true;
+      wb = hasDocFocus() ? !doc.hasFocus() : true;
       for (let i = 0; i < dragReleaseHooks.length; i++) dragReleaseHooks[i]();
       syncHeartbeat();
     };
