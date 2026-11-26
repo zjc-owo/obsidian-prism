@@ -192,17 +192,14 @@ obsidian-prism/
 ├── style.css                           # 四套深浅主题、Smoked Obsidian 切面与宿主表面样式表
 ├── i18n-locales.js / i18n-core.js      # 8 语种多语言词条模块（简中/繁中/英/日/韩/西/法/德）
 ├── motion-engine.js / animated-icons.js# 4 档二阶阻尼弹簧动画与微动态图标模块
-├── ripple-core.js / conv-aura.js       # 300Hz 分频 WebGL2 地平线着色器与三态 0fps 语义余晖
 ├── smooth-caret.js / dual-mascot-rig.js# 读写分离编辑器光标跟随与桌面像素双宠模块
 ├── usage-core.js / vial-core.js        # 用量统计/双窗口配额预测纯函数与 512K 浅水波胶囊
 ├── pulse-vial-bridge.js                # 上下文切片拆分与 5h/周配额浮窗桥接器
-├── settings-panel.js                   # 外观设置中心（36 项配置、场景预设、脱敏 JSON 备份）
+├── settings-panel.js                   # 外观设置中心（场景预设、脱敏 JSON 备份）
 ├── home-studio-panel.js                # 控制器 1：Studio 新建会话看板（概览/趋势/配额三视图）
-├── home-ripple-host.js                 # 控制器 2：首页字符波纹矩阵宿主控制器
-├── model-glyph-crystal.js              # 控制器 3：模型星标与 WebGL2 棱镜状态栏控制器
-├── stream-choreography.js              # 控制器 4：CSS.highlights 五级水墨流式淡入与表格行级防抖控制器
-├── prism-rim-canvas.js                 # 控制器 5：近场指针边框高光控制器
-├── host-workbench-enhancer.js          # 控制器 6：扩展面板主题同步桥、代码折叠与导轨大纲控制器
+├── model-glyph-crystal.js              # 控制器 2：模型星标与 WebGL2 棱镜状态栏控制器
+├── stream-choreography.js              # 控制器 3：CSS.highlights 五级水墨流式淡入与表格行级防抖控制器
+├── host-workbench-enhancer.js          # 控制器 4：扩展面板主题同步桥、代码折叠与导轨大纲控制器
 ├── ui-runtime.js                       # 前端微内核：配置热同步、DOM 观察器与生命周期编排
 ├── sidecars/daemon/                    # 本地常驻守护服务 (设置/遥测/用量/Git/归档/思考/Omni/行内Diff/壁纸Beta)
 ├── vendor/                             # 遥测 (v0.9.1)、滑块、思考转译、行内Diff、壁纸Beta、omni-viewer、sidebar-studio 与 host-i18n

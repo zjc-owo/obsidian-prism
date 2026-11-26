@@ -63,9 +63,6 @@ export function buildStorageGuardBannerExpression(payload = {}) {
       if (typeof document === 'undefined' || !document.body) return { mounted: false, reason: 'no-body' };
       const busySel = [
         '[data-ag-sub-running="1"]',
-        '.ag-cs-conv-aura-host[data-state="thinking"]',
-        '.ag-cs-conv-aura-host[data-state="streaming"]',
-        '.ag-cs-conv-aura-host[data-state="swarm"]',
         '[data-testid="running-row"]',
         '[data-testid="background-task-row"]',
         '[data-testid="input-cancel-button"]',

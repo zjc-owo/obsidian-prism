@@ -9,20 +9,8 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
-const PERIODIC_DIR = path.join(ROOT_DIR, 'vendor', 'periodic-picker');
 const require = createRequire(import.meta.url);
 const cdp = require(path.join(ROOT_DIR, 'cdp.js'));
-
-const PERIODIC_MODULES = [
-  'pbr-grain-assets.js',
-  'audio-fx.js',
-  'model-catalog.js',
-  'host-bridge.js',
-  'oled-cyber-screen.js',
-  'keyboard-3d-gl.js',
-  'bento-ui.js',
-  'periodic-picker.js',
-];
 
 function createDomSandbox({ pathname = '/conv-1' } = {}) {
   let nowMs = 20000;
@@ -561,14 +549,14 @@ test('style.css: zero -webkit-mask:var(--_m0) / background:var(--_x0), 6 CSSOM-s
   }
 });
 
-test('model-glyph-crystal & ui-runtime: readButtonLabelWithoutGlyph skips mini-keycap/running suffix; locked/session-switch never misfires Hero D fiber pulse while unlocked same-session switch still fires', () => {
+test('model-glyph-crystal & ui-runtime: readButtonLabelWithoutGlyph skips glyph/running suffix; locked/session-switch never misfires Hero D fiber pulse while unlocked same-session switch still fires', () => {
   const env = createDomSandbox({ pathname: '/conv-a' });
   const glyphSrc = fs.readFileSync(path.join(ROOT_DIR, 'model-glyph-crystal.js'), 'utf8');
   vm.runInContext(glyphSrc, env.sandbox);
   const mgc = env.sandbox.__agPrismModelGlyphCrystal;
   assert.ok(mgc && typeof mgc.readButtonLabelWithoutGlyph === 'function');
 
-  // 1) Visible text ignores .ag-cs-model-glyph, .ag-pp-mini-keycap, and running aria-label suffix
+  // 1) Visible text ignores .ag-cs-model-glyph and running aria-label suffix
   const btn = env.makeEl('button', {
     attrs: {
       'data-testid': 'model-selector-trigger',
@@ -576,10 +564,8 @@ test('model-glyph-crystal & ui-runtime: readButtonLabelWithoutGlyph skips mini-k
     },
   });
   const glyphSpan = env.makeEl('span', { className: 'ag-cs-model-glyph', text: 'G' });
-  const keycapSpan = env.makeEl('span', { className: 'ag-pp-mini-keycap', text: '6C' });
   const labelSpan = env.makeEl('span', { text: 'Gemini 4 Carbon (High)' });
   btn.appendChild(glyphSpan);
-  btn.appendChild(keycapSpan);
   btn.appendChild(labelSpan);
 
   const sigIdle = mgc.readButtonLabelWithoutGlyph(btn);
@@ -595,7 +581,6 @@ test('model-glyph-crystal & ui-runtime: readButtonLabelWithoutGlyph skips mini-k
       'aria-label': 'Gemini 4 Neon (Medium), model cannot be changed while running',
     },
   });
-  emptyBtn.appendChild(env.makeEl('span', { className: 'ag-pp-mini-keycap', text: '10Ne' }));
   assert.equal(mgc.readButtonLabelWithoutGlyph(emptyBtn), 'Gemini 4 Neon (Medium)');
   emptyBtn.removeAttribute('data-model-label');
   assert.equal(mgc.readButtonLabelWithoutGlyph(emptyBtn), 'Gemini 4 Neon (Medium)');
@@ -619,12 +604,11 @@ test('model-glyph-crystal & ui-runtime: readButtonLabelWithoutGlyph skips mini-k
   assert.equal(res.status, 'ok');
   assert.equal(card.hasAttribute('data-ag-cs-fiber-camp'), false, 'initial mount must not fire fiber pulse');
 
-  // Adding mini-keycap + running aria-label + disabled (turn start / end) must NOT misfire fiber pulse
-  trigger.appendChild(runtimeEnv.makeEl('span', { className: 'ag-pp-mini-keycap', text: '6C' }));
+  // Adding running aria-label + disabled (turn start / end) must NOT misfire fiber pulse
   trigger.setAttribute('disabled', '');
   trigger.setAttribute('aria-label', 'Gemini 4 Carbon (High), model cannot be changed while agent is running');
   runtimeEnv.win.__agClaudeStyle.sync();
-  assert.equal(card.hasAttribute('data-ag-cs-fiber-camp'), false, 'mini-keycap + locked aria-label must not fire fiber pulse');
+  assert.equal(card.hasAttribute('data-ag-cs-fiber-camp'), false, 'locked aria-label must not fire fiber pulse');
 
   // Even if label changes while locked, fiber pulse must be blocked
   trigger.textContent = 'Claude Opus 4.6 Thinking';
@@ -649,440 +633,4 @@ test('model-glyph-crystal & ui-runtime: readButtonLabelWithoutGlyph skips mini-k
   assert.equal(card.getAttribute('data-ag-cs-fiber-camp'), 'claude', 'unlocked same-session model switch must fire Hero D fiber pulse');
 
   vm.runInContext(cdp.REMOVE_EXPRESSION, runtimeEnv.sandbox);
-});
-
-test('periodic-picker: blocks open/hold/replay when running & auto-collapses on mid-session lock or switching to running same/different-model session', () => {
-  const env = createDomSandbox({ pathname: '/conv-idle' });
-  for (const mod of PERIODIC_MODULES) {
-    vm.runInContext(fs.readFileSync(path.join(PERIODIC_DIR, mod), 'utf8'), env.sandbox);
-  }
-  const factory = env.sandbox.__agPrismPeriodicPickerFactory;
-
-  const sidebarItem = env.makeEl('button', { attrs: { 'data-testid': 'sidebar-conv-item' }, text: 'Running Conv' });
-  env.body.appendChild(sidebarItem);
-
-  const inputBox = env.makeEl('div', { attrs: { 'data-testid': 'agent-input-box' } });
-  const triggerBtn = env.makeEl('button', {
-    attrs: { 'data-testid': 'model-selector-trigger', 'aria-haspopup': 'menu' },
-    text: 'Gemini 4 Carbon (High)',
-  });
-  inputBox.appendChild(triggerBtn);
-  env.body.appendChild(inputBox);
-
-  const cHigh = { label: 'Gemini 4 Carbon (High)', modelId: 'gemini-4-c-high' };
-  const neHigh = { label: 'Gemini 4 Neon (High)', modelId: 'gemini-4-ne-high' };
-  const hostState = {
-    conversationId: 'conv-idle',
-    selectedModel: cHigh,
-    modelOptions: [cHigh, neHigh],
-    setModelConfigByLabelForConversation: () => true,
-  };
-  env.win.__agPeriodicMockHost = hostState;
-
-  let triggerClickCount = 0;
-  triggerBtn.addEventListener('click', () => { triggerClickCount += 1; });
-
-  const inst = factory.mountPeriodicPicker({ root: env.win, doc: env.doc, mode: 'on' });
-
-  // ── 1) Running/locked states block open(), pointerdown/hold-ring, mousedown, and pointerup replay ──
-  const lockCases = [
-    {
-      name: 'disabled attr',
-      apply: () => triggerBtn.setAttribute('disabled', ''),
-      clear: () => triggerBtn.removeAttribute('disabled'),
-    },
-    {
-      name: 'aria-disabled=true',
-      apply: () => triggerBtn.setAttribute('aria-disabled', 'true'),
-      clear: () => triggerBtn.removeAttribute('aria-disabled'),
-    },
-    {
-      name: 'data-disabled bare',
-      apply: () => triggerBtn.setAttribute('data-disabled', ''),
-      clear: () => triggerBtn.removeAttribute('data-disabled'),
-    },
-    {
-      name: 'visible input-cancel-button',
-      apply: () => inputBox.appendChild(env.makeEl('button', { attrs: { 'data-testid': 'input-cancel-button' } })),
-      clear: () => inputBox.querySelector('[data-testid="input-cancel-button"]')?.remove(),
-    },
-  ];
-
-  for (const lc of lockCases) {
-    lc.apply();
-    assert.equal(inst.open(triggerBtn), false, `open() must refuse when locked (${lc.name})`);
-    assert.equal(inst.isOpen(), false);
-    assert.equal(env.doc.getElementById('ag-prism-periodic-picker-root'), null);
-
-    triggerClickCount = 0;
-    triggerBtn.dispatchEvent(env.createEvent('pointerdown', { button: 0, clientX: 120, clientY: 112 }));
-    triggerBtn.dispatchEvent(env.createEvent('mousedown', { button: 0, clientX: 120, clientY: 112 }));
-    env.advanceTime(500);
-    assert.equal(env.doc.querySelector('.ag-pp-hold-ring'), null, `must not spawn hold-ring (${lc.name})`);
-    assert.equal(inst.isOpen(), false, `long-press must not open picker (${lc.name})`);
-    triggerBtn.dispatchEvent(env.createEvent('pointerup', { button: 0, clientX: 120, clientY: 112 }));
-    assert.equal(triggerClickCount, 0, `must not replay native click while locked (${lc.name})`);
-    assert.equal(env.getCounts().activeIntervals, 0, 'closed state must have 0 interval timers');
-    lc.clear();
-  }
-
-  // Mid-hold lock race: press while idle -> turn starts at 80ms -> ring/open/replay all aborted
-  triggerClickCount = 0;
-  triggerBtn.dispatchEvent(env.createEvent('pointerdown', { button: 0, clientX: 120, clientY: 112 }));
-  env.advanceTime(80);
-  triggerBtn.setAttribute('disabled', '');
-  env.advanceTime(400);
-  assert.equal(env.doc.querySelector('.ag-pp-hold-ring'), null, 'mid-hold lock must cancel hold-ring');
-  assert.equal(inst.isOpen(), false, 'mid-hold lock must cancel openTimer');
-  triggerBtn.dispatchEvent(env.createEvent('pointerup', { button: 0, clientX: 120, clientY: 112 }));
-  assert.equal(triggerClickCount, 0, 'mid-hold lock must not replay click on pointerup');
-  triggerBtn.removeAttribute('disabled');
-
-  // ── 2) Open picker auto-collapses when current session becomes running ──
-  // 2a) Attribute-only lock detected by local MutationObserver (never observes body/documentElement)
-  assert.equal(inst.open(triggerBtn), true);
-  assert.equal(inst.isOpen(), true);
-  assert.equal(env.getCounts().activeIntervals, 1, 'openLockGuardTimer must run while picker is open');
-
-  const localObsCalls = env.getObservedCalls().filter((c) => c.target === inputBox || c.target === triggerBtn);
-  assert.ok(localObsCalls.length > 0, 'must attach local session trigger MutationObserver');
-  const latestLocalObs = localObsCalls[localObsCalls.length - 1];
-  assert.notEqual(latestLocalObs.target, env.body);
-  assert.notEqual(latestLocalObs.target, env.html);
-  assert.equal(latestLocalObs.opts.attributes, true);
-  for (const attr of ['disabled', 'aria-disabled', 'data-disabled', 'data-model-label']) {
-    assert.ok(latestLocalObs.opts.attributeFilter.includes(attr), `attributeFilter must include ${attr}`);
-  }
-
-  triggerBtn.setAttribute('disabled', '');
-  env.triggerMutations(latestLocalObs.target, [{ type: 'attributes', attributeName: 'disabled', target: triggerBtn }]);
-  assert.equal(inst.isOpen(), false, 'attribute-only lock mutation must immediately collapse open picker');
-  assert.equal(env.getCounts().activeIntervals, 0, 'openLockGuardTimer must be cleared on collapse');
-  triggerBtn.removeAttribute('disabled');
-
-  // 2b) Even without MO firing, 280ms openLockGuardTimer catches running cancel button and collapses cleanly
-  assert.equal(inst.open(triggerBtn), true);
-  assert.equal(inst.isOpen(), true);
-  const cancelBtn = env.makeEl('button', { attrs: { 'data-testid': 'input-cancel-button' } });
-  inputBox.appendChild(cancelBtn);
-  env.advanceTime(290);
-  assert.equal(inst.isOpen(), false, '280ms openLockGuardTimer must collapse picker when input enters running state');
-  assert.equal(env.getCounts().activeIntervals, 0, 'interval timer must be cleared after lock guard collapse');
-  cancelBtn.remove();
-
-  // ── 3) Open picker auto-collapses when switching from idle session to running session (same model OR different model) ──
-  // 3a) Switch to RUNNING session with SAME model (Gemini 4 Carbon High), rendered 150ms after sidebar click -> 200ms followup catches it before fullSig early return
-  assert.equal(inst.open(triggerBtn), true);
-  assert.equal(inst.isOpen(), true);
-  sidebarItem.dispatchEvent(env.createEvent('click', { button: 0 }));
-  env.advanceTime(150);
-  // React mounts new session state with identical model signature but locked
-  hostState.conversationId = 'conv-running-same-model';
-  triggerBtn.setAttribute('aria-disabled', 'true');
-  env.advanceTime(60); // 210ms total -> hits 200ms click followup sync
-  assert.equal(inst.isOpen(), false, 'switching to same-model running session must collapse picker (must not early-return on same fullSig)');
-  assert.equal(env.getCounts().activeIntervals, 0);
-  triggerBtn.removeAttribute('aria-disabled');
-
-  // 3b) Switch via history.pushState to RUNNING session with DIFFERENT model (Gemini 4 Neon High), rendered 150ms after pushState -> 220ms route followup catches it
-  assert.equal(inst.open(triggerBtn), true);
-  assert.equal(inst.isOpen(), true);
-  env.win.history.pushState({}, '', '#conv-running-diff-model');
-  env.advanceTime(150);
-  hostState.conversationId = 'conv-running-diff-model';
-  hostState.selectedModel = neHigh;
-  triggerBtn.textContent = 'Gemini 4 Neon (High)';
-  triggerBtn.setAttribute('data-disabled', '');
-  env.advanceTime(80); // 230ms total -> hits 220ms route followup sync
-  assert.equal(inst.isOpen(), false, 'switching to different-model running session must collapse picker');
-  assert.equal(env.getCounts().activeIntervals, 0);
-  triggerBtn.removeAttribute('data-disabled');
-
-  // 3c) Calling open() while already open against a now-locked trigger closes existing overlay and returns false
-  assert.equal(inst.open(triggerBtn), true);
-  triggerBtn.setAttribute('disabled', '');
-  assert.equal(inst.open(triggerBtn), false);
-  assert.equal(inst.isOpen(), false);
-  triggerBtn.removeAttribute('disabled');
-
-  inst.destroy();
-  const counts = env.getCounts();
-  assert.equal(counts.docListeners, 0, 'destroy() must clean all document listeners');
-  assert.equal(counts.winListeners, 0, 'destroy() must clean all window listeners');
-  assert.equal(counts.activeTimers, 0, 'destroy() must clean all timeouts');
-  assert.equal(counts.activeIntervals, 0, 'destroy() must clean all intervals');
-  assert.equal(counts.activeObservers, 0, 'destroy() must disconnect all observers');
-});
-
-test('prism-rim + ui-runtime: data-ag-pp-open="1" keeps composer, step-plan, home-panel & mirror rims responsive via window capture while preserving picker bubble firewall, layout transitionend sync, and win-blur/hidden reclaim', () => {
-  const env = createDomSandbox({ pathname: '/conv-rim-pp' });
-  const rafs = new Map();
-  let nextRaf = 1;
-  env.win.requestAnimationFrame = (fn) => { const id = nextRaf++; rafs.set(id, fn); return id; };
-  env.win.cancelAnimationFrame = (id) => { rafs.delete(id); };
-  env.sandbox.requestAnimationFrame = env.win.requestAnimationFrame;
-  env.sandbox.cancelAnimationFrame = env.win.cancelAnimationFrame;
-  const flushRafs = (dt = 20) => {
-    env.advanceTime(dt);
-    const list = Array.from(rafs.entries());
-    rafs.clear();
-    for (const [, fn] of list) fn(env.win.performance.now());
-  };
-
-  // Patch makeEl / createElement so nodes expose ownerDocument/dataset/nextElementSibling and <canvas> exposes 2D context
-  const origMakeEl = env.makeEl;
-  const origCreateEl = env.doc.createElement;
-  const enhanceEl = (el) => {
-    if (!el || el._rimEnhanced) return el;
-    el._rimEnhanced = true;
-    el.ownerDocument = env.doc;
-    if (!el.dataset) el.dataset = {};
-    if (!('nextElementSibling' in el)) {
-      Object.defineProperty(el, 'nextElementSibling', {
-        get() {
-          if (!this.parentNode) return null;
-          const list = this.parentNode.children || [];
-          const i = list.indexOf(this);
-          return i >= 0 ? list[i + 1] || null : null;
-        },
-      });
-    }
-    if (el.tagName !== 'CANVAS') return el;
-    const strokes = [];
-    let tx = 0;
-    let ty = 0;
-    const ctx = {
-      globalAlpha: 1,
-      globalCompositeOperation: 'source-over',
-      lineWidth: 1,
-      strokeStyle: null,
-      fillStyle: null,
-      clearRect() { el._cleared = (el._cleared || 0) + 1; },
-      save() {},
-      restore() { tx = 0; ty = 0; },
-      translate(x, y) { tx = x; ty = y; },
-      clip() {},
-      fillRect() {},
-      fill() {},
-      beginPath() {},
-      roundRect() {},
-      moveTo() {},
-      lineTo() {},
-      arcTo() {},
-      closePath() {},
-      stroke() { strokes.push({ w: el.width, h: el.height, tx, ty }); },
-      createRadialGradient() { return { addColorStop() {} }; },
-      createLinearGradient() { return { addColorStop() {} }; },
-    };
-    el._strokes = strokes;
-    el.getContext = (k) => (k === '2d' ? ctx : null);
-    return el;
-  };
-  env.makeEl = (tag, opts) => enhanceEl(origMakeEl(tag, opts));
-  env.doc.createElement = (tag) => enhanceEl(origCreateEl(tag));
-  enhanceEl(env.html);
-  enhanceEl(env.body);
-  env.doc.hasFocus = () => true;
-
-  // Full browser-faithful capture->target->bubble dispatch including window phase
-  const winCapListeners = new Map();
-  const winBubListeners = new Map();
-  const origWinAdd = env.win.addEventListener.bind(env.win);
-  const origWinRem = env.win.removeEventListener.bind(env.win);
-  env.win.addEventListener = (type, fn, opts) => {
-    const cap = typeof opts === 'boolean' ? opts : Boolean(opts && opts.capture);
-    const m = cap ? winCapListeners : winBubListeners;
-    if (!m.has(type)) m.set(type, new Set());
-    m.get(type).add(fn);
-    return origWinAdd(type, fn, opts);
-  };
-  env.win.removeEventListener = (type, fn, opts) => {
-    const cap = typeof opts === 'boolean' ? opts : Boolean(opts && opts.capture);
-    const m = cap ? winCapListeners : winBubListeners;
-    m.get(type)?.delete(fn);
-    return origWinRem(type, fn, opts);
-  };
-  env.sandbox.addEventListener = env.win.addEventListener;
-  env.sandbox.removeEventListener = env.win.removeEventListener;
-
-  const dispatchBrowserEvent = (target, type, init = {}) => {
-    const ev = env.createEvent(type, init, target);
-    if (init.propertyName) ev.propertyName = init.propertyName;
-    const chain = [];
-    let cur = target;
-    while (cur) { chain.unshift(cur); cur = cur.parentNode || null; }
-    // 1) window capture
-    ev.currentTarget = env.win;
-    for (const fn of Array.from(winCapListeners.get(type) || [])) {
-      fn.call(env.win, ev);
-      if (ev.immediatePropagationStopped) return ev;
-    }
-    if (ev.propagationStopped) return ev;
-    // 2) document + ancestors capture
-    for (const el of chain) {
-      ev.currentTarget = el;
-      for (const fn of el._getListeners(type, true)) {
-        fn.call(el, ev);
-        if (ev.immediatePropagationStopped) return ev;
-      }
-      if (ev.propagationStopped) return ev;
-    }
-    // 3) target + ancestors bubble
-    for (let i = chain.length - 1; i >= 0; i -= 1) {
-      const el = chain[i];
-      ev.currentTarget = el;
-      for (const fn of el._getListeners(type, false)) {
-        fn.call(el, ev);
-        if (ev.immediatePropagationStopped) return ev;
-      }
-      if (ev.propagationStopped || !ev.bubbles) return ev;
-    }
-    // 4) window bubble
-    ev.currentTarget = env.win;
-    for (const fn of Array.from(winBubListeners.get(type) || [])) {
-      fn.call(env.win, ev);
-      if (ev.immediatePropagationStopped) return ev;
-    }
-    return ev;
-  };
-
-  // Build scene: composer card + visible step-plan + home-panel + overview mirror card + periodic picker root with bubble firewall
-  const convView = env.makeEl('div', { attrs: { 'data-testid': 'conversation-view' } });
-  const stepPlanRect = { left: 120, top: 80, right: 620, bottom: 200, width: 500, height: 120 };
-  const stepPlan = env.makeEl('div', { attrs: { 'data-testid': 'step-plan', 'aria-expanded': 'true' }, rect: stepPlanRect });
-  let composerRect = { left: 120, top: 520, right: 680, bottom: 640, width: 560, height: 120 };
-  const inputBox = env.makeEl('div', { attrs: { 'data-testid': 'agent-input-box' } });
-  const composerCard = env.makeEl('div', { className: 'surface-composer-card', rect: composerRect });
-  composerCard.getBoundingClientRect = () => composerRect;
-  const triggerBtn = env.makeEl('button', {
-    attrs: { 'data-testid': 'model-selector-trigger' },
-    text: 'Gemini 4 Carbon (High)',
-  });
-  composerCard.appendChild(triggerBtn);
-  inputBox.appendChild(composerCard);
-
-  const homePanel = env.makeEl('div', {
-    className: 'ag-cs-home-panel',
-    attrs: { 'data-ag-cs-prism-box': '1', 'data-ag-cs-prism-mirror': '1' },
-    rect: { left: 740, top: 120, right: 1180, bottom: 340, width: 440, height: 220 },
-  });
-  const overviewMirror = env.makeEl('div', {
-    attrs: { 'data-testid': 'overview-panel', 'data-ag-cs-prism-box': '1', 'data-ag-cs-prism-mirror': '1' },
-    rect: { left: 740, top: 420, right: 1180, bottom: 600, width: 440, height: 180 },
-  });
-
-  // Periodic picker root enforcing its 300Hz bubble firewall (stops pointermove/pointerover from bubbling to host body)
-  const pickerRoot = env.makeEl('div', {
-    id: 'ag-prism-periodic-picker-root',
-    rect: { left: 120, top: 644, right: 680, bottom: 860, width: 560, height: 216 },
-  });
-  const pickerCanvas = env.makeEl('canvas', { className: 'ag-pp-gl-canvas' });
-  pickerRoot.appendChild(pickerCanvas);
-  const stopBubble = (ev) => { ev.stopPropagation(); };
-  for (const evType of ['pointerover', 'pointerout', 'mouseover', 'mouseout', 'pointermove']) {
-    pickerRoot.addEventListener(evType, stopBubble);
-  }
-
-  let hostBubbleHits = 0;
-  for (const evType of ['pointerover', 'pointerout', 'mouseover', 'mouseout', 'pointermove']) {
-    env.body.addEventListener(evType, () => { hostBubbleHits += 1; });
-  }
-
-  convView.appendChild(stepPlan);
-  convView.appendChild(inputBox);
-  convView.appendChild(pickerRoot);
-  env.body.appendChild(convView);
-  env.body.appendChild(homePanel);
-  env.body.appendChild(overviewMirror);
-
-  // Inject full Channel 1 runtime
-  const injectExpr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'zh-CN', motionLevel: 'ultra' }, { bundleCachePath: '' });
-  const res = vm.runInContext(injectExpr, env.sandbox);
-  assert.equal(res.status, 'ok');
-
-  // Verify pointermove is bound on window capture phase so picker stopPropagation cannot starve prism rims
-  assert.ok((winCapListeners.get('pointermove')?.size || 0) >= 1, 'ui-runtime must listen to pointermove in window capture phase');
-
-  // Initial pointermove populates rim canvases on all containers
-  dispatchBrowserEvent(composerCard, 'pointermove', { clientX: 300, clientY: 560 });
-  flushRafs();
-  const compCv = composerCard.querySelector('.ag-cs-prism-rim-cv');
-  const spCv = stepPlan.querySelector('.ag-cs-prism-rim-cv');
-  const homeCv = homePanel.querySelector('.ag-cs-prism-rim-cv');
-  const ovCv = overviewMirror.querySelector('.ag-cs-prism-rim-cv');
-  assert.ok(compCv && compCv.width > 0 && compCv.height > 0, 'composer rim canvas must draw initially');
-  assert.ok(spCv && homeCv && ovCv, 'step-plan, home-panel & overview mirror must all mount rim canvases');
-
-  // 1) Open periodic picker (data-ag-pp-open="1") & fire MutationObserver: existing rim canvases MUST NOT be cleared/reclaimed
-  env.html.setAttribute('data-ag-pp-open', '1');
-  env.triggerMutations(env.html, [{ type: 'attributes', attributeName: 'data-ag-pp-open', target: env.html }]);
-  assert.ok(compCv.width > 0 && compCv.height > 0, 'opening periodic picker must NOT shrink composer rim canvas');
-
-  // 2) Pointer moves INSIDE periodic picker near composer top/bottom edge:
-  //    picker bubble firewall keeps hostBubbleHits === 0, yet composer rim still redraws with updated coords!
-  hostBubbleHits = 0;
-  const compStrokesBefore = compCv._strokes.length;
-  dispatchBrowserEvent(pickerCanvas, 'pointerover', { clientX: 410, clientY: 660 });
-  dispatchBrowserEvent(pickerCanvas, 'pointermove', { clientX: 410, clientY: 660 });
-  assert.equal(hostBubbleHits, 0, 'picker 300Hz bubble firewall must still block pointerover/pointermove from reaching host body');
-  flushRafs();
-  assert.ok(compCv._strokes.length > compStrokesBefore, 'composer rim canvas must redraw while pointer moves inside periodic picker');
-  assert.ok(compCv.width > 0 && compCv.height > 0);
-  const lastCompStroke1 = compCv._strokes.at(-1);
-
-  // Move horizontally across composer while data-ag-pp-open="1" -> highlight coordinates track pointer
-  dispatchBrowserEvent(composerCard, 'pointermove', { clientX: 540, clientY: 580 });
-  flushRafs();
-  const lastCompStroke2 = compCv._strokes.at(-1);
-  assert.ok(lastCompStroke2.tx > lastCompStroke1.tx + 80, 'composer rim highlight must track horizontal pointer movement while pp-open');
-
-  // 3) Other containers (step-plan, home-panel, overview-panel) ALSO stay responsive while data-ag-pp-open="1"
-  const spStrokesBefore = spCv._strokes.length;
-  dispatchBrowserEvent(stepPlan, 'pointermove', { clientX: 260, clientY: 130 });
-  flushRafs();
-  assert.ok(spCv.width > 0 && spCv.height > 0 && spCv._strokes.length > spStrokesBefore, 'step-plan rim must draw while data-ag-pp-open="1"');
-
-  const homeStrokesBefore = homeCv._strokes.length;
-  const ovStrokesBefore = ovCv._strokes.length;
-  dispatchBrowserEvent(homePanel, 'pointermove', { clientX: 880, clientY: 360 });
-  flushRafs();
-  assert.ok(homeCv.width > 0 && homeCv.height > 0 && homeCv._strokes.length > homeStrokesBefore, 'home-panel rim must draw while data-ag-pp-open="1"');
-  assert.ok(ovCv.width > 0 && ovCv.height > 0 && ovCv._strokes.length > ovStrokesBefore, 'overview mirror rim must draw while data-ag-pp-open="1"');
-
-  // 4) Drawer height transition pushes composer upward -> transitionend(height) immediately invalidates cached rect (no 1500ms wait)
-  composerRect = { left: 120, top: 240, right: 680, bottom: 360, width: 560, height: 120 };
-  dispatchBrowserEvent(pickerRoot, 'transitionend', { propertyName: 'height' });
-  const strokesBeforeShift = compCv._strokes.length;
-  dispatchBrowserEvent(composerCard, 'pointermove', { clientX: 310, clientY: 280 });
-  flushRafs();
-  assert.ok(compCv._strokes.length > strokesBeforeShift, 'composer rim must immediately follow new layout rect after drawer height transitionend');
-  assert.ok(Math.abs(compCv._strokes.at(-1).ty - (280 - 240 + 1)) <= 2, 'composer rim localY must match shifted rect top=240');
-
-  // 5) Real window blur / document hidden / pointerleave still pause & reclaim cleanly
-  env.html.setAttribute('data-ag-cs-win-blur', '1');
-  const strokesBeforeBlur = compCv._strokes.length;
-  dispatchBrowserEvent(composerCard, 'pointermove', { clientX: 350, clientY: 290 });
-  // Note: ui-runtime wakes blur on pointermove; verify direct hidden state reclaims to 0x0 immediately
-  env.doc.hidden = true;
-  dispatchBrowserEvent(env.doc, 'visibilitychange');
-  assert.equal(compCv.width, 0, 'document.hidden must reclaim composer rim canvas to 0x0');
-  assert.equal(spCv.width, 0, 'document.hidden must reclaim step-plan rim canvas to 0x0');
-  assert.equal(homeCv.width, 0, 'document.hidden must reclaim home-panel rim canvas to 0x0');
-  assert.equal(ovCv.width, 0, 'document.hidden must reclaim overview rim canvas to 0x0');
-  assert.equal(rafs.size, 0, 'document.hidden must leave 0 pending rAF');
-
-  // Restore visible, draw once, then pointerleave clears cleanly
-  env.doc.hidden = false;
-  env.html.removeAttribute('data-ag-cs-win-blur');
-  dispatchBrowserEvent(composerCard, 'pointermove', { clientX: 340, clientY: 290 });
-  flushRafs();
-  assert.ok(compCv.width > 0 && compCv._strokes.length > strokesBeforeBlur);
-  const clearedBeforeLeave = compCv._cleared || 0;
-  dispatchBrowserEvent(env.html, 'pointerleave');
-  flushRafs();
-  assert.ok((compCv._cleared || 0) > clearedBeforeLeave, 'pointerleave must clear composer rim canvas');
-
-  env.html.removeAttribute('data-ag-pp-open');
-  vm.runInContext(cdp.REMOVE_EXPRESSION, env.sandbox);
-  assert.equal(winCapListeners.get('pointermove')?.size || 0, 0, 'remove expression must cleanly unbind capture pointermove listener');
 });

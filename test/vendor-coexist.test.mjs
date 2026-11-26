@@ -1108,8 +1108,8 @@ test('PrismDaemon & install-plugin.cjs: obsidian-prism target, legacy antigravit
     assert.equal(savedCfgAfterBatch.palette, 'warm');
     assert.equal(savedCfgAfterBatch.motionLevel, 'subtle');
     assert.equal(savedCfgAfterBatch.targetFps, '120');
-    assert.equal(savedCfgAfterBatch.homeRipple, false);
-    assert.equal(savedCfgAfterBatch.ripple, 'off', 'Expected legacy twin key ripple synced on disk');
+    assert.equal(savedCfgAfterBatch.homeRipple, undefined, 'Retired homeRipple key must be silently ignored on disk');
+    assert.equal(savedCfgAfterBatch.ripple, undefined, 'Retired ripple key must be silently ignored on disk');
     assert.equal(savedCfgAfterBatch.language, 'ja');
     assert.equal(savedCfgAfterBatch.lang, 'ja', 'Expected legacy twin key lang synced on disk');
     assert.equal(touchedForeignPreview, false, 'PrismDaemon must never connect or expose RPC bindings to non-host preview pages');
@@ -2444,123 +2444,6 @@ test('13-provider localization coexistence: slider bilingual effort/model parsin
   }
 });
 
-test('host-i18n runtime skips ag-pp- class prefix and #ag-prism-periodic-picker-root without mutating periodic picker DOM', () => {
-  const hostI18nMod = require(path.join(ROOT_DIR, 'vendor', 'host-i18n', 'host-i18n-runtime.js'));
-  const hostI18nSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'host-i18n', 'host-i18n-runtime.js'), 'utf8');
-  assert.ok(hostI18nSrc.includes("'ag-pp-'"), "host-i18n-runtime.js must whitelist 'ag-pp-' class prefix");
-  assert.ok(hostI18nSrc.includes("'ag-prism-periodic-picker-root'"), "host-i18n-runtime.js must whitelist 'ag-prism-periodic-picker-root' ID");
-
-  const mkNode = (tag, text) => {
-    const attrs = new Map();
-    const el = {
-      nodeType: 1,
-      tagName: String(tag).toUpperCase(),
-      childNodes: [],
-      children: [],
-      parentNode: null,
-      parentElement: null,
-      isConnected: true,
-      className: '',
-      get id() { return attrs.get('id') || ''; },
-      set id(v) { attrs.set('id', String(v)); },
-      get firstChild() { return el.childNodes[0] || null; },
-      get nextSibling() {
-        if (!el.parentNode) return null;
-        const idx = el.parentNode.childNodes.indexOf(el);
-        return idx >= 0 ? el.parentNode.childNodes[idx + 1] || null : null;
-      },
-      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-      setAttribute(k, v) { attrs.set(k, String(v)); },
-      hasAttribute(k) { return attrs.has(k); },
-      removeAttribute(k) { attrs.delete(k); },
-      appendChild(child) {
-        child.parentNode = el;
-        child.parentElement = el;
-        child.isConnected = true;
-        el.childNodes.push(child);
-        if (child.nodeType === 1) el.children.push(child);
-        return child;
-      },
-    };
-    if (typeof text === 'string') {
-      const txt = {
-        nodeType: 3,
-        nodeValue: text,
-        parentNode: null,
-        parentElement: null,
-        isConnected: true,
-        get nextSibling() {
-          if (!this.parentNode) return null;
-          const idx = this.parentNode.childNodes.indexOf(this);
-          return idx >= 0 ? this.parentNode.childNodes[idx + 1] || null : null;
-        },
-      };
-      el.appendChild(txt);
-    }
-    return el;
-  };
-  const rootEl = mkNode('html');
-  const bodyEl = mkNode('body');
-  rootEl.appendChild(bodyEl);
-  const fakeDoc = {
-    documentElement: rootEl,
-    body: bodyEl,
-    readyState: 'complete',
-    hidden: false,
-    addEventListener() {},
-    removeEventListener() {},
-    querySelectorAll() { return []; },
-    querySelector() { return null; },
-    getElementById() { return null; },
-  };
-  const fakeWin = {
-    document: fakeDoc,
-    navigator: { language: 'zh-CN' },
-    addEventListener() {},
-    removeEventListener() {},
-    MutationObserver: class { observe() {} disconnect() {} },
-    setTimeout,
-    clearTimeout,
-  };
-
-  const ppWrap = mkNode('div');
-  ppWrap.className = 'ag-pp-stage';
-  const ppBtn = mkNode('button', 'Settings');
-  ppBtn.className = 'ag-pp-keycap';
-  ppBtn.setAttribute('aria-label', 'Settings');
-  ppWrap.appendChild(ppBtn);
-
-  const ppById = mkNode('div');
-  ppById.id = 'ag-prism-periodic-picker-root';
-  const ppInner = mkNode('span', 'Settings');
-  ppInner.setAttribute('aria-label', 'Settings');
-  ppById.appendChild(ppInner);
-
-  const hostBtn = mkNode('button', 'Settings');
-  hostBtn.setAttribute('aria-label', 'Settings');
-
-  bodyEl.appendChild(ppWrap);
-  bodyEl.appendChild(ppById);
-  bodyEl.appendChild(hostBtn);
-
-  const inst = hostI18nMod.mountHostI18n({
-    root: fakeWin,
-    doc: fakeDoc,
-    mode: 'on',
-    dict: { exact: { Settings: '设置' } },
-  });
-  try {
-    assert.equal(hostBtn.getAttribute('aria-label'), '设置', 'Normal host chrome button aria-label must be translated');
-    assert.equal(hostBtn.childNodes[0].nodeValue, '设置', 'Normal host chrome button text must be translated');
-    assert.equal(ppBtn.getAttribute('aria-label'), 'Settings', 'Elements under ag-pp-* class prefix must NEVER have attrs translated');
-    assert.equal(ppBtn.childNodes[0].nodeValue, 'Settings', 'Elements under ag-pp-* class prefix must NEVER have text translated');
-    assert.equal(ppInner.getAttribute('aria-label'), 'Settings', 'Elements inside #ag-prism-periodic-picker-root must NEVER have attrs translated');
-    assert.equal(ppInner.childNodes[0].nodeValue, 'Settings', 'Elements inside #ag-prism-periodic-picker-root must NEVER have text translated');
-  } finally {
-    inst.destroy();
-  }
-});
-
 test('Battle 5: usage-core.js full 8-locale coverage (ko/es/fr/de zero zh-CN fallback, yue->zh-CN, unknown->en)', () => {
   const usageCore = require(path.join(ROOT_DIR, 'usage-core.js'));
   assert.equal(usageCore.resolveLang(true), 'zh-CN');
@@ -2728,11 +2611,7 @@ test('Battle 5: slider-coexist Traditional Chinese EFF_MAP / Current: prefix & f
   assert.equal(pCur.rawBase, 'Gemini 4 Hydrogen');
   assert.equal(pCur.effort, 'minimal');
 
-  // 2) Full 5+1 anti-translation attributes verified across bento-ui, upstream-client, inline-fallback, home-studio-panel
-  const bentoSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'periodic-picker', 'bento-ui.js'), 'utf8');
-  for (const attr of ['data-ag-no-i18n', 'translate', 'data-no-translate', 'data-ag-localization-skip', 'data-agy-no-translate', 'data-antigravity-zh-skip']) {
-    assert.ok(bentoSrc.includes(`'${attr}'`), `bento-ui.js markPeriodicOwnedRoot must stamp ${attr}`);
-  }
+  // 2) Full 5+1 anti-translation attributes verified across upstream-client and inline-fallback
   const upstreamSlider = require(path.join(ROOT_DIR, 'vendor', 'effort-slider', 'upstream-client.js'));
   const upEnv = createLightweightDom();
   const upNode = upEnv.makeEl('div');

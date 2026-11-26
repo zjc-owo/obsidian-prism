@@ -50,13 +50,7 @@ test('upstream-client skips checkVisibility() on single trigger and filters side
   obs.stop();
 });
 
-test('conv-aura, crystal-prism-core, and sidebar-client enforce ForcedReflow and heavy GPU blur guards', () => {
-  const convAuraSrc = fs.readFileSync(path.join(ROOT, 'conv-aura.js'), 'utf8');
-  assert.ok(
-    convAuraSrc.includes('mountBrandHorizonGlow(glowCanvas, { width: 0, height: 0 })'),
-    'conv-aura.js must pass zero initial dimensions to mountBrandHorizonGlow'
-  );
-
+test('crystal-prism-core and sidebar-client enforce ForcedReflow and heavy GPU blur guards', () => {
   const sbClient = fs.readFileSync(path.join(ROOT, 'vendor/sidebar-studio/sidebar-client.js'), 'utf8');
   assert.equal(sbClient.includes('feGaussianBlur'), false, 'sidebar-client.js must not ship 11-filter feGaussianBlur brand SVG');
   assert.equal(sbClient.includes('blur(96px)'), false, 'sidebar-client.js must not use blur(96px) aura orbs');

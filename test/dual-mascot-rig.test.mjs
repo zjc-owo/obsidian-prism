@@ -2311,36 +2311,14 @@ test('Custom mascot roster DSL: single-toggle 0/1 clamp, canonical folding, 3-wa
   }
 });
 
-test('Periodic picker PP_OPEN 0fps sleep covers 4-species quad-minis roster and restores cleanly', () => {
-  const { doc, html } = createRigMockDom(760);
-  const hostEl = doc.createElement('div');
-  doc.body.appendChild(hostEl);
-  const stage = rig.mountDualMascotStage(hostEl, { mascot: 'quad-minis', camp: 'gpt', reducedMotion: false });
-  try {
-    assert.equal(stage.getLayoutSnapshot().actors.length, 4);
-    assert.equal(stage.getLayoutSnapshot().perf.timerIntervalMs, 100, 'Active quad-minis roster must tick at 100ms');
-
-    // Open periodic picker -> immediate 0fps heartbeat pause
-    html.setAttribute('data-ag-pp-open', '1');
-    assert.equal(stage.getLayoutSnapshot().perf.timerIntervalMs, 0, 'PP_OPEN=1 must pause roster heartbeat to 0fps');
-    assert.equal(stage.getLayoutSnapshot().perf.timerPaused, true);
-
-    // Close periodic picker -> cleanly wakes back to 100ms
-    html.removeAttribute('data-ag-pp-open');
-    assert.equal(stage.getLayoutSnapshot().perf.timerIntervalMs, 100, 'Removing PP_OPEN must wake roster back to 100ms');
-  } finally {
-    stage.dispose();
-  }
-});
-
-test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when mascot=off, 5-slot pure toggles, 4 presets, 0x0 VRAM reclaim, 36 schema keys, 8-lang zero-CJK & MIT credits', () => {
+test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when mascot=off, 5-slot pure toggles, 4 presets, 0x0 VRAM reclaim, 34 schema keys, 8-lang zero-CJK & MIT credits', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const sp = require('../settings-panel.js');
   const i18nLocales = require('../i18n-locales.js');
 
-  // 1. Strict 39 schema keys (37 baseline + darkAura + darkAuraStyle) & 4 mascot presets
-  assert.equal(Object.keys(sp.PRISM_SETTINGS_SCHEMA).length, 39, 'PRISM_SETTINGS_SCHEMA must remain strictly 39 keys');
+  // 1. Strict 34 active schema keys & 4 mascot presets
+  assert.equal(Object.keys(sp.PRISM_SETTINGS_SCHEMA).length, 34, 'PRISM_SETTINGS_SCHEMA must remain strictly 34 keys');
   assert.deepEqual([...sp.PRISM_SETTINGS_SCHEMA.mascot.allowed], ['crab', 'quad', 'quad-minis', 'off']);
 
   // 2. 8-language coverage (including all stage keys), /4 cap copy, zero CJK in en/es/fr/de, and 0 new keys leaked into RUNTIME_UI_KEYS

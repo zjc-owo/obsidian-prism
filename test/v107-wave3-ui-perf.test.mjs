@@ -1540,8 +1540,8 @@ test('P1 ui-runtime autoUpdate normalization (default off, boolean true/false ->
   api.destroy();
 });
 
-// ── 9. Effort Slider 卸载属性对称 + conv-aura 外部调用隔离 + enhancer guarded title ──
-test('P1 Effort Slider cleanup strips data-ces-orch-b/tunable, conv-aura computeConvAuraOptics isolates external callers, and host-workbench-enhancer guards outlineTitleEl mutation', () => {
+// ── 9. Effort Slider 卸载属性对称 + enhancer guarded title ──
+test('P1 Effort Slider cleanup strips data-ces-orch-b/tunable and host-workbench-enhancer guards outlineTitleEl mutation', () => {
   // (a) slider-coexist clrTint & upstream-client _clrAgDom strip data-ces-orch-b and data-ces-orch-tunable
   const sliderCoexist = require(path.join(ROOT, 'vendor', 'effort-slider', 'slider-coexist.js'));
   const upstreamClient = require(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'));
@@ -1614,20 +1614,7 @@ test('P1 Effort Slider cleanup strips data-ces-orch-b/tunable, conv-aura compute
   assert.equal(orchRow.hasAttribute('data-ces-orch-tunable'), false);
   assert.equal(orchRow.hasAttribute('data-ces-orch-b'), false);
 
-  // (b) conv-aura computeConvAuraOptics defaults to fresh {} per call (no aliasing / clobbering across external calls)
-  const auraSrc = fs.readFileSync(path.join(ROOT, 'conv-aura.js'), 'utf8');
-  const auraSb = { Math, Number, String, Boolean, Array, Object, Set, WeakSet, Map, WeakMap };
-  auraSb.window = auraSb;
-  auraSb.globalThis = auraSb;
-  vm.runInNewContext(auraSrc, auraSb);
-  const o1 = auraSb.__agPrismConvAura.computeConvAuraOptics('start', 0, 150, true, true);
-  const snapO1 = { ...o1 };
-  const o2 = auraSb.__agPrismConvAura.computeConvAuraOptics('error-halted', 0, 100, false, false);
-  assert.notEqual(o1, o2, 'external computeConvAuraOptics calls must not share mutable OPTICS_BUF');
-  assert.deepEqual({ ...o1 }, snapO1, 'second computeConvAuraOptics call must not mutate first returned object');
-  assert.equal(o2.semantic, 'error-halted');
-
-  // (c) host-workbench-enhancer writes outlineTitleEl.textContent inside runGuardedMut
+  // (b) host-workbench-enhancer writes outlineTitleEl.textContent inside runGuardedMut
   const enhMod = require(path.join(ROOT, 'host-workbench-enhancer.js'));
   const eHtml = makeDomNode('html', { 'data-ag-cs-style': '1', 'data-ag-cs-lang': 'en' });
   const eBody = makeDomNode('body');

@@ -38,8 +38,6 @@ const ROOT_WATCH_FILES = [
   'pulse-vial-bridge.js',
   'settings-panel.js',
   'home-studio-panel.js',
-  'home-ripple-host.js',
-  'conv-aura.js',
   path.join('vendor', 'inline-diff', 'inline-diff-client.js'),
 ];
 
@@ -50,9 +48,7 @@ const PRISM_CACHE_SOURCE_PATHS = Array.from(
     VENDOR_SLIDER_PATH,
     path.join(REPO_ROOT, 'i18n-locales.js'),
     path.join(REPO_ROOT, 'context-menu-btw.js'),
-    path.join(REPO_ROOT, 'prism-rim-canvas.js'),
     path.join(REPO_ROOT, 'vial-core.js'),
-    path.join(REPO_ROOT, 'ripple-core.js'),
     path.join(REPO_ROOT, 'motion-engine.js'),
     path.join(REPO_ROOT, 'animated-icons.js'),
     path.join(REPO_ROOT, 'model-glyph-crystal.js'),
@@ -154,7 +150,6 @@ function parseReplicaPrismConfig(searchParams) {
 
 const SHARED_MODULE_MAP = {
   '/shared/style.css': path.join(REPO_ROOT, 'style.css'),
-  '/shared/ripple-core.js': path.join(REPO_ROOT, 'ripple-core.js'),
   '/shared/motion-engine.js': path.join(REPO_ROOT, 'motion-engine.js'),
   '/shared/animated-icons.js': path.join(REPO_ROOT, 'animated-icons.js'),
   '/shared/dual-mascot-rig.js': path.join(REPO_ROOT, 'dual-mascot-rig.js'),

@@ -375,12 +375,7 @@ test('v1.0.7-beta.4: dual-mascot-rig peek mode enforces full pointer pass-throug
   assert.ok(css.includes('.ag-cs-crab[data-ag-mascot-peek="1"]'), 'style.css must style peek pass-through');
   assert.ok(
     /\.ag-cs-crab\[data-ag-mascot-peek="1"\][^{]*\{z-index:8 !important;/.test(css),
-    'peek mascot stage must sit at z-index 8 (> prism rim 7, < takeover card 12)'
-  );
-  assert.ok(
-    css.includes('& .surface-composer-card>.ag-cs-prism-rim-cv,& [data-ag-cs-prism-reflect="bottom"]>.ag-cs-prism-rim-cv{') &&
-      /\.surface-composer-card>\.ag-cs-prism-rim-cv[^{]*\{[^}]*z-index:7 !important;/.test(css),
-    'prism rim canvas must sit at z-index 7 so peeking mascots cover the rim cleanly'
+    'peek mascot stage must sit at z-index 8 (< takeover card 12)'
   );
   assert.ok(
     css.includes('[data-testid="input-box-bottom-toolbar"]{pointer-events:none !important;'),
@@ -737,14 +732,6 @@ test('v1.0.7-beta.4: ui-runtime switches host-i18n to off reverse-restore on off
     sandbox.__agPrism.sync();
     assert.equal(doc.documentElement.getAttribute('data-ag-cs-model-menu'), null);
 
-    // 3D Periodic Table Picker (data-ag-pp-open="1") must still trigger peek (0fps sleep)
-    doc.documentElement.setAttribute('data-ag-pp-open', '1');
-    sandbox.__agPrism.sync();
-    assert.equal(crab.getAttribute('data-ag-mascot-peek'), '1', '3D periodic table picker must still trigger peek');
-    doc.documentElement.removeAttribute('data-ag-pp-open');
-    sandbox.__agPrism.sync();
-    assert.equal(crab.getAttribute('data-ag-mascot-peek'), null, 'closing periodic picker must exit peek');
-
     // Queued / running sibling banner above composer card must still trigger peek
     const queuedBanner = doc.createElement('div');
     queuedBanner.textContent = 'Queued message';
@@ -1081,13 +1068,6 @@ test('v1.0.7 / Issue #58: full-body gentle crouch peek (no hard bottom clip) + p
     rig.setRimLight({ active: true, localX: catCx + 1, strength: 0.905, toneKey: 'cobalt', dark: true });
     assert.equal(rig.getLayoutSnapshot().perf.canvasDraws, drawsLit, 'micro-jitter inside same quantized bucket must not redraw');
 
-    // While periodic picker is open (data-ag-pp-open="1"), setRimLight must preserve 0fps sleep & skip repaint
-    doc.documentElement.setAttribute('data-ag-pp-open', '1');
-    rig.setRimLight({ active: true, localX: catCx, strength: 0.5, toneKey: 'iris', dark: true });
-    assert.equal(rig.getLayoutSnapshot().perf.canvasDraws, drawsLit, 'setRimLight must skip repaint while periodic picker is open');
-    assert.equal(rig.getLayoutSnapshot().perf.timerIntervalMs, 0, 'periodic picker open must preserve 0fps sleep');
-    doc.documentElement.removeAttribute('data-ag-pp-open');
-
     // Clearing rim light resets tintState cleanly and stays 0fps
     rig.setRimLight({ active: false });
     const offSnap = rig.getLayoutSnapshot();
@@ -1096,81 +1076,5 @@ test('v1.0.7 / Issue #58: full-body gentle crouch peek (no hard bottom clip) + p
     assert.equal(offSnap.actors.find((a) => a.id === 'cat').renderCache.tintState.includes(':r'), false, 'clearing rim light must restore clean tintState');
   } finally {
     rig.dispose();
-  }
-});
-
-test('v1.0.7: prism-rim-canvas emits quantized onComposerRimUpdate on hover near composer top edge and clears on leave/ambient=0/hidden', () => {
-  const rimMod = require(path.join(ROOT, 'prism-rim-canvas.js'));
-  const { doc, win } = createFakeDom();
-  const prevDoc = globalThis.document;
-  const prevWin = globalThis.window;
-  const prevRaf = globalThis.requestAnimationFrame;
-  const prevCaf = globalThis.cancelAnimationFrame;
-
-  const box = doc.createElement('div');
-  box.className = 'surface-composer-card';
-  box.setAttribute('data-ag-cs-prism-box', '1');
-  box.getBoundingClientRect = () => ({ left: 100, top: 400, right: 620, bottom: 520, width: 520, height: 120 });
-  doc.body.appendChild(box);
-
-  let ambientVal = 100;
-  let rafQueue = [];
-  const events = [];
-
-  globalThis.document = doc;
-  globalThis.window = win;
-  globalThis.requestAnimationFrame = (cb) => { rafQueue.push(cb); return rafQueue.length; };
-  globalThis.cancelAnimationFrame = () => { rafQueue = []; };
-  const flushRaf = () => { const q = rafQueue.splice(0); q.forEach((fn) => fn(performance.now())); };
-
-  const ctrl = rimMod.createPrismRimCanvasController({
-    isDestroyed: () => false,
-    isDarkTheme: () => true,
-    motionReduced: () => false,
-    getMinFrameGapMs: () => 0,
-    getAmbientIntensity: () => ambientVal,
-    getAccentTone: () => 'iris',
-    canMountRealCanvas: () => false,
-    setAttrIfChanged: (el, k, v) => el?.setAttribute?.(k, v),
-    runGuardedMut: (fn) => fn(),
-    getActiveCrystalTrack: () => null,
-    onComposerRimUpdate: (info) => events.push(info),
-  });
-
-  try {
-    // Move pointer directly onto composer top rim (y=402 -> ly=2)
-    ctrl.onPointerMove({ clientX: 260, clientY: 402 });
-    flushRaf();
-    assert.equal(events.length, 1);
-    assert.equal(events[0].active, true);
-    assert.equal(events[0].toneKey, 'iris');
-    assert.equal(events[0].dark, true);
-    assert.ok(events[0].strength > 0.9, 'pointer right at composer top edge must yield high bounce strength');
-    assert.equal(events[0].localX, 160);
-
-    // Setting ambientIntensity=0 must emit active:false once
-    ambientVal = 0;
-    ctrl.invalidateMetrics();
-    assert.equal(events[events.length - 1].active, false, 'ambient=0 must immediately turn off mascot rim bounce');
-    const offCount = events.length;
-
-    // Repeated invalidation while already off must dedup (no duplicate off spam)
-    ctrl.invalidateMetrics();
-    assert.equal(events.length, offCount, 'repeated inactive clears must deduplicate');
-
-    // Re-enable ambient and hide document -> shrinkRims(1) must also clear bounce light
-    ambientVal = 100;
-    ctrl.onPointerMove({ clientX: 300, clientY: 406 });
-    flushRaf();
-    assert.equal(events[events.length - 1].active, true);
-    doc.hidden = true;
-    ctrl.invalidateMetrics();
-    assert.equal(events[events.length - 1].active, false, 'document.hidden shrink must clear mascot rim bounce');
-  } finally {
-    ctrl.teardown();
-    globalThis.document = prevDoc;
-    globalThis.window = prevWin;
-    globalThis.requestAnimationFrame = prevRaf;
-    globalThis.cancelAnimationFrame = prevCaf;
   }
 });

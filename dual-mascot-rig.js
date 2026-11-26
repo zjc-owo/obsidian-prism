@@ -1312,12 +1312,7 @@
     let wb = false;
     const WB = 'data-ag-cs-win-blur';
     const PM = 'data-ag-prism-mode';
-    const PP_OPEN = 'data-ag-pp-open';
     const isDocHidden = () => !!(doc?.hidden);
-    const isPpOpen = () => {
-      const root = doc?.documentElement;
-      return Boolean(root && isFn(root.getAttribute) && root.getAttribute(PP_OPEN) === '1');
-    };
     const isAttrB = () => {
       const root = doc?.documentElement;
       if (!root) return false;
@@ -3476,7 +3471,7 @@
         theaterTimer = 0;
         return;
       }
-      if (!stageBusy() && !reducedMotion && !dozing && !isHostSleeping() && !isWindowBlurred() && !isPpOpen()) {
+      if (!stageBusy() && !reducedMotion && !dozing && !isHostSleeping() && !isWindowBlurred()) {
         const now = nowMs();
         const mains = activeMainActors();
         const allIdle = mains.every((a) => !a.overridePose || now >= a.overrideUntil);
@@ -3512,7 +3507,7 @@
           }
         }
       }
-      if (!disposed && !dozing && !parked && !isHostDetached() && !isDocHidden() && !isHostSleeping() && !isWindowBlurred() && !isPpOpen()) {
+      if (!disposed && !dozing && !parked && !isHostDetached() && !isDocHidden() && !isHostSleeping() && !isWindowBlurred()) {
         theaterTimer = setTimeout(pickNextTheater, 4600 + round(random() * 2600));
       } else {
         theaterTimer = 0;
@@ -3521,7 +3516,7 @@
     const scheduleTheater = (delayMs) => {
       clearTimeout(theaterTimer);
       theaterTimer = 0;
-      if (disposed || dozing || parked || isHostDetached() || isDocHidden() || isHostSleeping() || isWindowBlurred() || isPpOpen()) return;
+      if (disposed || dozing || parked || isHostDetached() || isDocHidden() || isHostSleeping() || isWindowBlurred()) return;
       theaterTimer = setTimeout(pickNextTheater, delayMs ?? 4600 + round(random() * 2600));
     };
     scheduleTheater(3800);
@@ -4361,7 +4356,7 @@
       }
       syncHeartbeat();
       if (!theaterTimer && currentTickMs > 0 && !dozing && !reducedMotion) scheduleTheater();
-      if (!isWindowBlurred() && !isHostSleeping() && !isPpOpen()) renderAllFrames();
+      if (!isWindowBlurred() && !isHostSleeping()) renderAllFrames();
     };
     const onWBlur = () => {
       if (disposed) return;
@@ -4388,11 +4383,11 @@
           const hasPowerMut =
             !Array.isArray(records) ||
             records.some(
-              (r) => !r || !r.attributeName || r.attributeName === WB || r.attributeName === PM || r.attributeName === PP_OPEN
+              (r) => !r || !r.attributeName || r.attributeName === WB || r.attributeName === PM
             );
           if (hasPowerMut) syncPwr();
         });
-        mo.observe(doc.documentElement, { attributes: true, attributeFilter: [WB, PM, PP_OPEN, RESIZE_ATTR] });
+        mo.observe(doc.documentElement, { attributes: true, attributeFilter: [WB, PM, RESIZE_ATTR] });
         cleanups.push(() => mo.disconnect());
       } catch {}
     }
@@ -4408,7 +4403,6 @@
         parked ||
         isDocHidden() ||
         isHostSleeping() ||
-        isPpOpen() ||
         (isWindowBlurred() && (dozing || !inTrans())) ||
         (reducedMotion && !inTrans())
       ) {
@@ -4431,7 +4425,6 @@
         parked ||
         isDocHidden() ||
         isHostSleeping() ||
-        isPpOpen() ||
         (isWindowBlurred() && (dozing || !inTrans())) ||
         (reducedMotion && !inTrans())
       ) {
@@ -5258,7 +5251,7 @@
         rim.s = s;
         rim.t = t;
         rim.d = d;
-        if (!isVramSleepState() && !isWindowBlurred() && !isPpOpen()) renderAllFrames();
+        if (!isVramSleepState() && !isWindowBlurred()) renderAllFrames();
       },
       getLayoutSnapshot() {
         const now = nowMs();
@@ -5356,7 +5349,7 @@
         if (disposed) return;
         parked = false;
         syncHeartbeat();
-        if (!isVramSleepState() && !isWindowBlurred() && !isPpOpen()) renderAllFrames();
+        if (!isVramSleepState() && !isWindowBlurred()) renderAllFrames();
       },
       syncPowerState: syncPwr,
       dispose() {

@@ -2788,11 +2788,8 @@
             cls.indexOf('ag-cs-stream-chunk') !== -1 ||
             cls.indexOf('ag-cs-code-scan') !== -1 ||
             cls.indexOf('ag-cs-crab') !== -1 ||
-            cls.indexOf('ag-cs-conv-aura-host') !== -1 ||
-            cls.indexOf('ag-cs-ripple-host') !== -1 ||
             cls.indexOf('ag-anim-icon') !== -1 ||
             cls.indexOf('ag-cs-thinking-spark') !== -1 ||
-            cls.indexOf('ag-cs-prism-rim-cv') !== -1 ||
             cls.indexOf('ag-cs-smooth-caret') !== -1 ||
             cls.indexOf('ag-v2-mascot-') !== -1 ||
             cls.indexOf('ag-v2-chroma-fx') !== -1)

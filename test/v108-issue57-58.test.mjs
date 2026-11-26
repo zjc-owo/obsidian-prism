@@ -346,7 +346,7 @@ test('Issue #58 Bugs 3 & 5: focus outline suppression on conversation-view/autos
   // Issue #58 residual #1: peek mode must NOT hide .ag-v2-mini-pile (keeps 3 mini crabs visible), while keeping .ag-v2-mascot-actor::after shadow hidden & pointer-events passthrough
   assert.equal(css.includes('.ag-v2-mini-pile{opacity:0 !important;}'), false, 'style.css must not hide .ag-v2-mini-pile in peek mode');
   assert.ok(css.includes('.ag-cs-crab[data-ag-mascot-peek="1"] .ag-v2-mascot-actor::after{opacity:0 !important;}'), 'peek mode must still hide mascot ground shadow');
-  assert.ok(css.includes('html[data-ag-cs-model-menu="1"] .ag-cs-crab,html[data-ag-pp-open="1"] .ag-cs-crab'), 'model-menu and periodic-picker pointer-events passthrough must remain intact');
+  assert.ok(css.includes('html[data-ag-cs-model-menu="1"] .ag-cs-crab'), 'model-menu pointer-events passthrough must remain intact');
 
   // Bug 3 (mascot): .ag-v2-mascot-actor disables focus/focus-visible outline & box-shadow
   const actorLine = css.split('\n').find((l) => l.includes('& .ag-v2-mascot-actor{')) || '';

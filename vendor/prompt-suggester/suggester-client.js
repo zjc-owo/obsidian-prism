@@ -36,8 +36,6 @@
     '[data-testid="interaction-takeover-card"]',
     '[data-testid="slash-command-menu"]',
     '[id^="typeahead-item-"][role="option"]',
-    'html[data-ag-pp-open="1"]',
-    '#ag-prism-periodic-picker-root',
     'html[data-ag-cs-model-menu]',
     '[data-testid="model-selector-panel"]',
     '.ag-omni-menu',
@@ -48,7 +46,6 @@
   ].join(', ');
 
   const BLOCKING_CONTAINER_SEL = [
-    '#ag-prism-periodic-picker-root',
     '[data-testid="model-selector-panel"]',
     '.ag-omni-menu',
     '.ag-cs-ctx-menu',
@@ -331,7 +328,6 @@
     if (!doc) return false;
     const de = doc.documentElement;
     if (de && typeof de.getAttribute === 'function') {
-      if (de.getAttribute('data-ag-pp-open') === '1') return true;
       const modelMenuAttr = de.getAttribute('data-ag-cs-model-menu');
       if (modelMenuAttr !== null && modelMenuAttr !== '0' && modelMenuAttr !== 'off' && modelMenuAttr !== 'false') {
         return true;
@@ -1264,7 +1260,6 @@
             'data-ag-cs-row-running',
             'data-ag-cs-lang',
             'data-ag-prism-lang',
-            'data-ag-pp-open',
             'data-ag-cs-model-menu',
             'hidden',
             'class',

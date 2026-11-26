@@ -60,8 +60,6 @@
     cloneCachedSvgElement,
     buildBrandMarkSvg,
     applySingleHostIcon,
-    rippleCtl,
-    convAuraCtl,
     notifyMascot,
   }) => {
     let hydrateRaf = 0;
@@ -689,8 +687,7 @@
     const triggerHomeLiftoffRippleBurst = () => {
       const home = qs(docOf(), '.agy-home');
       if (!home) return;
-      const r = sampleHomeComposerRect();
-      if (isMotionUltra() && rippleCtl) rippleCtl.triggerLiftoffBurst(r);
+      sampleHomeComposerRect();
     };
 
     const markLiftoffBubble = (conv) => {
@@ -743,14 +740,12 @@
         } catch {}
       }
       liftoffBubbleUntil = markLiftoffBubble(formalConv) ? 0 : now + 900;
-      convAuraCtl?.triggerLiftoffEbb?.(now);
     };
 
     const triggerHeroBHomeReturn = () => {
       if (!isMotionUltra()) return;
       const home = qs(docOf(), '.agy-home');
       if (!home) return;
-      rippleCtl?.triggerTideSwell?.();
       if (typeof motionEngine?.stagger === 'function') {
         const items = [qs(home, '[data-testid="home-greeting"]'), qs(home, '.ag-cs-home-panel'), qs(home, '[data-testid="agent-input-box"]')].filter(
           Boolean
@@ -1121,13 +1116,11 @@
         wasRunning = false;
         const elapsed = runStartAt > 0 ? now - runStartAt : 0;
         runStartAt = 0;
-        const auraPhase = convAuraCtl?.getInstance?.()?.phase || '';
         const errDom = qs(
           d,
           '[data-testid="conversation-view"] [data-testid="agent-error-banner"], [data-testid="conversation-view"] [data-testid="error-message"]'
         );
-        if (auraPhase === 'error-halted' || !!(errDom)) {
-          convAuraCtl?.triggerErrorHalted?.(now);
+        if (errDom) {
           notifyMascot('streamDone', { error: true, durationMs: elapsed });
         } else {
           if (!paneCausticHit && elapsed >= 6000 && isMotionUltra()) {
@@ -1136,7 +1129,6 @@
             }
           }
           if (elapsed >= 15000) {
-            convAuraCtl?.triggerLongTaskComplete?.(now);
             notifyMascot('aura-complete', { durationMs: elapsed });
           } else {
             notifyMascot('complete', { durationMs: elapsed });
@@ -1404,7 +1396,7 @@
           !baseEl ||
           closestOf(
             baseEl,
-            '.ag-prism-thought-overlay, .ag-cs-smooth-caret, .ag-cs-crab, .ag-cs-conv-aura-host, [data-testid="agent-input-box"], script, style'
+            '.ag-prism-thought-overlay, .ag-cs-smooth-caret, .ag-cs-crab, [data-testid="agent-input-box"], script, style'
           )
         ) {
           continue;

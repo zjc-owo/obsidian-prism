@@ -197,7 +197,7 @@ test('validateSafeRelativePath and validateAddonManifest block traversal, absolu
   );
 });
 
-test('AddonRegistry bundled periodic-picker status performs strictly 0 network calls and cannot be removed or overridden', async () => {
+test('AddonRegistry listAddons and getAddonStatus perform strictly 0 network calls and do not eagerly create addonsDir', async () => {
   const tmpDir = mkTempDir('prism-addon-bundled-');
   let fetchCalls = 0;
   try {
@@ -214,29 +214,12 @@ test('AddonRegistry bundled periodic-picker status performs strictly 0 network c
     const listRes = registry.listAddons();
     assert.equal(listRes.ok, true);
     assert.equal(fetchCalls, 0, 'listAddons must make 0 network requests');
-    const periodic = listRes.addons.find((a) => a.id === 'periodic-picker');
-    assert.ok(periodic, 'periodic-picker bundled declaration must be present');
-    assert.equal(periodic.kind, 'bundled');
-    assert.equal(periodic.entry, 'vendor/periodic-picker/periodic-picker.js');
-    assert.equal(periodic.installed, true);
-    assert.equal(periodic.available, true);
-    assert.equal(periodic.removable, false);
-
-    const statusRes = registry.getAddonStatus('periodic-picker');
-    assert.equal(statusRes.ok, true);
-    assert.equal(statusRes.addon.kind, 'bundled');
-    assert.equal(statusRes.addon.installed, true);
-    assert.equal(fetchCalls, 0, 'getAddonStatus must make 0 network requests');
+    assert.deepEqual(listRes.addons, [], 'no bundled or external addons should be listed by default');
 
     const missingRes = registry.getAddonStatus('uninstalled-demo');
     assert.equal(missingRes.ok, true);
     assert.equal(missingRes.addon.installed, false);
     assert.equal(fetchCalls, 0);
-
-    // 禁止卸载 bundled 模块
-    const rmBundled = registry.remove('periodic-picker');
-    assert.equal(rmBundled.ok, false);
-    assert.equal(rmBundled.error, 'cannot_remove_bundled_addon');
 
     // 未执行 install 时不得提前创建 addonsDir 污染磁盘
     assert.equal(fs.existsSync(addonsDir), false);
@@ -452,23 +435,7 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
     assert.equal(hugeRes.ok, false);
     assert.equal(hugeRes.error, 'payload_too_large');
 
-    // 5) 禁止覆盖内置 bundled periodic-picker
-    const spoofBundledUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/spoof/manifest.json';
-    routes.set(spoofBundledUrl, () =>
-      makeMockResponse({
-        status: 200,
-        body: JSON.stringify({
-          id: 'periodic-picker',
-          version: '9.9.9',
-          files: [{ path: 'index.js', url: file2Url, sha256: sha256Hex(file2Body) }],
-        }),
-      })
-    );
-    const spoofRes = await registry.install({ manifestUrl: spoofBundledUrl });
-    assert.equal(spoofRes.ok, false);
-    assert.equal(spoofRes.error, 'cannot_override_bundled_addon');
-
-    // 6) 安全卸载外部扩展
+    // 5) 安全卸载外部扩展
     const rmRes = registry.remove('demo-pack');
     assert.equal(rmRes.ok, true);
     assert.equal(rmRes.removed, true);
@@ -604,7 +571,7 @@ test('PrismDaemon executeRepoAction gates addons-* behind OBSIDIAN_PRISM_ADDONS_
       assert.equal(isLabEnabled(), false);
 
       for (const action of ['addons-list', 'addons-status', 'addons-install', 'addons-remove']) {
-        const denied = await daemon.executeRepoAction({ action, id: 'periodic-picker', manifestUrl });
+        const denied = await daemon.executeRepoAction({ action, id: 'lab-mod', manifestUrl });
         assert.equal(denied.ok, false);
         assert.equal(denied.action, action);
         assert.equal(denied.error, 'addons_lab_disabled');
@@ -619,19 +586,24 @@ test('PrismDaemon executeRepoAction gates addons-* behind OBSIDIAN_PRISM_ADDONS_
     const listRes = await daemon.executeRepoAction({ action: 'addons-list' });
     assert.equal(listRes.ok, true);
     assert.equal(listRes.labEnabled, true);
-    assert.equal(listRes.addons.some((a) => a.id === 'periodic-picker' && a.kind === 'bundled'), true);
+    assert.equal(Array.isArray(listRes.addons), true);
     assert.equal(fetchCalls, 0);
 
-    const statusRes = await daemon.executeRepoAction({ action: 'addons-status', id: 'periodic-picker' });
-    assert.equal(statusRes.ok, true);
-    assert.equal(statusRes.addon.id, 'periodic-picker');
-    assert.equal(statusRes.addon.installed, true);
+    const statusBefore = await daemon.executeRepoAction({ action: 'addons-status', id: 'lab-mod' });
+    assert.equal(statusBefore.ok, true);
+    assert.equal(statusBefore.addon.id, 'lab-mod');
+    assert.equal(statusBefore.addon.installed, false);
     assert.equal(fetchCalls, 0);
 
     const instRes = await daemon.executeRepoAction({ action: 'addons-install', manifestUrl });
     assert.equal(instRes.ok, true);
     assert.equal(instRes.id, 'lab-mod');
     assert.equal(fs.existsSync(path.join(addonsDir, 'lab-mod', 'mod.js')), true);
+
+    const statusAfter = await daemon.executeRepoAction({ action: 'addons-status', id: 'lab-mod' });
+    assert.equal(statusAfter.ok, true);
+    assert.equal(statusAfter.addon.id, 'lab-mod');
+    assert.equal(statusAfter.addon.installed, true);
 
     const rmRes = await daemon.executeRepoAction({ action: 'addons-remove', id: 'lab-mod' });
     assert.equal(rmRes.ok, true);

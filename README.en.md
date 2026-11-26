@@ -192,17 +192,14 @@ obsidian-prism/
 ├── style.css                           # Four themes, Smoked Obsidian surfaces & workbench styles
 ├── i18n-locales.js / i18n-core.js      # 8-language localization tables (zh-CN/zh-TW/en/ja/ko/es/fr/de)
 ├── motion-engine.js / animated-icons.js# 4-tier damped spring physics & animated UI icons
-├── ripple-core.js / conv-aura.js       # 300Hz split-rate WebGL2 horizon shader & 0fps semantic cues
 ├── smooth-caret.js / dual-mascot-rig.js# Read/write-separated caret tracking & pixel mascot rig
 ├── usage-core.js / vial-core.js        # Quota forecast functions & 512K shallow-water vial renderer
 ├── pulse-vial-bridge.js                # Context slice breakdown & 5h/weekly quota popover bridge
-├── settings-panel.js                   # Settings UI (36 keys, scene presets, sanitized JSON backup)
+├── settings-panel.js                   # Settings UI (scene presets, sanitized JSON backup)
 ├── home-studio-panel.js                # Controller 1: Studio home dashboard (Overview/Trends/Quotas)
-├── home-ripple-host.js                 # Controller 2: Home glyph ripple matrix host controller
-├── model-glyph-crystal.js              # Controller 3: Model glyph & WebGL2 prism bar controller
-├── stream-choreography.js              # Controller 4: CSS.highlights 5-step ink fade & table row throttle
-├── prism-rim-canvas.js                 # Controller 5: Cursor-reactive border highlight controller
-├── host-workbench-enhancer.js          # Controller 6: Extension panel theme bridge, code fold & rail outline
+├── model-glyph-crystal.js              # Controller 2: Model glyph & WebGL2 prism bar controller
+├── stream-choreography.js              # Controller 3: CSS.highlights 5-step ink fade & table row throttle
+├── host-workbench-enhancer.js          # Controller 4: Extension panel theme bridge, code fold & rail outline
 ├── ui-runtime.js                       # Frontend microkernel: fast config sync & lifecycle orchestration
 ├── sidecars/daemon/                    # Persistent local daemon (settings/metrics/usage/repo/archiver/thought/omni/inline-diff/wallpaper-beta)
 ├── vendor/                             # Telemetry (v0.9.1), effort-slider, thought-translator, inline-diff, wallpaper-beta, omni-viewer, sidebar-studio & host-i18n

@@ -35,85 +35,12 @@ test('perf guard 1: cdp.stripJsFunctionsByName handles regex /}/, comments, and 
   assert.deepEqual(Array.from(res), [1, 7, 42, 'function', 99]);
 });
 
-test('perf guard 2: home-ripple-host enters 0fps idle sleep after 1200ms stationary pointer without clearing visual aura', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'home-ripple-host.js'), 'utf8');
-  let now = 1000;
-  let rafSeq = 1;
-  const rafs = new Map();
-  let drawCalls = 0;
-  const fakeCanvas = {
-    width: 1280, height: 720, style: {}, isConnected: true,
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
-    getContext: () => null, setAttribute() {},
-  };
-  const fakeHome = {
-    isConnected: true, style: {}, clientWidth: 1280, clientHeight: 720,
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
-    insertBefore() {}, appendChild() {}, addEventListener() {}, removeEventListener() {},
-    querySelector: () => null, setAttribute() {}, removeAttribute() {},
-  };
-  const makeHostEl = () => {
-    const attrs = new Map();
-    return {
-      style: {}, isConnected: true, className: '', children: [],
-      setAttribute(k, v) { attrs.set(k, String(v)); },
-      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-      hasAttribute(k) { return attrs.has(k); },
-      removeAttribute(k) { attrs.delete(k); },
-      appendChild(c) { this.children.push(c); return c; },
-      remove() { this.isConnected = false; },
-    };
-  };
-  let cvCount = 0;
-  const fakeDoc = {
-    hidden: false,
-    documentElement: { getAttribute: () => 'obsidian', classList: { contains: () => false } },
-    body: { classList: { contains: () => false } },
-    createElement(tag) { return tag === 'canvas' ? (++cvCount === 1 ? { ...fakeCanvas } : fakeCanvas) : makeHostEl(); },
-    querySelector: (sel) => (sel.includes('agy-home') ? fakeHome : null),
-    querySelectorAll: () => [], addEventListener() {}, removeEventListener() {},
-  };
-  const sb = {
-    window: null, document: fakeDoc, performance: { now: () => now },
-    requestAnimationFrame(cb) { const id = rafSeq++; rafs.set(id, cb); return id; },
-    cancelAnimationFrame(id) { rafs.delete(id); },
-    getComputedStyle: () => ({ color: 'rgb(220,220,220)', backgroundColor: 'rgb(14,15,20)', fontFamily: 'monospace', getPropertyValue: () => '' }),
-    ResizeObserver: class { observe() {} disconnect() {} },
-    setTimeout, clearTimeout, Math, Number, String, Boolean, Array, Object, Map, Set,
-  };
-  sb.window = sb; sb.globalThis = sb;
-  vm.runInNewContext(src, sb);
-
-  const ctl = sb.__agPrismHomeRippleHost.createHomeRippleController({
-    rippleCore: {
-      RIPPLE: { cellWidth: 16, cellHeight: 24, skimStep: 24, clickImpulse: 1 },
-      parseCssColorToRgb: () => null,
-      createWaveField: () => ({ advance() {}, active: () => false, impulse() {}, clear() {} }),
-      createGlyphField: () => ({ mode: 'webgl2', busy: () => false, needsDraw: () => false, draw() { drawCalls++; }, invalidate() {}, setCalmZones() {}, dispose() {} }),
-      createHorizonGlow: () => ({ resize() {}, draw() {}, clear() {}, dispose() {} }),
-    },
-    isDestroyed: () => false, isAllowed: () => true, isDarkTheme: () => true, motionReduced: () => false,
-    getMinFrameGapMs: () => 5.5, getAmbientIntensity: () => 1, getAccentTone: () => 'cobalt', setAttrIfChanged() {}, onPointerPressMascot() {},
-  });
-  ctl.sync(fakeHome);
-  now = 5000;
-  ctl.getMount().onMove({ clientX: 400, clientY: 300, pointerType: 'mouse' });
-  drawCalls = 0;
-  let drawsAfter1500ms = 0;
-  for (let i = 0; i < 180; i++) {
-    now += 16.67;
-    const cbs = [...rafs.values()];
-    rafs.clear();
-    const before = drawCalls;
-    for (const cb of cbs) cb(now);
-    if (i >= 90) drawsAfter1500ms += drawCalls - before;
-  }
-  assert.equal(ctl.getMount().sleeping, true, 'Must enter 0fps idle sleep after 1200ms stationary pointer');
-  assert.equal(drawsAfter1500ms, 0, 'Must perform 0 draws once stationary beyond idle sleep window');
-});
-
-test('perf guard 3: conv-aura O(1) indicator cache immediately exits running when React mutates data-testid in place', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'conv-aura.js'), 'utf8');
+test('perf guard 3: ui-runtime inlined isConvRunning O(1) indicator cache immediately exits running when React mutates data-testid in place', () => {
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const startIdx = uiSrc.indexOf('const RUNNING_IND_SEL =');
+  const endIdx = uiSrc.indexOf('const hostEnhancerCtl =');
+  assert.ok(startIdx > 0 && endIdx > startIdx, 'ui-runtime.js must inline RUNNING_IND_SEL and isConvRunning');
+  const snippet = uiSrc.slice(startIdx, endIdx);
   let now = 1000;
   let btnTestId = 'stop-button';
   let btnVisible = true;
@@ -136,34 +63,38 @@ test('perf guard 3: conv-aura O(1) indicator cache immediately exits running whe
     },
   };
   const sb = {
-    window: null, document: fakeDoc, performance: { now: () => now },
-    WeakSet, Set, Map, Array, Object, Math, Number, String, Boolean,
+    D: fakeDoc,
+    W: {},
+    isFn: (v) => typeof v === 'function',
+    K_IC: 'isConnected',
+    cl: (el, sel) => (el && typeof el.closest === 'function' ? el.closest(sel) : null),
+    qa: (root, sel) => (root && typeof root.querySelectorAll === 'function' ? root.querySelectorAll(sel) : []),
+    performance: { now: () => now },
+    Date, Math, Array, Object, Number, String, Boolean,
   };
-  sb.window = sb; sb.globalThis = sb;
-  vm.runInNewContext(src, sb);
+  vm.runInNewContext(`${snippet}\nthis.isConvRunning = isConvRunning;`, sb);
 
-  const api = sb.__agPrismConvAura;
-  assert.equal(api.isConvRunning(), true);
+  assert.equal(sb.isConvRunning(), true);
   assert.equal(qsaCalls, 1);
 
   // Advance beyond 200ms TTL while button is still live stop-button -> O(1) cache hit with 0 querySelectorAll!
   now += 250;
-  assert.equal(api.isConvRunning(), true);
+  assert.equal(sb.isConvRunning(), true);
   assert.equal(qsaCalls, 1, 'O(1) indicator fast-path should skip querySelectorAll while indicator matches & is visible');
 
   // React mutates same DOM node in place from stop-button -> send-button -> must immediately exit running!
   btnTestId = 'send-button';
   now += 250;
-  assert.equal(api.isConvRunning(), false, 'In-place data-testid mutation must invalidate O(1) indicator cache immediately');
+  assert.equal(sb.isConvRunning(), false, 'In-place data-testid mutation must invalidate O(1) indicator cache immediately');
   assert.equal(qsaCalls, 2);
 
   // Restore stop-button then hide via CSS class (checkVisibility -> false) -> must exit running!
   btnTestId = 'stop-button';
   now += 250;
-  assert.equal(api.isConvRunning(), true);
+  assert.equal(sb.isConvRunning(), true);
   btnVisible = false;
   now += 250;
-  assert.equal(api.isConvRunning(), false, 'CSS-hidden indicator must invalidate O(1) indicator cache immediately');
+  assert.equal(sb.isConvRunning(), false, 'CSS-hidden indicator must invalidate O(1) indicator cache immediately');
 });
 
 test('perf guard 4: host-workbench-enhancer pruneUnsubs clears WeakSet so detached-then-reattached navRail rebinds cleanly', () => {
@@ -507,63 +438,7 @@ test('perf guard 11: style.css enables offscreen content-visibility, sidebar con
   assert.ok(fakeStyle.textContent.includes('html[data-ag-cs-style] .a,html[data-ag-cs-style] [data-b="1"]{color: red;}'));
 });
 
-test('perf guard 12: prism-rim-canvas skips canvas resize when inactive and stream-choreography avoids hover getBoundingClientRect reflows', () => {
-  const rimSrc = fs.readFileSync(path.join(ROOT, 'prism-rim-canvas.js'), 'utf8');
-  let widthWrites = 0;
-  let clearCalls = 0;
-  const fakeCv = {
-    _w: 100, _h: 40, isConnected: true,
-    classList: { contains: (c) => c === 'ag-cs-prism-rim-cv' },
-    get width() { return this._w; },
-    set width(v) { widthWrites++; this._w = v; },
-    get height() { return this._h; },
-    set height(v) { widthWrites++; this._h = v; },
-    getContext: () => ({ clearRect() { clearCalls++; }, createRadialGradient: () => ({ addColorStop() {} }) }),
-    setAttribute() {}, remove() {},
-  };
-  const fakeBox = {
-    isConnected: true, firstElementChild: fakeCv,
-    getAttribute: (k) => (k === 'data-ag-cs-prism-box' ? '1' : null),
-    getBoundingClientRect: () => ({ left: 600, top: 600, right: 900, bottom: 680, width: 300, height: 80 }),
-    appendChild() {}, style: { setProperty() {} },
-  };
-  fakeCv.parentElement = fakeBox;
-  let rafCb = null;
-  const sb = {
-    window: { devicePixelRatio: 2 },
-    performance: { now: () => 5000 },
-    requestAnimationFrame: (cb) => { rafCb = cb; return 1; },
-    cancelAnimationFrame() {},
-    getComputedStyle: () => ({ borderTopLeftRadius: '10px' }),
-    document: {
-      documentElement: { getAttribute: () => 'standard' },
-      querySelectorAll: (s) => (s.includes('data-ag-cs-prism-box') ? [fakeBox] : []),
-    },
-    Set, Map, Array, Math, Number, String, Boolean,
-  };
-  sb.globalThis = sb;
-  vm.runInNewContext(rimSrc, sb);
-  const ctl = sb.__agPrismRimCanvas.createPrismRimCanvasController({
-    isDestroyed: () => false,
-    isDarkTheme: () => true,
-    motionReduced: () => false,
-    getMinFrameGapMs: () => 0,
-    getAmbientIntensity: () => 1,
-    getAccentTone: () => 'follow',
-    canMountRealCanvas: () => true,
-    setAttrIfChanged() {},
-    runGuardedMut: (fn) => fn(),
-  });
-  // Pointer hovering far left sidebar (x=40, y=120) — far outside box [600..900, 600..680]
-  ctl.onPointerMove({ clientX: 40, clientY: 120 });
-  rafCb(5000);
-  assert.equal(widthWrites, 0, 'inactive off-range pointer must not mutate canvas width/height attributes');
-  assert.equal(clearCalls, 1, 'inactive canvas clears once then becomes idempotent');
-  ctl.onPointerMove({ clientX: 42, clientY: 140 });
-  rafCb(5020);
-  assert.equal(widthWrites, 0);
-  assert.equal(clearCalls, 1, 'subsequent sidebar mousemoves must do 0 clearRect and 0 attribute writes');
-
+test('perf guard 12: stream-choreography avoids hover getBoundingClientRect reflows', () => {
   // stream-choreography measureNewLensOverlays skips rectOf when trigger is stale (>900ms)
   const choreoSrc = fs.readFileSync(path.join(ROOT, 'stream-choreography.js'), 'utf8');
   let rectCalls = 0;
@@ -706,71 +581,8 @@ test('perf guard 14: flattenMainStyleSheet preserves :not(:is(...)), prefix &, a
   assert.ok(out.includes('color:red!important'), 'must still minify safe colons and !important');
 });
 
-test('perf guard 15: conv-aura prime+sync(true) avoids post-write checkVisibility thrash, stream-choreography guards convEntrySeq reentrancy, and upstream-client whitelists fallback trigger & attrs', () => {
-  // 1) conv-aura prime() + sync(true) reuses pre-measured indicator without re-invoking checkVisibility in Phase 2
-  const auraSrc = fs.readFileSync(path.join(ROOT, 'conv-aura.js'), 'utf8');
-  let checkVisCalls = 0;
-  const stopBtn = {
-    nodeType: 1,
-    isConnected: true,
-    style: {},
-    matches: (sel) => sel.includes('stop-button'),
-    closest: () => null,
-    checkVisibility: () => { checkVisCalls++; return true; },
-  };
-  const convHost = {
-    nodeType: 1, isConnected: true, parentElement: null,
-    insertBefore() {}, firstChild: null,
-    getBoundingClientRect: () => ({ width: 800, height: 600 }),
-    querySelectorAll: () => [],
-  };
-  convHost.parentElement = {
-    nodeType: 1, isConnected: true, firstChild: convHost,
-    insertBefore() {}, getBoundingClientRect: () => ({ width: 800, height: 600 }),
-  };
-  const fakeDoc = {
-    hidden: false,
-    documentElement: { getAttribute: () => 'standard' },
-    querySelector: (s) => (s.includes('conversation-view') ? convHost : null),
-    querySelectorAll: (s) => (s.includes('conversation-view') ? [convHost] : s.includes('stop-button') ? [stopBtn] : []),
-    createElement: () => ({
-      className: '', isConnected: true,
-      style: { setProperty() {} },
-      setAttribute() {}, getAttribute: () => null, hasAttribute: () => false, removeAttribute() {},
-      appendChild() {}, remove() {},
-    }),
-    addEventListener() {}, removeEventListener() {},
-  };
-  let tNow = 1000;
-  const sbAura = {
-    window: null, document: fakeDoc, performance: { now: () => tNow },
-    WeakSet, Set, Map, Array, Object, Math, Number, String, Boolean,
-    setTimeout: () => 1, clearTimeout() {},
-  };
-  sbAura.window = sbAura; sbAura.globalThis = sbAura;
-  vm.runInNewContext(auraSrc, sbAura);
-  const ctl = sbAura.__agPrismConvAura.createConvAuraController({
-    isDestroyed: () => false,
-    isHomeRippleEnabled: () => true,
-    isDarkTheme: () => true,
-    isMotionStandardOrUltra: () => true,
-    getAmbientIntensity: () => 1,
-    getSpectrumMode: () => 'prism',
-    setAttrIfChanged() {},
-    runGuardedMut: (fn) => fn(),
-  });
-  ctl.prime();
-  assert.equal(checkVisCalls, 1, 'prime() measures visibility once before DOM writes');
-  ctl.sync(true);
-  assert.equal(checkVisCalls, 1, 'sync(true) must reuse primed cache without redundant checkVisibility reflow');
-  tNow += 300;
-  ctl.advancePhase(tNow, true);
-  assert.equal(checkVisCalls, 1, 'drawNow anim loop must skip synchronous checkVisibility within 2000ms while indicator matches');
-  tNow += 2100;
-  ctl.advancePhase(tNow, true);
-  assert.equal(checkVisCalls, 2, 'drawNow anim loop performs full checkVisibility safety check after 2000ms');
-
-  // 2) stream-choreography convEntrySeq cancels stale frame2Fn when fn() synchronously calls cancelDeferredHydration
+test('perf guard 15: stream-choreography guards convEntrySeq reentrancy and upstream-client whitelists fallback trigger & attrs', () => {
+  // 1) stream-choreography convEntrySeq cancels stale frame2Fn when fn() synchronously calls cancelDeferredHydration
   const scSrc = fs.readFileSync(path.join(ROOT, 'stream-choreography.js'), 'utf8');
   let timerCb = null;
   let rafCb = null;
@@ -841,7 +653,7 @@ test('perf guard 15: conv-aura prime+sync(true) avoids post-write checkVisibilit
   obs.stop();
 });
 
-test('perf guard 16: smooth-caret avoids sel.isCollapsed forced layout, prism-rim-canvas skips rAF when pointer is far idle, and hover-card-popup is excluded from lens-in & composer/settings sync', () => {
+test('perf guard 16: smooth-caret avoids sel.isCollapsed forced layout and hover-card-popup is excluded from lens-in & composer/settings sync', () => {
   // 1) smooth-caret reads Range.collapsed/endContainer/endOffset without touching Selection.isCollapsed/focusNode
   const caretSrc = fs.readFileSync(path.join(ROOT, 'smooth-caret.js'), 'utf8');
   let selPropReads = 0;
@@ -892,51 +704,7 @@ test('perf guard 16: smooth-caret avoids sel.isCollapsed forced layout, prism-ri
   assert.equal(snap.length, 1);
   assert.equal(selPropReads, 0, 'smooth-caret must read pure-DOM Range properties instead of forced-layout Selection.isCollapsed/focusNode');
 
-  // 2) prism-rim-canvas skips scheduling rAF on subsequent far-idle sidebar pointer moves
-  const rimSrc = fs.readFileSync(path.join(ROOT, 'prism-rim-canvas.js'), 'utf8');
-  let rafScheduled = 0;
-  let lastRaf = null;
-  let nowT = 5000;
-  const fakeCv = {
-    width: 100, height: 40, isConnected: true,
-    classList: { contains: (c) => c === 'ag-cs-prism-rim-cv' },
-    getContext: () => ({ clearRect() {}, createRadialGradient: () => ({ addColorStop() {} }) }),
-    setAttribute() {}, remove() {},
-  };
-  const fakeBox = {
-    isConnected: true, firstElementChild: fakeCv,
-    getAttribute: (k) => (k === 'data-ag-cs-prism-box' ? '1' : null),
-    getBoundingClientRect: () => ({ left: 600, top: 600, right: 900, bottom: 680, width: 300, height: 80 }),
-    appendChild() {}, style: { setProperty() {} },
-  };
-  fakeCv.parentElement = fakeBox;
-  const sbRim = {
-    window: { devicePixelRatio: 1 },
-    performance: { now: () => nowT },
-    requestAnimationFrame: (cb) => { rafScheduled++; lastRaf = cb; return rafScheduled; },
-    cancelAnimationFrame() {},
-    getComputedStyle: () => ({ borderTopLeftRadius: '10px' }),
-    document: {
-      documentElement: { getAttribute: () => 'ultra' },
-      querySelectorAll: (s) => (s.includes('data-ag-cs-prism-box') ? [fakeBox] : []),
-    },
-    Set, Map, Array, Math, Number, String, Boolean,
-  };
-  sbRim.globalThis = sbRim;
-  vm.runInNewContext(rimSrc, sbRim);
-  const rimCtl = sbRim.__agPrismRimCanvas.createPrismRimCanvasController({
-    isDestroyed: () => false, isDarkTheme: () => true, motionReduced: () => false,
-    getMinFrameGapMs: () => 0, getAmbientIntensity: () => 1, getAccentTone: () => 'follow',
-    canMountRealCanvas: () => true, setAttrIfChanged() {}, runGuardedMut: (fn) => fn(),
-  });
-  rimCtl.onPointerMove({ clientX: 40, clientY: 120 });
-  assert.equal(rafScheduled, 1);
-  lastRaf(nowT);
-  nowT += 40;
-  rimCtl.onPointerMove({ clientX: 45, clientY: 160 });
-  assert.equal(rafScheduled, 1, 'far-idle sidebar pointer moves must schedule 0 rAFs once canvases are cleared');
-
-  // 3) style.css, stream-choreography, and ui-runtime all exclude ephemeral [data-hover-card-popup]
+  // 2) style.css, stream-choreography, and ui-runtime all exclude ephemeral [data-hover-card-popup]
   const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
   const scSrc = fs.readFileSync(path.join(ROOT, 'stream-choreography.js'), 'utf8');
@@ -1968,175 +1736,8 @@ test('perf guard 21: Issues #2/#3/#5/#7/#8 + PR #6 + #35 queued-message 3-gears 
   assert.ok(finalBytes <= 704000, `Expected buildInjectExpression <= 704,000 B, got ${finalBytes} B`);
 });
 
-test('perf guard 22: home-ripple-host coalesces burst ResizeObserver ticks via rAF (canceling on park & unmount) & ui-runtime WeakMap caches icon target scans with full SVG/role/tooltip signature', () => {
-  // 1) home-ripple-host ResizeObserver coalescing + park()/unmount() rAF cancellation
-  const rippleHostSrc = fs.readFileSync(path.join(ROOT, 'home-ripple-host.js'), 'utf8');
-  let roCb = null;
-  let rafIdSeq = 0;
-  const rafs = new Map();
-  let fieldResizes = 0;
-  const homeEl = {
-    isConnected: true,
-    clientWidth: 800,
-    clientHeight: 500,
-    children: [],
-    appendChild(c) { c.parentElement = this; this.children.push(c); return c; },
-    insertBefore(c) { c.parentElement = this; this.children.push(c); return c; },
-    removeChild(c) { this.children = this.children.filter((x) => x !== c); },
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: homeEl.clientWidth, height: homeEl.clientHeight }),
-    addEventListener() {},
-    removeEventListener() {},
-    querySelector: () => null,
-    querySelectorAll: () => [],
-  };
-  const makeEl = (tag) => ({
-    tagName: String(tag).toUpperCase(),
-    className: '',
-    width: 0,
-    height: 0,
-    style: { setProperty() {} },
-    children: [],
-    setAttribute() {},
-    getAttribute: () => null,
-    hasAttribute: () => false,
-    removeAttribute() {},
-    appendChild(c) { c.parentElement = this; this.children.push(c); return c; },
-    removeChild(c) { this.children = this.children.filter((x) => x !== c); },
-    remove() {},
-    addEventListener() {},
-    removeEventListener() {},
-  });
-  const doc = {
-    hidden: false,
-    documentElement: { getAttribute: () => 'ultra', hasAttribute: () => false },
-    body: makeEl('body'),
-    createElement: makeEl,
-    querySelector: (s) => (s === '.agy-home' ? homeEl : null),
-    querySelectorAll: () => [],
-    addEventListener() {},
-    removeEventListener() {},
-  };
-  const sb = {
-    document: doc,
-    window: { devicePixelRatio: 1, addEventListener() {}, removeEventListener() {}, getComputedStyle: () => ({ getPropertyValue: () => '' }) },
-    performance: { now: () => 1000 },
-    requestAnimationFrame: (fn) => { const id = ++rafIdSeq; rafs.set(id, fn); return id; },
-    cancelAnimationFrame: (id) => { rafs.delete(id); },
-    setTimeout,
-    clearTimeout,
-    ResizeObserver: class {
-      constructor(cb) { roCb = cb; }
-      observe() {}
-      disconnect() {}
-    },
-    Map, Set, WeakMap, Math, Number, String, Boolean, Array, Object,
-  };
-  sb.globalThis = sb;
-  vm.runInNewContext(rippleHostSrc, sb);
-
-  const ctl = sb.__agPrismHomeRippleHost.createHomeRippleController({
-    rippleCore: {
-      RIPPLE: { cellWidth: 11, cellHeight: 17, gridMinCols: 8, gridMinRows: 6 },
-      createWaveField: () => ({ advance() {}, step() {}, excite() {}, skimmer() {}, clear() {}, resize() {}, load: () => 0, maxAmp: () => 0, busy: () => false }),
-      createGlyphField: () => { fieldResizes += 1; return { draw() {}, invalidate() {}, clear() {}, dispose() {}, busy: () => false }; },
-      mountBrandHorizonGlow: () => ({ mode: '2d', resize() {}, draw() {}, drawStaticSnapshot() {}, invalidate() {}, clear() {}, dispose() {} }),
-      resolveHorizonDpr: (d, s) => d * s,
-    },
-    isDestroyed: () => false,
-    isAllowed: () => true,
-    isDarkTheme: () => true,
-    motionReduced: () => false,
-    getMinFrameGapMs: () => 0,
-    setAttrIfChanged() {},
-  });
-
-  ctl.sync();
-  assert.equal(typeof roCb, 'function', 'home-ripple-host must register ResizeObserver');
-  // Drain initial mount rAF
-  for (const [id, fn] of Array.from(rafs.entries())) { rafs.delete(id); fn(1000); }
-  const resizesBefore = fieldResizes;
-  homeEl.clientWidth = 920;
-  // Fire 5 burst ResizeObserver notifications within the same frame -> must coalesce to 1 resize on next rAF
-  for (let i = 0; i < 5; i++) roCb([]);
-  assert.equal(fieldResizes, resizesBefore, 'ResizeObserver burst must defer layout to rAF instead of synchronous layout storms');
-  for (const [id, fn] of Array.from(rafs.entries())) { rafs.delete(id); fn(1016); }
-  assert.equal(fieldResizes, resizesBefore + 1, '5 burst ResizeObserver callbacks must coalesce into exactly 1 field resize');
-
-  // park() must cancel any pending ResizeObserver rAF cleanly
-  homeEl.clientWidth = 980;
-  roCb([]);
-  assert.ok(rafs.size >= 1, 'ResizeObserver should enqueue rRaf before park()');
-  ctl.park();
-  assert.equal(rafs.size, 0, 'park() must cancel pending ResizeObserver rAF');
-
-  // Re-sync and verify unmount() also cancels any pending ResizeObserver rAF cleanly
-  ctl.sync();
-  for (const [id, fn] of Array.from(rafs.entries())) { rafs.delete(id); fn(1032); }
-  homeEl.clientWidth = 1040;
-  roCb([]);
-  ctl.unmount();
-  assert.equal(rafs.size, 0, 'unmount() must cancel pending ResizeObserver rAF');
-
-  // enterIdleSleep() via window blur must also cancel any pending ResizeObserver rAF cleanly (#193 P2-2)
-  const winListeners = new Map();
-  sb.window.addEventListener = (t, fn) => {
-    if (!winListeners.has(t)) winListeners.set(t, []);
-    winListeners.get(t).push(fn);
-  };
-  sb.window.removeEventListener = (t, fn) => {
-    const a = winListeners.get(t);
-    if (a) { const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); }
-  };
-  ctl.sync();
-  for (const [id, fn] of Array.from(rafs.entries())) { rafs.delete(id); fn(1048); }
-  homeEl.clientWidth = 1100;
-  roCb([]);
-  assert.ok(rafs.size >= 1, 'ResizeObserver should enqueue rRaf before blur enterIdleSleep()');
-  for (const fn of [...(winListeners.get('blur') || [])]) fn();
-  assert.equal(rafs.size, 0, 'enterIdleSleep() must cancel pending ResizeObserver rAF');
-  ctl.unmount();
-
-  // 1b) #193 [P2-2]: ripple-core dirty check includes semMix convergence guard so 2D/still never short-circuits mid-fade
-  const rippleCoreMod = require(path.join(ROOT, 'ripple-core.js'));
-  let draws2d = 0;
-  const mockCtx2d = {
-    clearRect() {},
-    save() {},
-    restore() {},
-    fillRect() { draws2d += 1; },
-    createImageData(w, h) { return { data: new Uint8ClampedArray(Math.max(4, w * h * 4)), width: w, height: h }; },
-    putImageData() { draws2d += 1; },
-    createRadialGradient() { return { addColorStop() {} }; },
-    createLinearGradient() { return { addColorStop() {} }; },
-    setTransform() {},
-  };
-  const mockCanvas = {
-    width: 320,
-    height: 180,
-    style: {},
-    getContext: (t) => (t === '2d' ? mockCtx2d : null),
-  };
-  const glow = rippleCoreMod.mountBrandHorizonGlow(mockCanvas, { dark: true });
-  assert.equal(glow.mode, '2d');
-  // First draw enters awaiting-decision semantic (semMix advances from 0 -> 0.04, unconverged < 1)
-  assert.equal(glow.draw(1000, { dark: true, semantic: 'awaiting-decision' }), true);
-  // 5ms later (< 2D frameGap 14ms) with identical semanticCode, dirty MUST stay true because |1 - semMix| > 0.005
-  assert.equal(
-    glow.draw(1005, { dark: true, semantic: 'awaiting-decision' }),
-    true,
-    'unconverged semMix must keep dirty=true so semantic transition does not stall mid-fade'
-  );
-  // Static still draw snaps semMix to target 1; subsequent still draw with converged semMix returns false
-  assert.equal(glow.draw(1020, { dark: true, semantic: 'awaiting-decision', still: true }), true);
-  assert.equal(
-    glow.draw(1025, { dark: true, semantic: 'awaiting-decision', still: true }),
-    false,
-    'converged semMix on still frame must skip redundant redraw'
-  );
-  assert.ok(draws2d >= 3);
-  glow.dispose();
-
-  // 2) ui-runtime iconSigMap WeakMap fast-path presence, thought-isolation ordering & full signature guard
+test('perf guard 22: ui-runtime WeakMap caches icon target scans with full SVG/role/tooltip signature', () => {
+  // ui-runtime iconSigMap WeakMap fast-path presence, thought-isolation ordering & full signature guard
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
   const fnIdx = uiSrc.indexOf('function syncHostAnimatedIcons(');
   assert.ok(fnIdx > 0);

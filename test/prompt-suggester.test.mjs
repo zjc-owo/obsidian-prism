@@ -1136,7 +1136,7 @@ test('Zero-overhead disabled state: enabled: false starts 0 MutationObserver & 0
   fakeWin.__agPrismSuggester.destroy();
 });
 
-test('Shortcut safety: Tab does NOT hijack when html[data-ag-pp-open="1"] or focus is on an external button', async () => {
+test('Shortcut safety: Tab does NOT hijack when html[data-ag-cs-model-menu="1"] or focus is on an external button', async () => {
   const dom = createFakeSuggesterDom({ lang: 'en' });
   const { fakeDoc, fakeWin, convView, lexicalEl, footer } = dom;
   const SUGGESTION = 'Run the full test suite next.';
@@ -1177,19 +1177,9 @@ test('Shortcut safety: Tab does NOT hijack when html[data-ag-pp-open="1"] or foc
   await new Promise((r) => setTimeout(r, 820));
   assert.ok(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'), 'Ghost overlay must be active');
 
-  // 场景 1：周期表 3D 面板开启（html[data-ag-pp-open="1"]）时，Tab 严禁劫持
-  fakeDoc.documentElement.setAttribute('data-ag-pp-open', '1');
-  lexicalEl.focus();
-  const tabPp = new fakeWin.Event('keydown', { bubbles: true });
-  tabPp.key = 'Tab';
-  lexicalEl.dispatchEvent(tabPp);
-  await new Promise((r) => setTimeout(r, 15));
-  assert.equal(tabPp.defaultPrevented, false, 'Tab must NOT be prevented when Periodic Picker is open');
-  assert.equal(dom.getCounts().lexicalDispatchCount, 0, 'Must NOT insert suggestion while Periodic Picker is open');
-  fakeDoc.documentElement.removeAttribute('data-ag-pp-open');
-
-  // 场景 2：模型菜单打开（html[data-ag-cs-model-menu="1"]）时，Tab 严禁劫持
+  // 场景 1：模型菜单打开（html[data-ag-cs-model-menu="1"]）时，Tab 严禁劫持
   fakeDoc.documentElement.setAttribute('data-ag-cs-model-menu', '1');
+  lexicalEl.focus();
   const tabMenu = new fakeWin.Event('keydown', { bubbles: true });
   tabMenu.key = 'Tab';
   lexicalEl.dispatchEvent(tabMenu);

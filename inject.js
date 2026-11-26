@@ -38,9 +38,6 @@ const {
   THOUGHT_REMOVE_EXPRESSION,
   buildInlineDiffInjectExpression,
   INLINE_DIFF_REMOVE_EXPRESSION,
-  shouldEnablePeriodicPicker,
-  buildPeriodicPickerExpression,
-  PERIODIC_PICKER_REMOVE_EXPRESSION,
   buildSettingsChannelExpression,
   shouldEnableMascot,
   buildMascotChannelExpression,
@@ -67,7 +64,7 @@ function isThoughtEnabledForConfig(cfg, checker = shouldEnableThought) {
 const WATCH = process.argv.includes('--watch');
 const LOG_FILE = path.join(__dirname, 'watch.log');
 const BUNDLE_CACHE_PATH = path.join(__dirname, '.bundle-cache.json');
-const PERIODIC_PICKER_CACHE_OPTS = Object.freeze({ cachePath: BUNDLE_CACHE_PATH });
+const CHANNEL_CACHE_OPTS = Object.freeze({ cachePath: BUNDLE_CACHE_PATH });
 
 const SECRET_TOKEN_RE =
   /(sk-[A-Za-z0-9_\-]{6,}|AIza[A-Za-z0-9_\-]{12,}|xai-[A-Za-z0-9_\-]{8,}|ghp_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|Bearer\s+[A-Za-z0-9._\-]{8,})/gi;
@@ -169,10 +166,6 @@ function createFastConfigRefreshBroadcaster({
     buildExpression: buildInlineDiffInjectExpression,
     removeExpression: INLINE_DIFF_REMOVE_EXPRESSION || FALLBACK_INLINE_DIFF_REMOVE_EXPRESSION,
   }),
-  shouldEnablePeriodicPicker: shouldPeriodicPicker = shouldEnablePeriodicPicker,
-  buildPeriodicPickerExpression: buildPeriodicPicker = (cfg) =>
-    buildPeriodicPickerExpression(cfg, PERIODIC_PICKER_CACHE_OPTS),
-  periodicPickerRemoveExpression = PERIODIC_PICKER_REMOVE_EXPRESSION,
   shouldEnableMascot: shouldMascot = undefined,
   buildMascotChannelExpression: buildMascot = undefined,
   mascotRemoveExpression = MASCOT_REMOVE_EXPRESSION,
@@ -193,7 +186,7 @@ function createFastConfigRefreshBroadcaster({
     typeof buildMascot === 'function'
       ? buildMascot
       : useDefaultMascot || typeof shouldMascot === 'function'
-        ? (cfg) => buildMascotChannelExpression(cfg, PERIODIC_PICKER_CACHE_OPTS)
+        ? (cfg) => buildMascotChannelExpression(cfg, CHANNEL_CACHE_OPTS)
         : null;
   return async function broadcastFastConfigRefresh() {
     const perEntryAck = new Map();
@@ -235,18 +228,13 @@ function createFastConfigRefreshBroadcaster({
     const inlineDiffHashMatch = inlineDiffExpr ? /const targetHash = "([^"]+)"/.exec(inlineDiffExpr) : null;
     const inlineDiffHash = inlineDiffHashMatch ? inlineDiffHashMatch[1] : inlineDiffExpr;
     const inlineDiffRemoveExpr = inlineDiffHooks.removeExpression || FALLBACK_INLINE_DIFF_REMOVE_EXPRESSION;
-    const periodicPickerEnabled = typeof shouldPeriodicPicker === 'function' ? shouldPeriodicPicker(cfgNow) : false;
-    const periodicPickerExpr =
-      periodicPickerEnabled && typeof buildPeriodicPicker === 'function'
-        ? buildPeriodicPicker(cfgNow)
-        : '';
     const mascotEnabled = typeof resolveShouldMascot === 'function' ? Boolean(resolveShouldMascot(cfgNow)) : false;
     const mascotExpr =
       mascotEnabled && typeof resolveBuildMascot === 'function'
         ? resolveBuildMascot(cfgNow)
         : '';
     if (typeof onExpressionsUpdated === 'function') {
-      onExpressionsUpdated({ expr, omniExpr, sidebarExpr, hostI18nExpr, thoughtExpr, inlineDiffExpr, periodicPickerExpr, mascotExpr });
+      onExpressionsUpdated({ expr, omniExpr, sidebarExpr, hostI18nExpr, thoughtExpr, inlineDiffExpr, mascotExpr });
     }
     const canFastRefresh = typeof buildRefresh === 'function';
     const baseRefreshExpr = canFastRefresh ? buildRefresh() : null;
@@ -306,13 +294,6 @@ function createFastConfigRefreshBroadcaster({
                 entry.inlineDiffSkipped = false;
                 entry.lastInlineDiffHash = '';
               }
-              if (periodicPickerExpr && periodicPickerEnabled) {
-                const ppRes = await entry.session.evaluate(periodicPickerExpr).catch(() => null);
-                if (ppRes && ppRes.ok) entry.periodicPickerMounted = true;
-              } else if (!periodicPickerEnabled && (entry.periodicPickerScriptId || entry.periodicPickerMounted)) {
-                if (periodicPickerRemoveExpression) await entry.session.evaluate(periodicPickerRemoveExpression).catch(() => {});
-                entry.periodicPickerMounted = false;
-              }
               if (mascotExpr && mascotEnabled) {
                 const mRes = await entry.session.evaluate(mascotExpr).catch(() => null);
                 if (mRes && mRes.ok) entry.mascotMounted = true;
@@ -370,13 +351,6 @@ function createFastConfigRefreshBroadcaster({
               entry.inlineDiffSkipped = false;
               entry.lastInlineDiffHash = '';
             }
-            if (periodicPickerExpr && periodicPickerEnabled) {
-              const ppRes = await entry.session.evaluate(periodicPickerExpr).catch(() => null);
-              if (ppRes && ppRes.ok) entry.periodicPickerMounted = true;
-            } else if (!periodicPickerEnabled && (entry.periodicPickerScriptId || entry.periodicPickerMounted)) {
-              if (periodicPickerRemoveExpression) await entry.session.evaluate(periodicPickerRemoveExpression).catch(() => {});
-              entry.periodicPickerMounted = false;
-            }
             if (mascotExpr && mascotEnabled) {
               const mRes = await entry.session.evaluate(mascotExpr).catch(() => null);
               if (mRes && mRes.ok) entry.mascotMounted = true;
@@ -432,14 +406,6 @@ function createFastConfigRefreshBroadcaster({
           entry.inlineDiffScriptId = idAdd && idAdd.identifier ? idAdd.identifier : null;
           if (entry.inlineDiffScriptId) entry.lastInlineDiffHash = inlineDiffHash;
         }
-        if (entry.periodicPickerScriptId) {
-          await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.periodicPickerScriptId }).catch(() => {});
-          entry.periodicPickerScriptId = null;
-        }
-        if (periodicPickerExpr && periodicPickerEnabled) {
-          const ppAdd = await entry.session.send('Page.addScriptToEvaluateOnNewDocument', { source: periodicPickerExpr }).catch(() => null);
-          entry.periodicPickerScriptId = ppAdd && ppAdd.identifier ? ppAdd.identifier : null;
-        }
         if (entry.mascotScriptId) {
           await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.mascotScriptId }).catch(() => {});
           entry.mascotScriptId = null;
@@ -489,21 +455,15 @@ async function injectOnce() {
     typeof buildInlineDiffInjectExpression === 'function'
       ? buildInlineDiffInjectExpression(cfgNow)
       : '';
-  const periodicPickerEnabled =
-    typeof shouldEnablePeriodicPicker === 'function' ? shouldEnablePeriodicPicker(cfgNow) : true;
-  const periodicPickerExpr =
-    periodicPickerEnabled && typeof buildPeriodicPickerExpression === 'function'
-      ? buildPeriodicPickerExpression(cfgNow, PERIODIC_PICKER_CACHE_OPTS)
-      : '';
   const settingsExpr =
     typeof buildSettingsChannelExpression === 'function'
-      ? buildSettingsChannelExpression(cfgNow, PERIODIC_PICKER_CACHE_OPTS)
+      ? buildSettingsChannelExpression(cfgNow, CHANNEL_CACHE_OPTS)
       : '';
   const mascotEnabled =
     typeof shouldEnableMascot === 'function' ? shouldEnableMascot(cfgNow) : cfgNow?.mascot !== 'off';
   const mascotExpr =
     mascotEnabled && typeof buildMascotChannelExpression === 'function'
-      ? buildMascotChannelExpression(cfgNow, PERIODIC_PICKER_CACHE_OPTS)
+      ? buildMascotChannelExpression(cfgNow, CHANNEL_CACHE_OPTS)
       : '';
   for (const page of targets) {
     let session = null;
@@ -536,11 +496,6 @@ async function injectOnce() {
       }
       if (inlineDiffExpr) {
         await session.evaluate(inlineDiffExpr).catch(() => {});
-      }
-      if (periodicPickerExpr) {
-        await session.evaluate(periodicPickerExpr).catch(() => {});
-      } else if (!periodicPickerEnabled && PERIODIC_PICKER_REMOVE_EXPRESSION) {
-        await session.evaluate(PERIODIC_PICKER_REMOVE_EXPRESSION).catch(() => {});
       }
       log(`[✓] ${shortTitle(page)} (obsidian-prism ${res.version} · 状态: ${res.status})`);
     } catch (err) {
@@ -674,10 +629,6 @@ async function watch() {
     typeof activeBuildInlineDiffExpression === 'function'
       ? activeBuildInlineDiffExpression(initCfg)
       : '';
-  let periodicPickerExpr =
-    typeof buildPeriodicPickerExpression === 'function'
-      ? buildPeriodicPickerExpression(initCfg, PERIODIC_PICKER_CACHE_OPTS)
-      : '';
   let _lazyReadSafeInlineDiff = null;
   async function loadReadSafeInlineDiff() {
     if (typeof _lazyReadSafeInlineDiff === 'function') return _lazyReadSafeInlineDiff;
@@ -742,11 +693,8 @@ async function watch() {
       buildExpression: activeBuildInlineDiffExpression,
       removeExpression: activeInlineDiffRemoveExpression,
     }),
-    shouldEnablePeriodicPicker,
-    buildPeriodicPickerExpression: (cfg) => buildPeriodicPickerExpression(cfg, PERIODIC_PICKER_CACHE_OPTS),
-    periodicPickerRemoveExpression: PERIODIC_PICKER_REMOVE_EXPRESSION,
     shouldEnableMascot,
-    buildMascotChannelExpression: (cfg) => buildMascotChannelExpression(cfg, PERIODIC_PICKER_CACHE_OPTS),
+    buildMascotChannelExpression: (cfg) => buildMascotChannelExpression(cfg, CHANNEL_CACHE_OPTS),
     mascotRemoveExpression: MASCOT_REMOVE_EXPRESSION,
     getOmniServerInfo: () => (omniServer ? omniServer.getServerInfo() : null),
     getSidebarServiceReady: () => Boolean(sidebarService),
@@ -759,7 +707,6 @@ async function watch() {
       hostI18nExpr = next.hostI18nExpr;
       thoughtExpr = next.thoughtExpr;
       inlineDiffExpr = next.inlineDiffExpr;
-      periodicPickerExpr = next.periodicPickerExpr;
     },
   });
 
@@ -777,7 +724,7 @@ async function watch() {
     const res = await entry.session.evaluate(expr);
     entry.sidebarHostVerified = Boolean(res && res.status === 'ok');
     if (res && res.status === 'skipped-non-host') {
-      for (const key of ['scriptId', 'omniScriptId', 'sidebarScriptId', 'hostI18nScriptId', 'thoughtScriptId', 'inlineDiffScriptId', 'periodicPickerScriptId', 'mascotScriptId']) {
+      for (const key of ['scriptId', 'omniScriptId', 'sidebarScriptId', 'hostI18nScriptId', 'thoughtScriptId', 'inlineDiffScriptId', 'mascotScriptId']) {
         if (entry[key]) {
           await entry.session
             .send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry[key] })
@@ -917,35 +864,11 @@ async function watch() {
       entry.inlineDiffSkipped = false;
       entry.lastInlineDiffHash = '';
     }
-    const hadPeriodicPicker = Boolean(entry.periodicPickerScriptId || entry.periodicPickerMounted);
-    if (entry.periodicPickerScriptId) {
-      await entry.session
-        .send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.periodicPickerScriptId })
-        .catch(() => {});
-      entry.periodicPickerScriptId = null;
-    }
-    if (periodicPickerExpr) {
-      const ppAdd = await entry.session
-        .send('Page.addScriptToEvaluateOnNewDocument', { source: periodicPickerExpr })
-        .catch(() => null);
-      if (ppAdd && ppAdd.identifier) entry.periodicPickerScriptId = ppAdd.identifier;
-      const ppEvalRes = await entry.session.evaluate(periodicPickerExpr).catch(() => null);
-      if (ppEvalRes && ppEvalRes.ok) entry.periodicPickerMounted = true;
-    } else if (
-      hadPeriodicPicker &&
-      (typeof shouldEnablePeriodicPicker !== 'function' || !shouldEnablePeriodicPicker(cfgNow)) &&
-      PERIODIC_PICKER_REMOVE_EXPRESSION
-    ) {
-      await entry.session.evaluate(PERIODIC_PICKER_REMOVE_EXPRESSION).catch(() => {});
-      entry.periodicPickerMounted = false;
-    } else if (!periodicPickerExpr) {
-      entry.periodicPickerMounted = false;
-    }
     const hadMascot = Boolean(entry.mascotScriptId || entry.mascotMounted);
     const mascotEnabledNow = typeof shouldEnableMascot === 'function' ? shouldEnableMascot(cfgNow) : cfgNow?.mascot !== 'off';
     const mascotExprNow =
       mascotEnabledNow && typeof buildMascotChannelExpression === 'function'
-        ? buildMascotChannelExpression(cfgNow, PERIODIC_PICKER_CACHE_OPTS)
+        ? buildMascotChannelExpression(cfgNow, CHANNEL_CACHE_OPTS)
         : '';
     if (entry.mascotScriptId) {
       await entry.session
@@ -987,8 +910,6 @@ async function watch() {
         inlineDiffMounted: false,
         inlineDiffSkipped: false,
         lastInlineDiffHash: '',
-        periodicPickerScriptId: null,
-        periodicPickerMounted: false,
         mascotScriptId: null,
         mascotMounted: false,
         docGen: 0,
@@ -1237,7 +1158,6 @@ async function watch() {
           if (entry.hostI18nScriptId) await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.hostI18nScriptId });
           if (entry.thoughtScriptId) await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.thoughtScriptId });
           if (entry.inlineDiffScriptId) await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.inlineDiffScriptId });
-          if (entry.periodicPickerScriptId) await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.periodicPickerScriptId });
           if (entry.mascotScriptId) await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.mascotScriptId });
         } catch {}
         entry.session.close();
@@ -1308,10 +1228,6 @@ async function watch() {
         inlineDiffExpr =
           typeof activeBuildInlineDiffExpression === 'function'
             ? activeBuildInlineDiffExpression(freshCfg)
-            : '';
-        periodicPickerExpr =
-          typeof freshCdp.buildPeriodicPickerExpression === 'function'
-            ? freshCdp.buildPeriodicPickerExpression(freshCfg, PERIODIC_PICKER_CACHE_OPTS)
             : '';
       } catch (err) {
         log(`[!] 读取文件失败: ${err.message}`);

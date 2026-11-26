@@ -408,9 +408,6 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.ok(head.querySelector('#ag-prism-css'));
     assert.ok(home.querySelector('.ag-cs-home-panel'));
     assert.equal(home.querySelector('.ag-cs-orbital-backdrop'), null, 'Home Studio must not inject hairline .ag-cs-orbital-backdrop');
-    assert.ok(home.querySelector('.ag-cs-ripple-host'));
-    assert.ok(home.querySelector('.ag-cs-brand-glow'));
-    assert.ok(home.querySelector('.ag-cs-ripple-canvas'));
     assert.ok(card.querySelector('.ag-cs-crab'));
     assert.equal(card.getAttribute('data-ag-cs-prism-box'), '1');
     const glyph = modelBtn.querySelector('.ag-cs-model-glyph');
@@ -526,9 +523,7 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
         .map((b) => b.getAttribute('data-ag-cs-key'))
         .filter(Boolean)
     );
-    assert.equal(settingKeys.size, 38);
-    assert.ok(settingKeys.has('darkAura'), 'Expected darkAura setting key in Appearance panel');
-    assert.ok(settingKeys.has('darkAuraStyle'), 'Expected darkAuraStyle setting key in Appearance panel');
+    assert.equal(settingKeys.size, 33);
     for (const expectedKey of [
       'palette',
       'lightPreset',
@@ -536,13 +531,10 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
       'scrollBottomMotion',
       'targetFps',
       'homeLayout',
-      'homeRipple',
-      'convRipple',
       'logoInk',
       'language',
       'hostLocalization',
       'effortMemory',
-      'periodicModelPicker',
       'composerRestyle',
       'placeholderStyle',
       'smoothCaret',
@@ -691,45 +683,20 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     // Verify sidebarNavFold defaults to 'off', toggles data-ag-cs-sb-fold & getState().cfg, and REMOVE_EXPRESSION cleans it + __agPrismInlineDiffResolve
     assert.equal(html.getAttribute('data-ag-cs-sb-fold'), 'off');
     assert.equal(sandbox.window.__agPrism.getState().cfg.sidebarNavFold, 'off');
-    assert.equal(sandbox.window.__agPrism.getState().cfg.periodicModelPicker, 'on');
     sandbox.window.__agPrism.saveSettingsBatch({ sidebarNavFold: 'on' });
     assert.equal(html.getAttribute('data-ag-cs-sb-fold'), 'on');
     assert.equal(sandbox.window.__agPrism.getState().cfg.sidebarNavFold, 'on');
     sandbox.window.__agPrismInlineDiffResolve = () => {};
 
-    // Verify html[data-ag-pp-open="1"] toggles mascot peek & window.__agPrism.sync() notifies __agPrismPeriodicPicker.onHostTriggerChanged()
-    let ppTriggerHits = 0;
-    let ppDestroyed = false;
-    sandbox.window.__agPrismPeriodicPicker = {
-      onHostTriggerChanged() { ppTriggerHits += 1; },
-      destroy() { ppDestroyed = true; },
-    };
     const crabStage = card.querySelector('.ag-cs-crab');
     assert.ok(crabStage, 'Mascot stage must mount on primary composer card');
-    // Remove queuedWrap fixture temporarily so we isolate data-ag-pp-open as the sole peek trigger
     inputBox.removeChild(queuedWrap);
     sandbox.window.__agPrism.sync();
-    assert.equal(crabStage.getAttribute('data-ag-mascot-peek'), null, 'Mascot must not peek while periodic picker is closed');
-    html.setAttribute('data-ag-pp-open', '1');
-    sandbox.window.__agPrism.sync();
-    assert.equal(crabStage.getAttribute('data-ag-mascot-peek'), '1', 'html[data-ag-pp-open="1"] must switch mascot into peek mode');
-    assert.ok(ppTriggerHits >= 1, 'window.__agPrism.sync() must notify __agPrismPeriodicPicker.onHostTriggerChanged()');
-    html.removeAttribute('data-ag-pp-open');
-    sandbox.window.__agPrism.sync();
-    assert.equal(crabStage.getAttribute('data-ag-mascot-peek'), null, 'Removing data-ag-pp-open must exit mascot peek mode');
-    html.setAttribute('data-ag-pp-open', '1');
-    html.setAttribute('data-ag-prism-periodic-picker', '1');
-    const ppRootNode = makeNode('div', { id: 'ag-prism-periodic-picker-root' });
-    body.appendChild(ppRootNode);
+    assert.equal(crabStage.getAttribute('data-ag-mascot-peek'), null, 'Mascot must not peek when queued wrap is removed');
 
     // Teardown cleanly removes everything and restores host greeting text
     const rem = vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
     assert.ok(rem.removed >= 1);
-    assert.equal(ppDestroyed, true, 'REMOVE_EXPRESSION must destroy __agPrismPeriodicPicker');
-    assert.equal(html.hasAttribute('data-ag-pp-open'), false);
-    assert.equal(html.hasAttribute('data-ag-prism-periodic-picker'), false);
-    assert.equal(doc.getElementById('ag-prism-periodic-picker-root'), null);
-    assert.equal(sandbox.window.__agPrismPeriodicPicker, undefined);
     assert.equal(html.hasAttribute('data-ag-prism'), false);
     assert.equal(html.hasAttribute('data-ag-cs-sb-fold'), false);
     assert.equal(sandbox.window.__agPrismInlineDiffResolve, undefined);
@@ -1613,7 +1580,7 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
   }
 });
 
-test('v3.6.1 auto-unfolds inner thinking & tool collapsibles idempotently and drives 4-state conversation horizon aura (< 690 KiB)', async () => {
+test('v3.6.1 auto-unfolds inner thinking & tool collapsibles idempotently (< 690 KiB)', async () => {
   const injectExpr = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG);
   const totalBytes = Buffer.byteLength(injectExpr, 'utf8');
   assert.ok(totalBytes < 690 * 1024, `Expected total bundle < 690KB, got ${totalBytes}`);
@@ -1906,15 +1873,7 @@ test('v3.6.1 auto-unfolds inner thinking & tool collapsibles idempotently and dr
     const res = vm.runInNewContext(injectExpr, sandbox);
     assert.equal(res.status, 'ok');
 
-    // 1. Conversation aura mounts idempotently at convView.parentElement head in 'idle' phase
-    const auraHost = stageWrap.querySelector('.ag-cs-conv-aura-host');
-    assert.ok(auraHost, 'Expected .ag-cs-conv-aura-host mounted on conversation parent');
-    assert.equal(stageWrap.firstChild, auraHost);
-    assert.ok(auraHost.querySelector('canvas.ag-cs-conv-glow'));
-    assert.equal(sandbox.window.__agClaudeStyle.getState().hasConvAura, true);
-    assert.equal(sandbox.window.__agClaudeStyle.getState().convAuraPhase, 'idle');
-
-    // 2. While worked-for-collapsible is collapsed, inner triggers stay untouched
+    // 1. While worked-for-collapsible is collapsed, inner triggers stay untouched
     assert.equal(thinkChild.getAttribute('aria-expanded'), 'false');
     assert.equal(toolChild.getAttribute('aria-expanded'), 'false');
     assert.equal(thinkChild._clicks, 0);
@@ -1952,39 +1911,8 @@ test('v3.6.1 auto-unfolds inner thinking & tool collapsibles idempotently and dr
     assert.equal(toolChild.getAttribute('aria-expanded'), 'true');
     assert.equal(thinkChild.getAttribute('aria-expanded'), 'false');
 
-    // 6. 4-State Conversation Aura transitions: idle -> start -> running -> complete -> idle
-    const cancelBtn = makeNode('button', { attrs: { 'data-testid': 'input-cancel-button' } });
-    card.appendChild(cancelBtn);
-    sandbox.window.__agClaudeStyle.sync();
-    assert.equal(sandbox.window.__agClaudeStyle.getState().convAuraPhase, 'start');
-    assert.equal(auraHost.getAttribute('data-aura-phase'), 'start');
-
-    // Advance past 1.15s start surge -> enters steady running state
-    fakeNow += 1200;
-    assert.equal(sandbox.window.__agClaudeStyle.getState().convAuraPhase, 'running');
-    assert.equal(auraHost.getAttribute('data-aura-phase'), 'running');
-
-    // Cancel button disappears -> enters 1.40s complete chime state
-    cancelBtn.remove();
-    sandbox.window.__agClaudeStyle.sync();
-    assert.equal(sandbox.window.__agClaudeStyle.getState().convAuraPhase, 'complete');
-    assert.equal(auraHost.getAttribute('data-aura-phase'), 'complete');
-
-    // Advance past 1.40s complete chime -> settles back to quiet idle state
-    fakeNow += 1450;
-    assert.equal(sandbox.window.__agClaudeStyle.getState().convAuraPhase, 'idle');
-    assert.equal(auraHost.getAttribute('data-aura-phase'), 'idle');
-
-    // Clicking send-button also sparks start surge immediately
-    for (const fn of winListeners.get('click') || []) {
-      fn({ target: sendBtn });
-    }
-    assert.equal(sandbox.window.__agClaudeStyle.getState().convAuraPhase, 'start');
-
-    // 7. REMOVE_EXPRESSION disposes aura and cleans all DOM nodes & marker attributes
+    // 6. REMOVE_EXPRESSION cleans all DOM nodes & marker attributes
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
-    assert.equal(stageWrap.querySelector('.ag-cs-conv-aura-host'), null);
-    assert.ok(disposedGlowCount >= 1, 'Expected glow.dispose() to clean up canvas listeners');
     assert.equal(workedBtn.hasAttribute('data-ag-cs-outer-open'), false);
     assert.equal(thinkChild.hasAttribute('data-ag-cs-auto-unfolded'), false);
     assert.equal(toolChild.hasAttribute('data-ag-cs-auto-unfolded'), false);
@@ -2461,8 +2389,6 @@ test('v3.7 orchestrates 4-tier motionLevel, Hero A~E optical transitions, dual-t
     assert.equal(liftoffVeil.style.getPropertyValue('--ag-lift-y'), '465px');
     assert.equal(firstBubble.getAttribute('data-ag-cs-liftoff-bubble'), '1');
     assert.ok(convInputBox._lastAnim, 'Expected FLIP spring dock animation on bottom agent-input-box');
-    const stAfterLiftoff = sandbox.window.__agClaudeStyle.getState();
-    assert.ok(stAfterLiftoff.convAuraOptics.strength > 0.85, 'Expected high-water liftoff aura ebb start (~0.92)');
 
     // 3. Hero B2: Sidebar session switch -> .ag-cs-sidebar-glide-pill + data-ag-cs-stage-glide="up"
     row0.setAttribute('data-selected', 'false');
@@ -2596,11 +2522,12 @@ test('v3.7 orchestrates 4-tier motionLevel, Hero A~E optical transitions, dual-t
     assert.equal(overlay.children[0].style.getPropertyValue('--ag-row-i'), '0');
     assert.equal(overlay.children[3].style.getPropertyValue('--ag-row-i'), '3');
 
-    // 9. Hero B1: Returning from formal conversation -> .agy-home triggers tide swell
+    // 9. Returning from formal conversation -> .agy-home stays clean without deleted ripple canvas
     convView.remove();
     stageShell.appendChild(home);
     sandbox.window.__agClaudeStyle.sync();
-    assert.equal(sandbox.window.__agClaudeStyle.getState().hasRipple, true);
+    assert.equal(sandbox.window.__agClaudeStyle.getState().hasRipple, undefined);
+    assert.equal(body.querySelector('.ag-cs-home-ripple'), null);
 
     // Clean teardown via REMOVE_EXPRESSION
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
@@ -2949,46 +2876,6 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
     // ── Check 0: Legacy storage migrated to localStorage['ag-prism:config'] ──
     assert.ok(sandbox.localStorage.getItem('ag-prism:config'), 'Expected legacy ag-claude-style:config migrated to ag-prism:config');
 
-    // ── Check ③: Conversation horizon aura 32% height + 20fps~45fps living flow in standard/ultra + 0fps sleep in subtle/off ──
-    const auraHost = stageShell.querySelector('.ag-cs-conv-aura-host');
-    assert.ok(auraHost, 'Expected .ag-cs-conv-aura-host mounted');
-    assert.equal(auraHost.style.getPropertyValue('height'), '32%');
-    assert.equal(auraHost.style.getPropertyValue('bottom'), '0');
-    assert.equal(auraHost.hasAttribute('data-aura-sleep'), false, 'Ultra/Standard idle aura must keep breathing (never frozen)');
-
-    const stIdle = sandbox.window.__agPrism.getState();
-    assert.equal(stIdle.convAuraPhase, 'idle');
-    assert.equal(stIdle.convAuraSleeping, false, 'Expected convAuraSleeping === false in ultra idle living flow');
-    assert.equal(stIdle.convAuraCanvasSize.height, Math.round(750 * 0.32), 'Canvas height must be 32% of parent (68% pixel savings)');
-    assert.equal(stIdle.convAuraOptics.frameMs, 110, 'Idle living flow runs at low-power 110ms (~9fps)');
-    assert.equal(stIdle.convAuraOptics.speed, 0.72, 'Idle living flow speed must be 0.72');
-    assert.ok(Math.abs(stIdle.convAuraOptics.strength - 0.52) < 0.05, 'Daylight idle aura base strength must breathe around 0.52');
-    const drawsAtMount = stIdle.convAuraDrawCount;
-    assert.ok(drawsAtMount >= 1);
-
-    // Advance clock & poll up to 600ms -> continuous living flow draws new frames cleanly even on loaded CI runners
-    fakeNow += 180;
-    let drawsAfterFlow = drawsAtMount;
-    for (let w = 0; w < 24; w++) {
-      await new Promise((r) => setTimeout(r, 25));
-      drawsAfterFlow = sandbox.window.__agPrism.getState().convAuraDrawCount;
-      if (drawsAfterFlow > drawsAtMount) break;
-    }
-    assert.ok(drawsAfterFlow > drawsAtMount, `Expected continuous living aura frames in ultra idle (${drawsAfterFlow} > ${drawsAtMount})`);
-
-    // Switch motionLevel to 'subtle' -> enters true 0fps static sleep!
-    sandbox.window.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, lightPreset: 'crystal', motionLevel: 'subtle' });
-    assert.equal(sandbox.window.__agPrism.getState().convAuraSleeping, true, 'Subtle motion tier must sleep at 0fps');
-    assert.equal(auraHost.getAttribute('data-aura-sleep'), '1');
-    const drawsWhenSleeping = sandbox.window.__agPrism.getState().convAuraDrawCount;
-    fakeNow += 1500;
-    await new Promise((r) => setTimeout(r, 70));
-    assert.equal(sandbox.window.__agPrism.getState().convAuraDrawCount, drawsWhenSleeping, 'Subtle/off aura must draw 0 extra frames while sleeping');
-
-    // Switch back to 'ultra' -> wakes living flow immediately!
-    sandbox.window.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, lightPreset: 'crystal', motionLevel: 'ultra' });
-    assert.equal(sandbox.window.__agPrism.getState().convAuraSleeping, false);
-
     // Also test About Git Repo Sync button with mocked __agPrismRepoBridge (no-remote & remote pull)
     vm.runInNewContext(cdp.buildSettingsChannelExpression(), sandbox);
     appPanel.querySelector('[data-ag-cs-fold-toggle]')?.dispatch('click');
@@ -3022,20 +2909,8 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
     card.appendChild(cancelBtn);
     sandbox.window.__agPrism.sync();
 
-    // Outer shell gets comet streaming marker, while inner nodes remain untouched; verify start/running optics
+    // Outer shell gets comet streaming marker, while inner nodes remain untouched
     assert.equal(thinkPanel.getAttribute('data-ag-cs-thought-streaming'), '1', 'Outer panel shell should carry streaming comet attribute');
-    const stStart = sandbox.window.__agPrism.getState();
-    assert.equal(stStart.convAuraPhase, 'start');
-    assert.equal(stStart.convAuraOptics.frameMs, 22);
-    assert.equal(stStart.convAuraOptics.speed, 1.95);
-    assert.equal(stStart.convAuraOptics.surge, 0.5);
-    fakeNow += 1500;
-    sandbox.window.__agPrism.sync();
-    const stRunning = sandbox.window.__agPrism.getState();
-    assert.equal(stRunning.convAuraPhase, 'running');
-    assert.equal(stRunning.convAuraOptics.frameMs, 32);
-    assert.equal(stRunning.convAuraOptics.speed, 1.45);
-    assert.equal(stRunning.convAuraOptics.prism, 0.7);
     const rootObs = activeObservers.find((o) => o.target === html);
     const streamObs = activeObservers.find((o) => o.target === convView);
     assert.ok(rootObs && streamObs, 'Expected root and stream MutationObservers');
@@ -3244,10 +3119,8 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
   assert.ok(cdp.DEFERRED_ROOT_MODULES.includes('home-studio-panel.js'), 'Missing home-studio-panel.js in DEFERRED_ROOT_MODULES');
   assert.ok(cdp.SYNC_ROOT_FILES.includes('home-studio-panel.js'), 'Missing home-studio-panel.js in SYNC_ROOT_FILES');
   for (const modName of [
-    'home-ripple-host.js',
     'model-glyph-crystal.js',
     'stream-choreography.js',
-    'prism-rim-canvas.js',
     'host-workbench-enhancer.js',
   ]) {
     assert.ok(cdp.RUNTIME_PARTS.includes(modName), `Missing ${modName} in RUNTIME_PARTS`);
@@ -3436,20 +3309,16 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
     assert.equal(removeFired, true, 'Once non-host page lacks workbench DOM, daemon cleanly detaches with REMOVE_EXPRESSION');
     assert.equal(daemon.sessions.has('ws://127.0.0.1:14470/live-workbench'), false);
   }
-  const reconciledLegacy = cdp.reconcileConfigAliases({ ripple: 'off', convRipple: 'on', homeMode: 'classic', lang: 'en', sidebar: 'off' });
-  assert.equal(reconciledLegacy.homeRipple, false);
-  assert.equal(reconciledLegacy.convRipple, 'medium');
-  assert.equal(cdp.reconcileConfigAliases({ convRipple: true }).convRipple, 'medium');
-  assert.equal(cdp.reconcileConfigAliases({ convRipple: false }).convRipple, 'off');
-  assert.equal(cdp.reconcileConfigAliases({ convRipple: 'full' }).convRipple, 'full');
+  const reconciledLegacy = cdp.reconcileConfigAliases({ ripple: 'off', convRipple: 'on', periodicModelPicker: 'on', darkAura: 'vivid', darkAuraStyle: 'neon', homeRipple: true, homeMode: 'classic', lang: 'en', sidebar: 'off' });
+  assert.equal(reconciledLegacy.homeRipple, undefined);
+  assert.equal(reconciledLegacy.ripple, undefined);
+  assert.equal(reconciledLegacy.convRipple, undefined);
+  assert.equal(reconciledLegacy.periodicModelPicker, undefined);
+  assert.equal(reconciledLegacy.darkAura, undefined);
+  assert.equal(reconciledLegacy.darkAuraStyle, undefined);
   assert.equal(reconciledLegacy.homeLayout, 'classic');
   assert.equal(reconciledLegacy.language, 'en');
   assert.equal(reconciledLegacy.sidebarRestyle, false);
-  assert.equal(cdp.DEFAULT_CONFIG.convRipple, 'off');
-  for (const tier of ['off', 'subtle', 'medium', 'full']) {
-    assert.equal(cdp.validateConfigEntry('convRipple', tier), true);
-  }
-  assert.equal(cdp.validateConfigEntry('convRipple', 'invalid'), false);
   for (const k of ['setConvRippleTitle', 'setConvRippleDesc', 'optConvRippleOff', 'optConvRippleSubtle', 'optConvRippleMedium', 'optConvRippleFull']) {
     assert.equal(expr1.includes(k), false);
   }
@@ -4020,30 +3889,45 @@ test('Antigravity v2.33.0+ dual-layer CDP opt-in guard: shortcut lossless patch/
   }
 });
 
-test('Channel 1 budget (< 684,500 B), periodicModelPicker default on, style.css peek rule & 0 top-level :has(', () => {
-  assert.equal(cdp.DEFAULT_CONFIG.periodicModelPicker, 'on');
-  assert.equal(cdp.shouldEnablePeriodicPicker(cdp.DEFAULT_CONFIG), true);
-  assert.equal(cdp.shouldEnablePeriodicPicker({ periodicModelPicker: 'off' }), false);
-  assert.equal(cdp.buildPeriodicPickerExpression({ ...cdp.DEFAULT_CONFIG, periodicModelPicker: 'off' }), '');
-  assert.deepEqual(cdp.PERIODIC_PICKER_MODULE_FILES, [
-    'pbr-grain-assets.js',
-    'audio-fx.js',
-    'model-catalog.js',
-    'host-bridge.js',
-    'oled-cyber-screen.js',
-    'keyboard-3d-gl.js',
-    'bento-ui.js',
-    'periodic-picker.js',
-  ]);
+test('Channel 1 budget (< 549,500 B), legacy config retired keys silent-ignore, style.css peek rule & 0 top-level :has(', () => {
+  // Legacy config.json containing retired periodic-picker / background-effect keys must be silently ignored without error
+  const legacyCfg = cdp.reconcileConfigAliases({
+    ...cdp.DEFAULT_CONFIG,
+    palette: 'warm',
+    motionLevel: 'standard',
+    periodicModelPicker: 'on',
+    homeRipple: true,
+    ripple: 'on',
+    convRipple: 'full',
+    darkAura: 'vivid',
+    darkAuraStyle: 'neon',
+  });
+  assert.equal(legacyCfg.palette, 'warm');
+  assert.equal(legacyCfg.motionLevel, 'standard');
+  for (const retired of ['periodicModelPicker', 'homeRipple', 'ripple', 'convRipple', 'darkAura', 'darkAuraStyle']) {
+    assert.equal(Object.prototype.hasOwnProperty.call(legacyCfg, retired), false, `reconcileConfigAliases must silently drop retired key ${retired}`);
+  }
+  // Verify buildInjectExpression succeeds cleanly when passed a legacy config containing retired keys
+  const legacyExpr = cdp.buildInjectExpression({
+    palette: 'host',
+    language: 'en',
+    periodicModelPicker: 'off',
+    homeRipple: false,
+    ripple: 'off',
+    convRipple: 'medium',
+    darkAura: 'subtle',
+    darkAuraStyle: 'prism',
+  });
+  assert.ok(Buffer.byteLength(legacyExpr, 'utf8') > 0 && legacyExpr.includes('"palette":"host"'));
 
   const expr = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG);
   const ch1Bytes = Buffer.byteLength(expr, 'utf8');
-  assert.ok(ch1Bytes < 684500, `Channel 1 bundle must stay strictly < 684,500 B (got ${ch1Bytes} B)`);
+  assert.ok(ch1Bytes < 549500, `Channel 1 bundle must stay strictly < 549,500 B (got ${ch1Bytes} B)`);
 
   const css = fs.readFileSync(path.join(path.dirname(require.resolve('../cdp.js')), 'style.css'), 'utf8');
   assert.ok(
-    /\.ag-cs-crab\[data-ag-mascot-peek="1"\][^{]*html\[data-ag-pp-open="1"\] \.ag-cs-crab[^{]*\{z-index:8 !important;pointer-events:none !important;user-select:none !important;/.test(css),
-    'style.css must include html[data-ag-pp-open="1"] .ag-cs-crab in the mascot peek pass-through rule'
+    /\.ag-cs-crab\[data-ag-mascot-peek="1"\][^{]*\{z-index:8 !important;pointer-events:none !important;user-select:none !important;/.test(css),
+    'style.css must preserve mascot peek pass-through rule'
   );
   const topLevelHas = css
     .split('\n')

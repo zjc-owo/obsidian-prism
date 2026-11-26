@@ -759,11 +759,10 @@ test('smooth-caret tracks editor/host scrollTop without floating stale caret and
   }
 });
 
-test('smooth-caret bumpMetricsEpoch invalidates emptyCaretProbeCache and prism-rim-canvas honors accentTone, ambient=0, subtle/off motion, orphan cleanup, and invalidateMetrics', () => {
+test('smooth-caret bumpMetricsEpoch invalidates emptyCaretProbeCache', () => {
   const smoothCaretMod = require('../smooth-caret.js');
-  const prismRimMod = require('../prism-rim-canvas.js');
 
-  // Part A: smooth-caret emptyCaretProbeCache invalidation on bumpMetricsEpoch()
+  // smooth-caret emptyCaretProbeCache invalidation on bumpMetricsEpoch()
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
   const prevGetCs = globalThis.getComputedStyle;
@@ -903,106 +902,6 @@ test('smooth-caret bumpMetricsEpoch invalidates emptyCaretProbeCache and prism-r
       `bumpMetricsEpoch must evict stale emptyCaretProbeCache (dx=8) and use fresh padL=16, got ${caret.style.transform}`
     );
     caretCtl.teardown();
-    rafQueue = [];
-
-    // Part B: prism-rim-canvas accentTone, ambient=0, subtle/off motion, orphan cleanup, and invalidateMetrics
-    const stopsSeen = [];
-    const roundRectRadii = [];
-    let clearsCount = 0;
-    const mock2d = {
-      globalAlpha: 1,
-      lineWidth: 1,
-      strokeStyle: null,
-      clearRect() { clearsCount++; },
-      beginPath() {},
-      roundRect(_x, _y, _w, _h, r) { roundRectRadii.push(r); },
-      stroke() {},
-      createRadialGradient() {
-        const stops = [];
-        stopsSeen.push(stops);
-        return { addColorStop(off, col) { stops.push([off, col]); } };
-      },
-    };
-    const origCreate = globalThis.document.createElement;
-    globalThis.document.createElement = (tag) => {
-      const el = origCreate(tag);
-      el.classList._owner = el;
-      if (tag === 'canvas') el.getContext = () => mock2d;
-      return el;
-    };
-
-    const boxAttrs = new Map([['data-ag-cs-prism-box', '1']]);
-    const box = {
-      _radiusPx: 10,
-      _kids: [],
-      isConnected: true,
-      style: { setProperty() {}, removeProperty() {} },
-      get firstElementChild() { return this._kids[0] || null; },
-      setAttribute(k, v) { boxAttrs.set(k, String(v)); },
-      getAttribute(k) { return boxAttrs.has(k) ? boxAttrs.get(k) : null; },
-      hasAttribute(k) { return boxAttrs.has(k); },
-      removeAttribute(k) { boxAttrs.delete(k); },
-      appendChild(c) { c.parentElement = box; c.isConnected = true; this._kids.push(c); return c; },
-      querySelector(sel) {
-        if (sel === '.ag-cs-prism-rim-cv') return this._kids.find((k) => k.className === 'ag-cs-prism-rim-cv') || null;
-        return null;
-      },
-      getBoundingClientRect: () => ({ left: 50, top: 50, right: 350, bottom: 130, width: 300, height: 80 }),
-    };
-    prismBoxes = [box];
-
-    const rimCtl = prismRimMod.createPrismRimCanvasController({
-      isDestroyed: () => false,
-      isDarkTheme: () => true,
-      motionReduced: () => false,
-      getMinFrameGapMs: () => 0,
-      canMountRealCanvas: () => true,
-      setAttrIfChanged: (el, k, v) => el.setAttribute(k, v),
-      runGuardedMut: (fn) => fn(),
-      getActiveCrystalTrack: () => null,
-      setCrystalPointerClient: () => {},
-      onPointerActivity: () => {},
-    });
-
-    rimCtl.onPointerMove({ clientX: 120, clientY: 80 });
-    assert.equal(rafQueue.length, 1);
-    rafQueue.shift()(1016);
-    assert.equal(stopsSeen.length, 1);
-    const monoColors = stopsSeen[0].map((s) => s[1]);
-    assert.ok(monoColors.includes('#E2E8F0') && !monoColors.includes('#EA4335'), `mono accent must use silver-titanium stops, got ${monoColors}`);
-    assert.equal(roundRectRadii[0], 10);
-
-    // Change cornerStyle (borderRadius 10 -> 14) and call invalidateMetrics() -> refreshes cached borderRadius!
-    box._radiusPx = 14;
-    globalThis.document.documentElement.attrs.set('data-ag-cs-accent', 'amber');
-    rimCtl.invalidateMetrics();
-    assert.equal(rafQueue.length, 1);
-    rafQueue.shift()(1040);
-    assert.equal(roundRectRadii[roundRectRadii.length - 1], 14, 'invalidateMetrics must refresh cached borderRadius from 10px to 14px');
-    const amberColors = stopsSeen[stopsSeen.length - 1].map((s) => s[1]);
-    assert.ok(amberColors.includes('#F2B84B'), `amber accent must use amber stops, got ${amberColors}`);
-
-    // ambient=0 clears canvas and skips rAF on pointermove (0fps)
-    const clearsBeforeZero = clearsCount;
-    globalThis.document.documentElement.attrs.set('data-ag-cs-ambient', '0');
-    rimCtl.invalidateMetrics();
-    assert.ok(clearsCount > clearsBeforeZero, 'ambient=0 must clear rim canvas immediately');
-    rimCtl.onPointerMove({ clientX: 140, clientY: 85 });
-    assert.equal(rafQueue.length, 0, 'ambient=0 must not schedule rAF on pointermove');
-
-    // motionLevel=subtle also skips rAF
-    globalThis.document.documentElement.attrs.set('data-ag-cs-ambient', '1');
-    globalThis.document.documentElement.attrs.set('data-ag-cs-motion', 'subtle');
-    rimCtl.onPointerMove({ clientX: 145, clientY: 85 });
-    assert.equal(rafQueue.length, 0, 'motion=subtle must not run 300Hz rim pointer loop');
-
-    // composerRestyle: false removes data-ag-cs-prism-box -> markDirty() prunes orphan canvas & data-ag-cs-prism-cv
-    box.removeAttribute('data-ag-cs-prism-box');
-    rimCtl.markDirty();
-    assert.equal(box._kids.length, 0, 'Orphan .ag-cs-prism-rim-cv must be removed when composerRestyle turns off');
-    assert.equal(box.hasAttribute('data-ag-cs-prism-cv'), false);
-
-    rimCtl.teardown();
   } finally {
     globalThis.document = prevDoc;
     globalThis.window = prevWin;

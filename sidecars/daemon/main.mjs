@@ -2135,9 +2135,6 @@ export class PrismDaemon {
     this.suggesterExpr = '';
     this.suggesterCodeHash = '';
     this._suggesterHashSource = '';
-    this.periodicPickerExpr = '';
-    this.periodicPickerCodeHash = '';
-    this._periodicPickerHashSource = '';
     this.settingsExpr = '';
     this.settingsCodeHash = '';
     this._settingsHashSource = '';
@@ -4300,7 +4297,6 @@ export class PrismDaemon {
     this._buildThoughtExprForConfig(cfg, cacheOpts);
     this._buildInlineDiffExprForConfig(cfg, cacheOpts);
     this._buildWallpaperExprForConfig(cfg, cacheOpts);
-    this._buildPeriodicPickerExprForConfig(cfg, cacheOpts);
     this.settingsExpr = '';
     this.settingsCodeHash = '';
     this._settingsHashSource = '';
@@ -5156,176 +5152,6 @@ export class PrismDaemon {
       this.cdp?.SUGGESTER_REMOVE_EXPRESSION ||
       "(() => { try { window.__agPrismSuggester?.destroy?.(); } catch {} try { document.getElementById('ag-prism-suggester-css')?.remove(); } catch {} try { document.getElementById('ag-prism-model-dd-css')?.remove(); } catch {} try { document.querySelectorAll('[data-testid=\"prism-suggest-trigger\"], [data-testid=\"prism-ghost-overlay\"]').forEach((n) => n.remove()); } catch {} try { document.documentElement?.removeAttribute?.('data-ag-prism-suggester'); } catch {} try { delete window.__agPrismSuggester; } catch {} try { delete globalThis.__agPrismSuggester; } catch {} try { delete window.__prismMountSuggesterUi; } catch {} try { delete globalThis.__prismMountSuggesterUi; } catch {} try { delete window.__agPrismSuggesterResolve; } catch {} return { ok: true, status: 'off' }; })()"
     );
-  }
-
-  _hasPeriodicPickerFile() {
-    try {
-      return fs.existsSync(path.join(this.rootDir, 'vendor', 'periodic-picker', 'periodic-picker.js'));
-    } catch {
-      return false;
-    }
-  }
-
-  _isPeriodicPickerEnabled(cfgOverride = null) {
-    try {
-      const cfg = cfgOverride || this.cdp?.readConfig?.();
-      if (typeof this.cdp?.shouldEnablePeriodicPicker === 'function') {
-        return Boolean(this.cdp.shouldEnablePeriodicPicker(cfg));
-      }
-      return cfg?.periodicModelPicker !== 'off' && cfg?.periodicModelPicker !== false;
-    } catch {
-      return true;
-    }
-  }
-
-  _getPeriodicPickerCfgSig(cfgOverride = null) {
-    try {
-      const cfg = cfgOverride || this.cdp?.readConfig?.() || {};
-      return cfg.periodicModelPicker === 'off' || cfg.periodicModelPicker === false ? 'off' : 'on';
-    } catch {
-      return 'on';
-    }
-  }
-
-  _extractPeriodicPickerCodeHash(expr) {
-    const str = typeof expr === 'string' ? expr : '';
-    if (!str) return '';
-    const m = /const targetHash = "([^"]+)"/.exec(str);
-    if (m && m[1]) return m[1];
-    return crypto.createHash('sha256').update(str).digest('hex').slice(0, 16);
-  }
-
-  _setPeriodicPickerExpr(expr) {
-    const next = typeof expr === 'string' ? expr : '';
-    this.periodicPickerExpr = next;
-    this._periodicPickerHashSource = next;
-    this.periodicPickerCodeHash = this._extractPeriodicPickerCodeHash(next);
-    return next;
-  }
-
-  _buildPeriodicPickerExprForConfig(cfgOverride = null, cacheOpts = undefined) {
-    const cfg = cfgOverride || (typeof this.cdp?.readConfig === 'function' ? this.cdp.readConfig() : null);
-    if (
-      typeof this.cdp?.buildPeriodicPickerExpression !== 'function' ||
-      !this._hasPeriodicPickerFile() ||
-      !this._isPeriodicPickerEnabled(cfg)
-    ) {
-      return this._setPeriodicPickerExpr('');
-    }
-    const opts = cacheOpts !== undefined ? cacheOpts : this._getChannelCacheOpts(true);
-    const expr = opts
-      ? this.cdp.buildPeriodicPickerExpression(cfg, opts)
-      : this.cdp.buildPeriodicPickerExpression(cfg);
-    if (cacheOpts === undefined && opts && this.running) {
-      this._scheduleBundleCacheFlush();
-    }
-    return this._setPeriodicPickerExpr(expr);
-  }
-
-  _getPeriodicPickerExprHash(expr = this.periodicPickerExpr) {
-    const str = typeof expr === 'string' ? expr : '';
-    if (!str) return '';
-    if (str === this._periodicPickerHashSource && this.periodicPickerCodeHash) {
-      return this.periodicPickerCodeHash;
-    }
-    const hash = this._extractPeriodicPickerCodeHash(str);
-    if (str === this.periodicPickerExpr) {
-      this._periodicPickerHashSource = str;
-      this.periodicPickerCodeHash = hash;
-    }
-    return hash;
-  }
-
-  _getPeriodicPickerCleanupExpression() {
-    return (
-      this.cdp?.PERIODIC_PICKER_REMOVE_EXPRESSION ||
-      "(() => { try { window.__agPrismPeriodicPicker?.destroy?.(); document.documentElement?.removeAttribute?.('data-ag-prism-periodic-picker'); document.documentElement?.removeAttribute?.('data-ag-pp-open'); document.documentElement?.removeAttribute?.('data-ag-pp-holding'); document.querySelectorAll?.('#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap').forEach((n) => n.remove()); for (const k of ['__agPrismPeriodicPicker','__agPrismPeriodicPickerFactory','__agPrismKeyboard3D','__agPrismPeriodicKeyboard3D','__agPrismOledScreen','__agPrismGrainAssets','__agPeriodicAudioFx','__agPeriodicModelCatalog','__agPeriodicHostBridge','__agPeriodicBentoUi','__agPeriodicPbrGrainAssets','__agPeriodicOledScreen','__agPeriodicKeyboard3D']) { try { delete window[k]; } catch {} try { delete globalThis[k]; } catch {} } } catch {} return { ok: true, status: 'off' }; })()"
-    );
-  }
-
-  async _resetPeriodicPickerEntryState(entry, session = entry?.session) {
-    if (!entry) return;
-    if (entry.periodicPickerScriptId && session && !session.closed) {
-      await session
-        .send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.periodicPickerScriptId })
-        .catch(() => {});
-    }
-    entry.periodicPickerScriptId = null;
-    entry.periodicPickerMounted = false;
-    entry.lastPeriodicPickerSig = '';
-    entry.lastPeriodicPickerScriptSig = '';
-  }
-
-  async _syncPeriodicPickerOnEntry(
-    entry,
-    cfgNow,
-    {
-      expr = null,
-      hash = '',
-      enabled = null,
-      probe = null,
-      forceReplaceScript = false,
-      forceEval = false,
-      runCleanup = false,
-      evalTimeoutMs = 4500,
-      cleanupTimeoutMs = 3500,
-    } = {}
-  ) {
-    if (!entry || entry.session.closed) return;
-    const isEnabled = enabled !== null ? Boolean(enabled) : this._hasPeriodicPickerFile() && this._isPeriodicPickerEnabled(cfgNow);
-    if (isEnabled) {
-      const activeExpr = expr || this.periodicPickerExpr || this._buildPeriodicPickerExprForConfig(cfgNow);
-      if (!activeExpr) return;
-      const ppHash = hash || this._getPeriodicPickerExprHash(activeExpr);
-      const ppSig = `${this._getPeriodicPickerCfgSig(cfgNow)}:${ppHash}`;
-      if (forceReplaceScript || !entry.periodicPickerScriptId || entry.lastPeriodicPickerScriptSig !== ppSig) {
-        if (entry.periodicPickerScriptId) {
-          await entry.session
-            .send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.periodicPickerScriptId })
-            .catch(() => {});
-          entry.periodicPickerScriptId = null;
-        }
-        const ppAdd = await entry.session
-          .send('Page.addScriptToEvaluateOnNewDocument', { source: activeExpr })
-          .catch(() => null);
-        if (ppAdd && ppAdd.identifier) {
-          entry.periodicPickerScriptId = ppAdd.identifier;
-          entry.lastPeriodicPickerScriptSig = ppSig;
-        } else {
-          entry.lastPeriodicPickerScriptSig = '';
-        }
-      }
-      const needsEval = forceEval || !probe || !probe.hasPeriodicPicker || Boolean(ppHash && probe.periodicPickerCodeHash !== ppHash);
-      if (needsEval && !entry.session.closed) {
-        const evalRes =
-          evalTimeoutMs > 0
-            ? await entry.session.evaluate(activeExpr, false, evalTimeoutMs).catch(() => null)
-            : await entry.session.evaluate(activeExpr).catch(() => null);
-        if (evalRes && evalRes.ok) {
-          entry.periodicPickerMounted = true;
-          entry.lastPeriodicPickerSig = ppSig;
-        }
-      }
-      return;
-    }
-
-    const hadBefore = Boolean(entry.periodicPickerScriptId || entry.periodicPickerMounted);
-    if (entry.periodicPickerScriptId) {
-      await entry.session
-        .send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.periodicPickerScriptId })
-        .catch(() => {});
-      entry.periodicPickerScriptId = null;
-    }
-    if ((runCleanup || hadBefore || probe?.hasPeriodicPicker) && !entry.session.closed) {
-      if (cleanupTimeoutMs > 0) {
-        await entry.session.evaluate(this._getPeriodicPickerCleanupExpression(), false, cleanupTimeoutMs).catch(() => null);
-      } else {
-        await entry.session.evaluate(this._getPeriodicPickerCleanupExpression()).catch(() => null);
-      }
-    }
-    entry.periodicPickerMounted = false;
-    entry.lastPeriodicPickerSig = '';
-    entry.lastPeriodicPickerScriptSig = '';
   }
 
   // ── 第九通道：设置面板 + 全量 8 语言词典按需下发（仅当设置弹窗打开时触发） ──────────
@@ -7622,7 +7448,6 @@ export class PrismDaemon {
         let thoughtSnap = this.thoughtExpr;
         let inlineDiffSnap = this.inlineDiffExpr;
         let wallpaperSnap = this.wallpaperExpr;
-        let periodicPickerSnap = this.periodicPickerExpr;
         let mascotSnap = this.mascotExpr;
         let suggesterSnap = this.suggesterExpr;
         let homeStudioSnap = this.homeStudioExpr;
@@ -7651,14 +7476,6 @@ export class PrismDaemon {
           wallpaperSnap = this._buildWallpaperExprForConfig(currentCfg);
         }
         const wallpaperHash = wallpaperSnap ? this._getWallpaperExprHash(wallpaperSnap) : '';
-        const periodicPickerEnabled = this._hasPeriodicPickerFile() && this._isPeriodicPickerEnabled(currentCfg);
-        if (periodicPickerEnabled && !periodicPickerSnap && typeof this.cdp.buildPeriodicPickerExpression === 'function') {
-          periodicPickerSnap = this._buildPeriodicPickerExprForConfig(currentCfg);
-        }
-        const periodicPickerHash = periodicPickerSnap ? this._getPeriodicPickerExprHash(periodicPickerSnap) : '';
-        const periodicPickerSig = periodicPickerEnabled
-          ? `${this._getPeriodicPickerCfgSig(currentCfg)}:${periodicPickerHash}`
-          : '';
         const mascotEnabled = this._hasMascotFile() && this._isMascotEnabled(currentCfg);
         if (mascotEnabled && !mascotSnap && typeof this.cdp.buildMascotChannelExpression === 'function') {
           mascotSnap = this._buildMascotExprForConfig(currentCfg);
@@ -7848,28 +7665,6 @@ export class PrismDaemon {
                 entry.wallpaperMounted = false;
                 entry.wallpaperSkipped = false;
                 entry.lastWallpaperHash = '';
-              }
-              if (abortIfStale()) return;
-              const hadPeriodicPicker = Boolean(entry.periodicPickerScriptId || entry.periodicPickerMounted);
-              const periodicPickerChanged = Boolean(
-                periodicPickerEnabled &&
-                  periodicPickerSnap &&
-                  (entry.lastPeriodicPickerSig !== periodicPickerSig || !entry.periodicPickerScriptId || !entry.periodicPickerMounted)
-              );
-              if (periodicPickerEnabled && periodicPickerSnap) {
-                if (!skippedStale && !entry.session.closed && (!refreshedFast || periodicPickerChanged)) {
-                  const evalRes = await entry.session.evaluate(periodicPickerSnap).catch(() => null);
-                  if (evalRes && evalRes.ok) {
-                    entry.periodicPickerMounted = true;
-                    entry.lastPeriodicPickerSig = periodicPickerSig;
-                  }
-                }
-              } else if ((hadPeriodicPicker || !this._isPeriodicPickerEnabled(currentCfg)) && !skippedStale && !entry.session.closed) {
-                if (hadPeriodicPicker) {
-                  await entry.session.evaluate(this._getPeriodicPickerCleanupExpression()).catch(() => {});
-                }
-                entry.periodicPickerMounted = false;
-                entry.lastPeriodicPickerSig = '';
               }
               if (abortIfStale()) return;
               const hadMascot = Boolean(entry.mascotScriptId || entry.mascotMounted);
@@ -8081,29 +7876,6 @@ export class PrismDaemon {
                   entry.lastWallpaperScriptHash = wallpaperHash;
                 }
               }
-              if (!periodicPickerEnabled || !periodicPickerSnap) {
-                if (entry.periodicPickerScriptId) {
-                  await entry.session
-                    .send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.periodicPickerScriptId })
-                    .catch(() => {});
-                  entry.periodicPickerScriptId = null;
-                }
-                entry.lastPeriodicPickerScriptSig = '';
-              } else if ((entry.lastPeriodicPickerScriptSig !== periodicPickerSig || !entry.periodicPickerScriptId) && !entry.session.closed) {
-                if (entry.periodicPickerScriptId) {
-                  await entry.session
-                    .send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.periodicPickerScriptId })
-                    .catch(() => {});
-                  entry.periodicPickerScriptId = null;
-                }
-                const ppAdd = await entry.session
-                  .send('Page.addScriptToEvaluateOnNewDocument', { source: periodicPickerSnap })
-                  .catch(() => null);
-                if (ppAdd && ppAdd.identifier) {
-                  entry.periodicPickerScriptId = ppAdd.identifier;
-                  entry.lastPeriodicPickerScriptSig = periodicPickerSig;
-                }
-              }
               if (!mascotEnabled || !mascotSnap) {
                 if (entry.mascotScriptId) {
                   await entry.session
@@ -8291,10 +8063,6 @@ export class PrismDaemon {
           this._buildWallpaperExprForConfig(curCfg, chOpts);
           if (chOpts && this.wallpaperExpr) usedChCache = true;
         }
-        if (!this.periodicPickerExpr && this._hasPeriodicPickerFile() && this._isPeriodicPickerEnabled(curCfg) && typeof this.cdp.buildPeriodicPickerExpression === 'function') {
-          this._buildPeriodicPickerExprForConfig(curCfg, chOpts);
-          if (chOpts && this.periodicPickerExpr) usedChCache = true;
-        }
         if (!this.suggesterExpr && typeof this.cdp.buildSuggesterExpression === 'function') {
           this._buildSuggesterExprForConfig(curCfg, chOpts);
           if (chOpts && this.suggesterExpr) usedChCache = true;
@@ -8396,7 +8164,6 @@ export class PrismDaemon {
         entry.suggesterSkipped = true;
         entry.lastSuggesterHash = '';
         entry.lastSuggesterScriptHash = '';
-        await this._resetPeriodicPickerEntryState(entry);
         await this._resetHomeStudioEntryState(entry);
         return mainRes;
       }
@@ -8629,12 +8396,6 @@ export class PrismDaemon {
         entry.lastWallpaperHash = '';
         entry.lastWallpaperScriptHash = '';
       }
-      await this._syncPeriodicPickerOnEntry(entry, getCurrentCfg(), {
-        forceReplaceScript: true,
-        forceEval: true,
-        evalTimeoutMs: 0,
-        cleanupTimeoutMs: 0,
-      });
       await this._syncMascotOnEntry(entry, getCurrentCfg(), {
         forceReplaceScript: true,
         forceEval: true,
@@ -9543,10 +9304,6 @@ export class PrismDaemon {
       suggesterSkipped: false,
       lastSuggesterHash: '',
       lastSuggesterScriptHash: '',
-      periodicPickerScriptId: null,
-      periodicPickerMounted: false,
-      lastPeriodicPickerSig: '',
-      lastPeriodicPickerScriptSig: '',
       homeStudioScriptId: null,
       homeStudioMounted: false,
       lastHomeStudioSig: '',
@@ -9834,7 +9591,6 @@ export class PrismDaemon {
         entry.suggesterMounted = false;
         entry.lastSuggesterHash = '';
         entry.lastSuggesterScriptHash = '';
-        await this._resetPeriodicPickerEntryState(entry, session);
         await this._resetMascotEntryState(entry, session);
       } catch {}
       session.close();
@@ -9869,16 +9625,6 @@ export class PrismDaemon {
     const suggesterNeedsSync = suggesterAvailable
       ? !entry.suggesterSkipped && (!entry.suggesterScriptId || !entry.suggesterMounted)
       : Boolean(entry.suggesterScriptId || entry.suggesterMounted);
-    const periodicPickerAvailable = this._isPeriodicPickerEnabled(cfg) && this._hasPeriodicPickerFile();
-    const expectedPeriodicEarlySig =
-      periodicPickerAvailable && this.periodicPickerExpr
-        ? `${this._getPeriodicPickerCfgSig(cfg)}:${this._getPeriodicPickerExprHash(this.periodicPickerExpr)}`
-        : '';
-    const periodicPickerNeedsSync = periodicPickerAvailable
-      ? !entry.periodicPickerScriptId ||
-        !entry.periodicPickerMounted ||
-        Boolean(expectedPeriodicEarlySig && (entry.lastPeriodicPickerSig !== expectedPeriodicEarlySig || entry.lastPeriodicPickerScriptSig !== expectedPeriodicEarlySig))
-      : Boolean(entry.periodicPickerScriptId || entry.periodicPickerMounted);
     const mascotAvailable = this._isMascotEnabled(cfg) && this._hasMascotFile();
     const expectedMascotEarlySig =
       mascotAvailable && this.mascotExpr
@@ -9908,7 +9654,6 @@ export class PrismDaemon {
       !inlineDiffNeedsSync &&
       !wallpaperNeedsSync &&
       !suggesterNeedsSync &&
-      !periodicPickerNeedsSync &&
       !mascotNeedsSync &&
       !homeStudioNeedsSync &&
       !entry.verifyDirty &&
@@ -10014,12 +9759,6 @@ export class PrismDaemon {
           wallpaperCodeHash: String((window.__agPrismWallpaper || globalThis.__agPrismWallpaper)?.__prismCodeHash || ''),
           hasSuggester: Boolean(window.__agPrismSuggester && !window.__agPrismSuggester.getDebugState?.()?.destroyed),
           hasSuggesterUi: Boolean(typeof window.__prismMountSuggesterUi === 'function'),
-          hasPeriodicPicker: Boolean(
-            window.__agPrismPeriodicPicker &&
-            window.__agPrismPeriodicPicker.getStatus?.()?.status !== 'destroyed' &&
-            window.__agPrismPeriodicPicker.getStatus?.()?.status !== 'off'
-          ),
-          periodicPickerCodeHash: String(window.__agPrismPeriodicPicker?.__prismCodeHash || ''),
           codeHash: (api && api.codeHash) || '',
           hasLegacyCss: Boolean(document.getElementById('ag-claude-style-css')),
           needsDashboardSync: Boolean(api && telMode !== 'off' && !isHome && hasModelBtn && !hasPulseBar),
@@ -10101,27 +9840,6 @@ export class PrismDaemon {
         (probe.hasSuggester === false || probe.hasSuggesterUi === false || !entry.suggesterScriptId || !entry.suggesterMounted);
       const needsSuggesterCleanup =
         !suggesterAvailable && Boolean(probe.hasSuggester || probe.hasSuggesterUi || entry.suggesterScriptId || entry.suggesterMounted);
-      const periodicPickerEnabled = this._isPeriodicPickerEnabled(cfg);
-      const hasPeriodicPickerOnDisk = periodicPickerEnabled && this._hasPeriodicPickerFile();
-      if (hasPeriodicPickerOnDisk && !this.periodicPickerExpr && typeof this.cdp.buildPeriodicPickerExpression === 'function') {
-        this._buildPeriodicPickerExprForConfig(cfg);
-      }
-      const expectedPeriodicHash = hasPeriodicPickerOnDisk && this.periodicPickerExpr
-        ? this._getPeriodicPickerExprHash(this.periodicPickerExpr)
-        : '';
-      const expectedPeriodicSig = hasPeriodicPickerOnDisk && this.periodicPickerExpr
-        ? `${this._getPeriodicPickerCfgSig(cfg)}:${expectedPeriodicHash}`
-        : '';
-      const periodicPickerHashMismatch = Boolean(
-        expectedPeriodicHash && probe.periodicPickerCodeHash !== expectedPeriodicHash
-      );
-      const periodicPickerScriptStale = Boolean(
-        !entry.periodicPickerScriptId || (expectedPeriodicSig && entry.lastPeriodicPickerScriptSig !== expectedPeriodicSig)
-      );
-      const needsPeriodicPickerHeal =
-        hasPeriodicPickerOnDisk && (!probe.hasPeriodicPicker || periodicPickerHashMismatch || periodicPickerScriptStale);
-      const needsPeriodicPickerCleanup =
-        !periodicPickerEnabled && Boolean(probe.hasPeriodicPicker || entry.periodicPickerScriptId || entry.periodicPickerMounted);
       const mascotEnabled = this._isMascotEnabled(cfg);
       const hasMascotOnDisk = mascotEnabled && this._hasMascotFile();
       if (hasMascotOnDisk && !this.mascotExpr && typeof this.cdp.buildMascotChannelExpression === 'function') {
@@ -10240,7 +9958,6 @@ export class PrismDaemon {
           entry.suggesterSkipped = true;
           entry.lastSuggesterHash = '';
           entry.lastSuggesterScriptHash = '';
-          await this._resetPeriodicPickerEntryState(entry);
           await this._resetMascotEntryState(entry);
           await this._resetHomeStudioEntryState(entry);
           this._markTargetIgnored({ id: entry.pageId, webSocketDebuggerUrl: entry.wsUrl }, probe.href || entry.url);
@@ -10358,13 +10075,6 @@ export class PrismDaemon {
           }
         } else if (expectedHostI18nMode !== 'off' && entry.isolatedHostI18nPaused) {
           await this._syncIsolatedHostI18n(entry, false);
-        }
-        if ((periodicPickerEnabled && needsPeriodicPickerHeal) || (!periodicPickerEnabled && needsPeriodicPickerCleanup)) {
-          await this._syncPeriodicPickerOnEntry(entry, cfg, {
-            enabled: periodicPickerEnabled,
-            probe,
-            runCleanup: needsPeriodicPickerCleanup,
-          });
         }
         if ((mascotEnabled && needsMascotHeal) || (!mascotEnabled && needsMascotCleanup)) {
           await this._syncMascotOnEntry(entry, cfg, {
@@ -10632,14 +10342,6 @@ export class PrismDaemon {
           if (entry.isolatedHostI18nPaused) {
             await this._syncIsolatedHostI18n(entry, false);
           }
-        }
-        if (needsPeriodicPickerHeal || needsPeriodicPickerCleanup) {
-          healed = true;
-          await this._syncPeriodicPickerOnEntry(entry, cfg, {
-            enabled: needsPeriodicPickerHeal,
-            probe,
-            runCleanup: needsPeriodicPickerCleanup,
-          });
         }
         if (needsMascotHeal || needsMascotCleanup) {
           healed = true;
@@ -11021,7 +10723,6 @@ export class PrismDaemon {
           entry.suggesterMounted = false;
           entry.lastSuggesterHash = '';
           entry.lastSuggesterScriptHash = '';
-          await this._resetPeriodicPickerEntryState(entry);
           await this._resetMascotEntryState(entry);
           await this._resetHomeStudioEntryState(entry);
           await this._cleanupSwarmSubFrames(entry, cleanPageDom).catch(() => {});
@@ -11445,7 +11146,6 @@ export class PrismDaemon {
             entry.suggesterMounted = false;
             entry.lastSuggesterHash = '';
             entry.lastSuggesterScriptHash = '';
-            await this._resetPeriodicPickerEntryState(entry);
             await this._resetMascotEntryState(entry);
             await this._resetHomeStudioEntryState(entry);
             await entry.session.evaluate(this.cdp.REMOVE_EXPRESSION).catch(() => {});

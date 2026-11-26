@@ -488,7 +488,7 @@ test('Issue #62 Multi-Pane Telemetry & Single-Vial Follow: independent bars/RO/c
   assert.equal(tel.getBars().length, 0);
 });
 
-test('Issue #62 ui-runtime Multi-Pane Wiring: all visible prism-box, single mascot/aura/vial follow, per-card lastModel isolation & pane-close fallback', () => {
+test('Issue #62 ui-runtime Multi-Pane Wiring: all visible prism-box, single mascot/vial follow, per-card lastModel isolation & pane-close fallback', () => {
   const env = createMockDom();
   const CID1 = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   const CID2 = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -519,7 +519,6 @@ test('Issue #62 ui-runtime Multi-Pane Wiring: all visible prism-box, single masc
   const b1 = makeBar(p1.footer, true);
   const b2 = makeBar(p2.footer, false);
 
-  const auraActiveCalls = [];
   const telActiveCalls = [];
   const bridgeActiveCalls = [];
   const mascotNotifies = [];
@@ -550,26 +549,6 @@ test('Issue #62 ui-runtime Multi-Pane Wiring: all visible prism-box, single masc
     removeEventListener: env.remWinListener,
     __agPrismI18nCore: i18nCore,
     __agPrismI18nLocales: i18nLocales,
-    __agPrismConvAura: {
-      isConvRunning: () => false,
-      isAwaitingDecision: () => false,
-      createConvAuraController() {
-        let curView = null;
-        return {
-          prime() {},
-          sync() {},
-          unmount() {},
-          wake() {},
-          refreshTheme() {},
-          setSemanticState() {},
-          setActiveView(v) { curView = v; auraActiveCalls.push(v); return curView; },
-          getActiveView: () => curView,
-          triggerStart() {},
-          advancePhase: () => 'idle',
-          getInstance: () => null,
-        };
-      },
-    },
     __agPrismTelemetry: {
       sync() {},
       getBars: () => [b1.bar, b2.bar].filter((b) => b.isConnected),
@@ -639,7 +618,6 @@ test('Issue #62 ui-runtime Multi-Pane Wiring: all visible prism-box, single masc
   assert.ok(p2.card.querySelector('.ag-cs-crab'), 'Mascot smoothly re-attaches to active Pane 2');
   assert.equal(p1.card.querySelector('.ag-cs-crab'), null, 'Mascot detached from Pane 1');
   assert.equal(mascotMounts, 1, 'Single mascot rig reused across panes (0 redundant mount)');
-  assert.equal(auraActiveCalls[auraActiveCalls.length - 1], p2.cv, 'convAuraCtl.setActiveView synced to Pane 2');
   assert.equal(telActiveCalls[telActiveCalls.length - 1], b2.bar, '__agPrismTelemetry.setActiveBar synced to Pane 2 bar');
   assert.equal(bridgeActiveCalls[bridgeActiveCalls.length - 1], b2.bar, 'pulseVialBridge.setActiveHost synced to Pane 2 bar');
   assert.equal(p1.card.hasAttribute('data-ag-cs-fiber-camp'), false, 'Switching panes must NOT misfire fiber-camp on Pane 1');
@@ -681,7 +659,6 @@ test('Issue #62 ui-runtime Multi-Pane Wiring: all visible prism-box, single masc
   p2.pane.remove();
   api.sync();
   assert.ok(p1.card.querySelector('.ag-cs-crab'), 'Removing active Pane 2 must fall back mascot to surviving Pane 1');
-  assert.equal(auraActiveCalls[auraActiveCalls.length - 1], p1.cv, 'Aura active view falls back to surviving Pane 1');
 
   // Clean teardown removes all window/document listeners (including focusin)
   api.destroy();
@@ -689,7 +666,7 @@ test('Issue #62 ui-runtime Multi-Pane Wiring: all visible prism-box, single masc
   assert.equal(env.docListeners.get('pointerdown')?.size || 0, 0, 'destroy() must unbind document pointerdown listener');
 });
 
-test('Issue #62 Multi-Pane Aura, Choreography & Selectors Isolation: single WebGL2 aura, multi-pane sparks, pane-scoped lock & active trigger tracking', () => {
+test('Issue #62 Multi-Pane Choreography & Selectors Isolation: multi-pane sparks, pane-scoped running & active trigger tracking', () => {
   const env = createMockDom();
   const CID1 = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
   const CID2 = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
@@ -701,20 +678,30 @@ test('Issue #62 Multi-Pane Aura, Choreography & Selectors Isolation: single WebG
   p1.cv.appendChild(think1);
   p2.cv.appendChild(think2);
 
-  // 1) host-bridge & upstream-client pane-scoped lock + active trigger resolution
-  const hb = require(path.join(ROOT, 'vendor', 'periodic-picker', 'host-bridge.js'));
-  assert.equal(hb.isModelTriggerLocked(p1.trig, env.doc), true, 'Running Pane 1 trigger must be locked');
-  assert.equal(hb.isModelTriggerLocked(p2.trig, env.doc), false, 'Idle Pane 2 trigger must NOT be locked by Pane 1');
-
+  // 1) upstream-client active trigger resolution across split panes
   env.doc.activeElement = p2.editor;
-  assert.equal(hb.findFallbackModelTrigger(env.doc), p2.trig, 'host-bridge resolves focused Pane 2 trigger');
-  assert.equal(hb.findFallbackModelTrigger(env.doc, p1.cv), p1.trig, 'host-bridge honors explicit Pane 1 hint');
-
   const uc = require(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'));
   assert.equal(uc.findAntigravityTrigger(env.doc), p2.trig, 'effort-slider resolves focused Pane 2 trigger');
   assert.equal(uc.findAntigravityTrigger(env.doc, p1.cv), p1.trig, 'effort-slider honors explicit Pane 1 hint');
 
-  // 2) conv-aura single WebGL2 instance follow + pane-scoped running detection
+  // 2) ui-runtime inlined isConvRunning pane-scoped detection + stream-choreography multi-pane sparks
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  const runStart = uiSrc.indexOf('const RUNNING_IND_SEL =');
+  const runEnd = uiSrc.indexOf('const hostEnhancerCtl =');
+  const runSb = {
+    D: env.doc,
+    W: {},
+    K_IC: 'isConnected',
+    isFn: (v) => typeof v === 'function',
+    cl: (el, sel) => el?.closest?.(sel) || null,
+    qa: (root, sel) => root?.querySelectorAll?.(sel) || [],
+    performance: { now: () => 1000 },
+    Date, Math, Array, Object, Number, String, Boolean,
+  };
+  vm.runInNewContext(`${uiSrc.slice(runStart, runEnd)}\nthis.isConvRunning = isConvRunning;`, runSb);
+  assert.equal(runSb.isConvRunning(false, p1.cv), true, 'Pane 1 isConvRunning === true');
+  assert.equal(runSb.isConvRunning(false, p2.cv), false, 'Pane 2 isConvRunning === false (zero cross-pane leak)');
+
   const sb = {
     document: env.doc,
     devicePixelRatio: 2,
@@ -731,48 +718,7 @@ test('Issue #62 Multi-Pane Aura, Choreography & Selectors Isolation: single WebG
   };
   sb.window = sb;
   sb.globalThis = sb;
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'conv-aura.js'), 'utf8'), sb);
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'stream-choreography.js'), 'utf8'), sb);
-
-  const convMod = sb.__agPrismConvAura;
-  assert.equal(convMod.isConvRunning(false, p1.cv), true, 'Pane 1 isConvRunning === true');
-  assert.equal(convMod.isConvRunning(false, p2.cv), false, 'Pane 2 isConvRunning === false (zero cross-pane leak)');
-
-  let auraMounts = 0;
-  let auraDisposes = 0;
-  const aura = convMod.createConvAuraController({
-    isDestroyed: () => false,
-    isHomeRippleEnabled: () => true,
-    isMotionStandardOrUltra: () => true,
-    isDarkTheme: () => true,
-    getMinFrameGapMs: () => 0,
-    isWindowFocused: () => true,
-    setAttrIfChanged: (e, k, v) => e.setAttribute(k, v),
-    runGuardedMut: (fn) => fn(),
-    rippleCore: {
-      resolveHorizonDpr: (r, s) => r * s,
-      mountBrandHorizonGlow() {
-        auraMounts += 1;
-        return {
-          mode: 'webgl2',
-          resize() {}, releaseBackingStore() {}, invalidate() {}, clear() {}, draw() {}, drawStaticSnapshot() {},
-          dispose() { auraDisposes += 1; },
-        };
-      },
-    },
-  });
-  aura.setActiveView(p2.cv);
-  aura.sync();
-  assert.equal(aura.getActiveView(), p2.cv);
-  assert.equal(aura.getInstance().phase, 'idle', 'Idle Pane 2 aura must stay idle even while Pane 1 runs');
-  assert.equal(auraMounts - auraDisposes, 1, 'Strictly 1 WebGL2 aura instance');
-
-  env.doc.dispatch('pointerdown', { target: think1 });
-  assert.equal(aura.getActiveView(), p1.cv, 'Pointer into Pane 1 smoothly migrates single aura to Pane 1');
-  assert.equal(aura.getInstance().phase, 'running');
-  assert.equal(auraMounts - auraDisposes, 1, 'Still strictly 1 active WebGL2 instance after re-attach');
-  aura.unmount();
-  assert.equal(auraMounts - auraDisposes, 0);
 
   // 3) stream-choreography traverses all split conversation views
   const sc = sb.__agPrismStreamChoreography.createStreamChoreographyController({
@@ -785,7 +731,7 @@ test('Issue #62 Multi-Pane Aura, Choreography & Selectors Isolation: single WebG
     isHeroDEnabled: () => true,
     isDarkTheme: () => true,
     getAccentTone: () => 'follow',
-    isConvRunning: (s, v) => convMod.isConvRunning(s, v),
+    isConvRunning: (s, v) => runSb.isConvRunning(s, v),
     detectBrand: () => 'gemini',
     buildBrandMarkSvg: () => '<svg></svg>',
     cloneCachedSvgElement: () => env.doc.createElement('svg'),

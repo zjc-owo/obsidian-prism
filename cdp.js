@@ -35,20 +35,15 @@ const DEFAULT_CONFIG = {
   lang: 'auto',
   palette: 'obsidian',
   lightPreset: 'crystal',
-  darkAuraStyle: 'prism',
   motionLevel: 'ultra',
   targetFps: '180',
   telemetryModule: 'auto',
   effortSliderModule: 'auto',
   effortMemory: 'on',
-  periodicModelPicker: 'on',
   thoughtTranslate: 'off',
   thoughtTrigger: 'preload',
   homeLayout: 'studio',
   homeMode: 'studio',
-  homeRipple: true,
-  convRipple: 'off',
-  ripple: 'on',
   composerRestyle: true,
   composer: 'on',
   placeholderStyle: 'studio',
@@ -67,7 +62,6 @@ const DEFAULT_CONFIG = {
   codeFont: 'default',
   codeLigatures: false,
   ambientIntensity: '100',
-  darkAura: 'balanced',
   thoughtView: 'immersive',
   omniModule: 'on',
   linkTarget: 'builtin',
@@ -84,20 +78,15 @@ const VALIDATORS = {
   lang: ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de'],
   palette: ['host', 'obsidian', 'warm', 'claude'],
   lightPreset: ['crystal', 'alabaster'],
-  darkAuraStyle: ['prism', 'neon'],
   motionLevel: ['off', 'subtle', 'standard', 'ultra'],
   targetFps: ['60', '120', '180', 'native'],
   telemetryModule: ['auto', 'on', 'off'],
   effortSliderModule: ['auto', 'on', 'off'],
   effortMemory: ['on', 'off'],
-  periodicModelPicker: ['on', 'off'],
   thoughtTranslate: ['off', 'machine', 'ai'],
   thoughtTrigger: ['preload', 'expand'],
   homeLayout: ['studio', 'classic', 'off'],
   homeMode: ['studio', 'classic', 'off'],
-  homeRipple: 'boolean',
-  convRipple: ['off', 'subtle', 'medium', 'full'],
-  ripple: ['on', 'off'],
   composerRestyle: 'boolean',
   composer: ['on', 'off'],
   placeholderStyle: ['studio', 'host'],
@@ -116,7 +105,6 @@ const VALIDATORS = {
   codeFont: ['default', 'jetbrains', 'cascadia', 'sfmono'],
   codeLigatures: 'boolean',
   ambientIntensity: ['0', '35', '70', '100'],
-  darkAura: ['subtle', 'balanced', 'vivid'],
   thoughtView: ['immersive', 'bilingual'],
   omniModule: ['on', 'off'],
   linkTarget: ['builtin', 'external'],
@@ -206,28 +194,8 @@ function reconcileConfigAliases(raw) {
     out.homeLayout = out.homeMode;
   }
 
-  if (has('homeRipple')) {
-    const on = out.homeRipple !== false && out.homeRipple !== 'off';
-    out.homeRipple = on;
-    out.ripple = on ? 'on' : 'off';
-  } else if (has('ripple')) {
-    const on = out.ripple !== 'off' && out.ripple !== false;
-    out.homeRipple = on;
-    out.ripple = on ? 'on' : 'off';
-  }
-
-  if (has('convRipple')) {
-    const rawCr = out.convRipple;
-    if (rawCr === true) {
-      out.convRipple = 'medium';
-    } else if (rawCr === false) {
-      out.convRipple = 'off';
-    } else if (typeof rawCr === 'string') {
-      const lowCr = rawCr.trim().toLowerCase();
-      if (lowCr === 'true' || lowCr === 'on') out.convRipple = 'medium';
-      else if (lowCr === 'false' || lowCr === 'off') out.convRipple = 'off';
-      else if (lowCr === 'subtle' || lowCr === 'medium' || lowCr === 'full') out.convRipple = lowCr;
-    }
+  for (const deprecatedKey of ['periodicModelPicker', 'homeRipple', 'convRipple', 'ripple', 'darkAura', 'darkAuraStyle']) {
+    if (has(deprecatedKey)) delete out[deprecatedKey];
   }
 
   if (has('composerRestyle')) {
@@ -271,7 +239,7 @@ function reconcileConfigAliases(raw) {
   if (has('autoArchiveOnExit') && typeof out.autoArchiveOnExit === 'string') {
     out.autoArchiveOnExit = out.autoArchiveOnExit === 'on' || out.autoArchiveOnExit === 'true';
   }
-  for (const k of ['telemetryModule', 'effortSliderModule', 'effortMemory', 'periodicModelPicker', 'omniModule', 'sidebarStudio', 'autoUpdate', 'sidebarNavFold']) {
+  for (const k of ['telemetryModule', 'effortSliderModule', 'effortMemory', 'omniModule', 'sidebarStudio', 'autoUpdate', 'sidebarNavFold']) {
     if (has(k) && typeof out[k] === 'boolean') {
       out[k] = out[k] ? 'on' : 'off';
     }
@@ -7172,17 +7140,13 @@ const RUNTIME_PARTS = [
   'crystal-prism-core.js',
   'animated-icons.js',
   'motion-engine.js',
-  'ripple-core.js',
-  'conv-aura.js',
   'smooth-caret.js',
   'vial-core.js',
   'pulse-vial-bridge.js',
   'vendor/pulse-dashboard/inline-fallback.js',
   'vendor/effort-slider/slider-coexist.js',
-  'home-ripple-host.js',
   'model-glyph-crystal.js',
   'stream-choreography.js',
-  'prism-rim-canvas.js',
   'host-workbench-enhancer.js',
   'context-menu-btw.js',
   'ui-runtime.js',
@@ -7214,7 +7178,7 @@ const BUNDLE_CACHE_MAX_FILE_BYTES = 6 * 1024 * 1024;
 const BUNDLE_CACHE_MAX_EXPR_BYTES = 2 * 1024 * 1024;
 const BUNDLE_CACHE_MAX_BOOTCFG_BYTES = 64 * 1024;
 const CHANNEL_CACHE_MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
-const CHANNEL_CACHE_NAMES = ['omni', 'sidebar', 'hostI18n', 'swarmI18n', 'thought', 'inlineDiff', 'wallpaper', 'periodicPicker', 'settings', 'mascot', 'suggester', 'homeStudio'];
+const CHANNEL_CACHE_NAMES = ['omni', 'sidebar', 'hostI18n', 'swarmI18n', 'thought', 'inlineDiff', 'wallpaper', 'settings', 'mascot', 'suggester', 'homeStudio'];
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 const CODE_HASH_RE = /^[0-9a-z]{1,16}$/;
 
@@ -7232,7 +7196,7 @@ const _bundleCacheStats = {
   channelDiskHits: 0,
   channelDiskMisses: 0,
   channelCompileRuns: 0,
-  channelHitsByName: { omni: 0, sidebar: 0, hostI18n: 0, thought: 0, inlineDiff: 0, wallpaper: 0, periodicPicker: 0, settings: 0, mascot: 0, suggester: 0, homeStudio: 0 },
+  channelHitsByName: { omni: 0, sidebar: 0, hostI18n: 0, thought: 0, inlineDiff: 0, wallpaper: 0, settings: 0, mascot: 0, suggester: 0, homeStudio: 0 },
   lastOutcome: 'none',
   lastCachePath: null,
 };
@@ -8130,14 +8094,6 @@ function getConfigRefreshTemplate() {
           for (const k of ['__agPrismHomeStudioPanel', '__agHomeStudioPanel']) { delete window[k]; delete globalThis[k]; }
         } catch {}
       }
-      if (effectiveCfg?.periodicModelPicker === 'off' || effectiveCfg?.periodicModelPicker === false) {
-        try {
-          window.__agPrismPeriodicPicker?.destroy?.();
-          ['data-ag-prism-periodic-picker','data-ag-pp-open','data-ag-pp-holding'].forEach((a) => document.documentElement?.removeAttribute?.(a));
-          document.querySelectorAll?.('#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap').forEach((n) => n.remove());
-          ['__agPrismPeriodicPicker','__agPrismPeriodicPickerFactory','__agPrismKeyboard3D','__agPrismPeriodicKeyboard3D','__agPrismOledScreen','__agPrismGrainAssets','__agPeriodicAudioFx','__agPeriodicModelCatalog','__agPeriodicHostBridge','__agPeriodicBentoUi','__agPeriodicPbrGrainAssets','__agPeriodicOledScreen','__agPeriodicKeyboard3D'].forEach((k) => { try { delete window[k]; } catch {} try { delete globalThis[k]; } catch {} });
-        } catch {}
-      }
       if (document.documentElement) {
         if (effectiveCfg?.thoughtTranslate && effectiveCfg.thoughtTranslate !== 'off') {
           document.documentElement.setAttribute('data-ag-prism-thought-view', effectiveCfg.thoughtView === 'bilingual' ? 'bilingual' : 'immersive');
@@ -8333,10 +8289,10 @@ function getInjectWrapperTemplate() {
 
     const stripForeign = () => {
       destroyMods(true);
-      for (const k of '__agPrismInlineDiff,__agPrismHostI18n,__agPrismPeriodicPicker'.split(',')) { try { W[k]?.destroy?.(); } catch {} }
+      for (const k of '__agPrismInlineDiff,__agPrismHostI18n'.split(',')) { try { W[k]?.destroy?.(); } catch {} }
       try {
         const de = D.documentElement;
-        for (const a of 'data-ag-prism-host-i18n,data-ag-prism-periodic-picker,data-ag-pp-open,data-ag-cs-model-menu'.split(',')) de?.removeAttribute?.(a);
+        for (const a of 'data-ag-prism-host-i18n,data-ag-cs-model-menu'.split(',')) de?.removeAttribute?.(a);
         D.querySelectorAll?.('[data-ag-cs-aux-dual],[data-ag-cs-model-overlay]').forEach((el) => {
           el.removeAttribute('data-ag-cs-aux-dual');
           el.removeAttribute('data-ag-cs-model-overlay');
@@ -8843,7 +8799,7 @@ function resetBundleCacheStats() {
   _bundleCacheStats.channelDiskHits = 0;
   _bundleCacheStats.channelDiskMisses = 0;
   _bundleCacheStats.channelCompileRuns = 0;
-  _bundleCacheStats.channelHitsByName = { omni: 0, sidebar: 0, hostI18n: 0, thought: 0, inlineDiff: 0, wallpaper: 0, periodicPicker: 0, settings: 0, mascot: 0, suggester: 0, homeStudio: 0 };
+  _bundleCacheStats.channelHitsByName = { omni: 0, sidebar: 0, hostI18n: 0, thought: 0, inlineDiff: 0, wallpaper: 0, settings: 0, mascot: 0, suggester: 0, homeStudio: 0 };
   _bundleCacheStats.lastOutcome = 'none';
   _bundleCacheStats.lastCachePath = null;
   try { _omniClientCache.cachedPaths?.clear?.(); } catch {}
@@ -8853,7 +8809,6 @@ function resetBundleCacheStats() {
   try { _thoughtAssetsCache.cachedPaths?.clear?.(); } catch {}
   try { _inlineDiffClientCache.cachedPaths?.clear?.(); } catch {}
   try { _wallpaperAssetsCache.cachedPaths?.clear?.(); } catch {}
-  try { _periodicPickerCache.cachedPaths?.clear?.(); } catch {}
   try { _settingsChannelCache.cachedPaths?.clear?.(); } catch {}
   try { _mascotChannelCache.cachedPaths?.clear?.(); } catch {}
   try { _suggesterAssetsCache.cachedPaths?.clear?.(); } catch {}
@@ -8927,7 +8882,7 @@ function isValidChannelCacheEntry(channelName, entry) {
     if (computeHash(`${entry.minClient}\n${entry.minSettingsUi}`) !== entry.codeHash) return false;
     return sha256Text(`${entry.codeHash}\0${entry.minClient}\0${entry.minSettingsUi}`) === entry.payloadSha256;
   }
-  if (channelName === 'periodicPicker' || channelName === 'settings' || channelName === 'mascot' || channelName === 'homeStudio') {
+  if (channelName === 'settings' || channelName === 'mascot' || channelName === 'homeStudio') {
     if (!hasOwn('minRuntime') || typeof entry.minRuntime !== 'string' || entry.minRuntime.length === 0) return false;
     if (Buffer.byteLength(entry.minRuntime, 'utf8') > CHANNEL_CACHE_MAX_PAYLOAD_BYTES) return false;
     if (computeHash(entry.minRuntime) !== entry.codeHash) return false;
@@ -9229,7 +9184,6 @@ function markChannelCachedOnPath(cachePath, chMap) {
     thought: _thoughtAssetsCache,
     inlineDiff: _inlineDiffClientCache,
     wallpaper: _wallpaperAssetsCache,
-    periodicPicker: _periodicPickerCache,
     settings: _settingsChannelCache,
     mascot: _mascotChannelCache,
     suggester: _suggesterAssetsCache,
@@ -11152,234 +11106,6 @@ function buildWallpaperExpression(config = null, opts = null) {
   })()`;
 }
 
-const PERIODIC_PICKER_MODULE_FILES = [
-  'pbr-grain-assets.js',
-  'audio-fx.js',
-  'model-catalog.js',
-  'host-bridge.js',
-  'oled-cyber-screen.js',
-  'keyboard-3d-gl.js',
-  'bento-ui.js',
-  'periodic-picker.js',
-];
-
-let _periodicPickerCache = { sig: '', sourceHash: '', minRuntime: '', codeHash: '', cachedPaths: new Set() };
-
-function shouldEnablePeriodicPicker(config) {
-  const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
-  return cfg.periodicModelPicker !== 'off' && cfg.periodicModelPicker !== false;
-}
-
-function readCompiledPeriodicPickerAssets(opts = null) {
-  const baseDir = path.join(__dirname, 'vendor', 'periodic-picker');
-  const rtPath = path.join(baseDir, 'periodic-picker.js');
-  if (!fs.existsSync(rtPath)) {
-    return { sig: '', minRuntime: '', codeHash: '' };
-  }
-  const presentModules = [];
-  const sigParts = [];
-  for (const name of PERIODIC_PICKER_MODULE_FILES) {
-    const filePath = path.join(baseDir, name);
-    if (fs.existsSync(filePath)) {
-      presentModules.push({ name, filePath, rel: `vendor/periodic-picker/${name}` });
-      sigParts.push(`${name}:${getFileSig(filePath)}`);
-    } else {
-      sigParts.push(`${name}:none`);
-    }
-  }
-  const sig = sigParts.join('|');
-  const cachePath = resolveBundleCachePathOption(opts);
-  if (!cachePath && _periodicPickerCache.sig === sig && _periodicPickerCache.codeHash) {
-    return _periodicPickerCache;
-  }
-  const fileEntries = presentModules.map((mod) => ({
-    rel: mod.rel,
-    content: fs.readFileSync(mod.filePath),
-  }));
-  const extraTag = presentModules.map((mod) => mod.name).join(',');
-  return resolveChannelAssetsWithDiskCache({
-    channelName: 'periodicPicker',
-    memCache: _periodicPickerCache,
-    setMemCache: (v) => { _periodicPickerCache = v; },
-    sig,
-    fileEntries,
-    extraTag,
-    opts,
-    compileFn: () => {
-      const parts = [];
-      for (const item of fileEntries) {
-        const minPart = minifySingleSource(item.content.toString('utf8'));
-        if (minPart) parts.push(minPart);
-      }
-      const minRuntime = parts.join(';\n');
-      const codeHash = minRuntime ? computeHash(minRuntime) : '';
-      return { minRuntime, codeHash };
-    },
-    toCacheEntry: (assets, sourceHash) => ({
-      sourceHash,
-      codeHash: assets.codeHash,
-      minRuntime: assets.minRuntime,
-      payloadSha256: sha256Text(`${assets.codeHash}\0${assets.minRuntime}`),
-      updatedAt: Date.now(),
-    }),
-    fromCacheEntry: (entry) => ({
-      minRuntime: entry.minRuntime,
-      codeHash: entry.codeHash,
-    }),
-  });
-}
-
-const PERIODIC_PICKER_REMOVE_EXPRESSION = `(() => {
-  try { window.__agPrismPeriodicPicker?.destroy?.(); } catch {}
-  try { document.documentElement?.removeAttribute?.('data-ag-prism-periodic-picker'); } catch {}
-  try { document.documentElement?.removeAttribute?.('data-ag-pp-open'); } catch {}
-  try { document.documentElement?.removeAttribute?.('data-ag-pp-holding'); } catch {}
-  try {
-    document
-      .querySelectorAll?.('#ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap')
-      .forEach((n) => n.remove());
-  } catch {}
-  for (const k of ['__agPrismPeriodicPicker', '__agPrismPeriodicPickerFactory', '__agPrismKeyboard3D', '__agPrismPeriodicKeyboard3D', '__agPrismOledScreen', '__agPrismGrainAssets', '__agPeriodicAudioFx', '__agPeriodicModelCatalog', '__agPeriodicHostBridge', '__agPeriodicBentoUi', '__agPeriodicPbrGrainAssets', '__agPeriodicOledScreen', '__agPeriodicKeyboard3D']) {
-    try { delete window[k]; } catch {}
-    try { delete globalThis[k]; } catch {}
-  }
-  return { ok: true, status: 'off' };
-})()`;
-
-// 第八通道独立注入（元素周期表 3D 模型选择器）：绝不打入静态主包，支持 8 模块顺序合并、.bundle-cache.json 磁盘缓存、长按呼出与 100% 对称卸载
-function buildPeriodicPickerExpression(config = null, opts = null) {
-  const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
-  if (!shouldEnablePeriodicPicker(cfg)) {
-    return '';
-  }
-  const { minRuntime, codeHash } = readCompiledPeriodicPickerAssets(opts);
-  if (!minRuntime || !codeHash) {
-    return '';
-  }
-  const hashJson = serializeJsonForEval(codeHash);
-
-  return `(() => {
-    try {
-      if (window.self !== window.top) return { ok: false, status: 'skipped-subframe' };
-    } catch {
-      return { ok: false, status: 'skipped-subframe' };
-    }
-    const hasDomMarker = () => {
-      try {
-        if (
-          document.body &&
-          document.body.classList &&
-          (document.body.classList.contains('theme-standalone') || document.body.classList.contains('monaco-workbench'))
-        ) {
-          return true;
-        }
-        return Boolean(
-          typeof document.querySelector === 'function' &&
-            document.querySelector(
-              '.agy-shell, .agy-home, [data-testid="aux-pane-split"], [data-testid="conversation-view"], [data-testid="agent-input-box"], [data-testid="model-selector-trigger"], .monaco-workbench'
-            )
-        );
-      } catch {
-        return false;
-      }
-    };
-    let needDomMarkerOnReady = false;
-    let isPlainHttpLocalhost = false;
-    try {
-      const loc = typeof window !== 'undefined' && window.location;
-      const href = loc && typeof loc.href === 'string' ? loc.href : '';
-      if (href) {
-        const low = href.toLowerCase();
-        if (low.startsWith('devtools://') || low.startsWith('data:') || low.startsWith('chrome:') || low.startsWith('chrome-extension:') || low.startsWith('edge:') || low.startsWith('blob:') || low.startsWith('plugin:')) {
-          return { ok: false, status: 'skipped-non-host' };
-        }
-        if (low.startsWith('vscode-file://') || low.startsWith('app://') || low.startsWith('about:')) {
-          const ttl = String(document.title || '').trim();
-          if (/^(?:untitled|launchpad)$/i.test(ttl) || /\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(low)) {
-            return { ok: false, status: 'skipped-non-host' };
-          }
-        }
-        if (low.startsWith('http:') || low.startsWith('https:')) {
-          const m = /^(https?):\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?(\\/[^?#]*)?(?:[?#]|$)/i.exec(href);
-          if (!m) return { ok: false, status: 'skipped-non-host' };
-          const pathname = (m[3] || '/').toLowerCase();
-          if (/^\\/(?:viewer(?:\\/|$)|sandbox(?:\\/|$)|stream(?:\\/|$)|api(?:\\/|$))/.test(pathname)) {
-            return { ok: false, status: 'skipped-non-host' };
-          }
-          if (!hasDomMarker()) {
-            isPlainHttpLocalhost = m[1].toLowerCase() === 'http';
-            const rs = String(document.readyState || '');
-            if (isPlainHttpLocalhost) {
-              if (rs === 'loading') needDomMarkerOnReady = true;
-              else return { ok: false, status: 'skipped-non-host' };
-            } else if (!/\\bantigravity\\b/i.test(String(document.title || ''))) {
-              if (rs === 'loading') needDomMarkerOnReady = true;
-              else return { ok: false, status: 'skipped-non-host' };
-            }
-          }
-        }
-      }
-    } catch {}
-
-    try {
-      const liveCfg = window.__agPrism?.getState?.()?.cfg;
-      if (liveCfg && typeof liveCfg === 'object' && (liveCfg.periodicModelPicker === 'off' || liveCfg.periodicModelPicker === false)) {
-        try {
-          window.__agPrismPeriodicPicker?.destroy?.();
-          document.documentElement?.removeAttribute?.('data-ag-prism-periodic-picker');
-          document.documentElement?.removeAttribute?.('data-ag-pp-open');
-          document.documentElement?.removeAttribute?.('data-ag-pp-holding');
-          document.querySelectorAll?.('#ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap').forEach((n) => n.remove());
-          for (const k of ['__agPrismPeriodicPicker', '__agPrismPeriodicPickerFactory', '__agPrismKeyboard3D', '__agPrismPeriodicKeyboard3D', '__agPrismOledScreen', '__agPrismGrainAssets', '__agPeriodicAudioFx', '__agPeriodicModelCatalog', '__agPeriodicHostBridge', '__agPeriodicBentoUi', '__agPeriodicPbrGrainAssets', '__agPeriodicOledScreen', '__agPeriodicKeyboard3D']) {
-            try { delete window[k]; } catch {}
-            try { delete globalThis[k]; } catch {}
-          }
-        } catch {}
-        return { ok: true, status: 'off', skippedByLiveCfg: true };
-      }
-    } catch {}
-
-    const targetHash = ${hashJson};
-    const mountOrReuse = () => {
-      if (needDomMarkerOnReady && !hasDomMarker() && (isPlainHttpLocalhost || !/\\bantigravity\\b/i.test(String(document.title || '')))) {
-        return { ok: false, status: 'skipped-non-host' };
-      }
-      const existing = window.__agPrismPeriodicPicker;
-      if (existing && existing.__prismCodeHash === targetHash) {
-        const st = typeof existing.getStatus === 'function' ? existing.getStatus() : null;
-        const domActive = !document.documentElement || document.documentElement.getAttribute('data-ag-prism-periodic-picker') === '1';
-        if ((!st || (st.status !== 'off' && st.status !== 'destroyed' && st.mode !== 'off')) && domActive) {
-          return { ok: true, reused: true, codeHash: targetHash, ...(st && typeof st === 'object' ? st : {}) };
-        }
-      }
-      try { existing?.destroy?.(); } catch {}
-
-      ${minRuntime};
-      const factory = window.__agPrismPeriodicPickerFactory || globalThis.__agPrismPeriodicPickerFactory;
-      if (!factory || typeof factory.mountPeriodicPicker !== 'function') {
-        return { ok: false, status: 'factory-missing' };
-      }
-      const inst = factory.mountPeriodicPicker({
-        root: window,
-        doc: document,
-        mode: 'on',
-      });
-      if (inst && typeof inst === 'object') {
-        inst.__prismCodeHash = targetHash;
-        if (!window.__agPrismPeriodicPicker) window.__agPrismPeriodicPicker = inst;
-      }
-      const cur = inst && typeof inst.getStatus === 'function' ? inst.getStatus() : { status: 'active' };
-      return { ok: true, codeHash: targetHash, ...(cur && typeof cur === 'object' ? cur : {}) };
-    };
-
-    if (needDomMarkerOnReady && typeof document.addEventListener === 'function') {
-      document.addEventListener('DOMContentLoaded', () => { try { mountOrReuse(); } catch {} }, { once: true });
-      return { ok: true, status: 'deferred', codeHash: targetHash };
-    }
-    return mountOrReuse();
-  })()`;
-}
-
 // ── 第九通道：设置面板 + 全量 8 语言词典 + 八方旅人 WebGL2 选角舞台按需独立注入（不占 Channel 1 体积） ──
 let _settingsChannelCache = { sig: '', sourceHash: '', minRuntime: '', codeHash: '', cachedPaths: new Set() };
 
@@ -12093,14 +11819,6 @@ const REMOVE_EXPRESSION = `(() => {
     }
   } catch (e) {}
   try {
-    if (window.__agPrismPeriodicPicker && typeof window.__agPrismPeriodicPicker.destroy === 'function') {
-      window.__agPrismPeriodicPicker.destroy();
-    }
-    document
-      .querySelectorAll?.('#ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap')
-      .forEach((n) => n.remove());
-  } catch (e) {}
-  try {
     window.__agPrismContextMenu?.destroy?.();
   } catch (e) {}
   if (Array.isArray(globalThis.__agCsCleanups)) {
@@ -12197,17 +11915,6 @@ const REMOVE_EXPRESSION = `(() => {
   delete window.__agPrismBrandLogoSvg;
   delete window.__agPrismHostI18n;
   delete window.__agPrismHostI18nFactory;
-  delete window.__agPrismPeriodicPicker;
-  delete window.__agPrismPeriodicPickerFactory;
-  delete window.__agPrismKeyboard3D;
-  delete window.__agPrismPeriodicKeyboard3D;
-  delete window.__agPrismOledScreen;
-  delete window.__agPrismGrainAssets;
-  for (const k of ['__agPeriodicAudioFx', '__agPeriodicModelCatalog', '__agPeriodicHostBridge', '__agPeriodicBentoUi', '__agPeriodicPbrGrainAssets', '__agPeriodicOledScreen', '__agPeriodicKeyboard3D']) {
-    try { delete window[k]; } catch {}
-    try { delete globalThis[k]; } catch {}
-  }
-  try { document.documentElement?.removeAttribute?.('data-ag-pp-holding'); } catch {}
   delete window.__agPrismContextMenu;
   delete window.__agCsI18n;
   delete globalThis.__agSP;
@@ -12216,12 +11923,6 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agPrismHostI18n;
   delete globalThis.__agPrismHostI18nFactory;
   delete globalThis.__agPrismHostI18nReversePatterns;
-  delete globalThis.__agPrismPeriodicPicker;
-  delete globalThis.__agPrismPeriodicPickerFactory;
-  delete globalThis.__agPrismKeyboard3D;
-  delete globalThis.__agPrismPeriodicKeyboard3D;
-  delete globalThis.__agPrismOledScreen;
-  delete globalThis.__agPrismGrainAssets;
   delete globalThis.__agPrismContextMenu;
   delete globalThis.__agPrismTelemetry;
   delete globalThis.__agPrismEffortSlider;
@@ -12248,12 +11949,9 @@ const REMOVE_EXPRESSION = `(() => {
   try { delete window.__agHomeStudioPanel; } catch {}
   delete globalThis.__agPrismHomeStudioPanel;
   delete globalThis.__agHomeStudioPanel;
-  delete globalThis.__agPrismHomeRippleHost;
   delete globalThis.__agPrismModelGlyphCrystal;
   delete globalThis.__agPrismStreamChoreography;
-  delete globalThis.__agPrismRimCanvas;
   delete globalThis.__agPrismHostEnhancer;
-  delete globalThis.__agPrismConvAura;
   delete globalThis.__agPrismSmoothCaret;
   delete globalThis.__opChromaGatesSession;
   delete globalThis.AntigravityCodexEffortSlider;
@@ -12268,7 +11966,6 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agCsPulseVialBridge;
   delete globalThis.__agCsCrabAssets;
   delete globalThis.__agCsMascotCore;
-  delete globalThis.__agCsRippleCore;
   delete globalThis.__agCsUsageCore;
   delete globalThis.__agCsEffortCore;
   delete globalThis.__agCsPerfAssets;
@@ -12308,15 +12005,11 @@ const REMOVE_EXPRESSION = `(() => {
       'data-ag-cs-code-font',
       'data-ag-cs-ligatures',
       'data-ag-cs-ambient',
-      'data-ag-cs-dark-aura',
-      'data-ag-cs-dark-aura-style',
       'data-ag-prism-thought-view',
       'data-ag-prism-omni',
       'data-ag-prism-link-target',
       'data-ag-prism-sidebar-studio',
       'data-ag-prism-host-i18n',
-      'data-ag-prism-periodic-picker',
-      'data-ag-pp-open',
       'data-ag-prism-mode',
       'data-ag-prism-sidebar-host-sync',
       'data-ag-prism-sidebar-space',
@@ -12512,7 +12205,7 @@ const REMOVE_EXPRESSION = `(() => {
   const nodes = document.querySelectorAll(
     '#' + ${JSON.stringify(STYLE_ID)} +
     ', #' + ${JSON.stringify(LEGACY_STYLE_ID)} +
-    ', #ag-prism-host-alert-css, #ag-prism-settings-v101-css, #ag-prism-studio-v101-css, #ag-prism-omni-css, #ag-prism-sidebar-studio-css, #ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap, #ag-prism-inline-diff-css, #ag-prism-wallpaper-root, #ag-prism-wallpaper-css, #ag-prism-suggester-css, #ag-prism-model-dd-css, [data-testid="prism-suggest-trigger"], [data-testid="prism-ghost-overlay"], #ag-prism-storage-guard, #ag-prism-storage-guard-css, #ag-cs-settings-sec, [data-testid="prism-thought-ai-config"], [data-testid="prism-thought-general-config"], .ag-omni-dock, .ag-omni-menu, .ag-prism-omni-menu, .ag-prism-omni-pane, [data-ag-prism-omni-owned="1"], [data-ag-prism-sidebar-owned="1"], .ag-prism-sidebar-studio, .ag-prism-sidebar-rail, .ag-prism-sidebar-popover, .ag-prism-sidebar-modal, .ag-cs-home-panel, .ag-cs-home-panel-seat, .ag-cs-ripple-layer, .ag-cs-ripple-host, .ag-cs-conv-aura-host, .ag-cs-crab, .ag-cs-dual-stage, .ag-cs-crab-stage, .ag-cs-mascot-stage, .ag-cs-mascot, .ag-v2-mascot-stage, .ag-v2-habitat-prop, .ag-cs-crystal-bar, [data-testid="orchestrator-effort-bar"], .ag-cs-prism-rim-cv, .ag-cs-code-fold-btn, .ag-cs-nav-outline-popover, .ag-cs-nav-outline-trigger, .ag-cs-smooth-caret, .ag-cs-perf-backdrop, .ag-cs-ctx-menu, .ag-cs-ctx-toast'
+    ', #ag-prism-host-alert-css, #ag-prism-settings-v101-css, #ag-prism-studio-v101-css, #ag-prism-omni-css, #ag-prism-sidebar-studio-css, #ag-prism-inline-diff-css, #ag-prism-wallpaper-root, #ag-prism-wallpaper-css, #ag-prism-suggester-css, #ag-prism-model-dd-css, [data-testid="prism-suggest-trigger"], [data-testid="prism-ghost-overlay"], #ag-prism-storage-guard, #ag-prism-storage-guard-css, #ag-cs-settings-sec, [data-testid="prism-thought-ai-config"], [data-testid="prism-thought-general-config"], .ag-omni-dock, .ag-omni-menu, .ag-prism-omni-menu, .ag-prism-omni-pane, [data-ag-prism-omni-owned="1"], [data-ag-prism-sidebar-owned="1"], .ag-prism-sidebar-studio, .ag-prism-sidebar-rail, .ag-prism-sidebar-popover, .ag-prism-sidebar-modal, .ag-cs-home-panel, .ag-cs-home-panel-seat, .ag-cs-crab, .ag-cs-dual-stage, .ag-cs-crab-stage, .ag-cs-mascot-stage, .ag-cs-mascot, .ag-v2-mascot-stage, .ag-v2-habitat-prop, .ag-cs-crystal-bar, [data-testid="orchestrator-effort-bar"], .ag-cs-code-fold-btn, .ag-cs-nav-outline-popover, .ag-cs-nav-outline-trigger, .ag-cs-smooth-caret, .ag-cs-perf-backdrop, .ag-cs-ctx-menu, .ag-cs-ctx-toast'
   );
   nodes.forEach((n) => n.remove());
   return { removed: nodes.length };
@@ -12654,10 +12347,6 @@ module.exports = {
   INLINE_DIFF_REMOVE_EXPRESSION,
   buildWallpaperExpression,
   WALLPAPER_REMOVE_EXPRESSION,
-  PERIODIC_PICKER_MODULE_FILES,
-  shouldEnablePeriodicPicker,
-  buildPeriodicPickerExpression,
-  PERIODIC_PICKER_REMOVE_EXPRESSION,
   DEFERRED_ROOT_MODULES,
   buildSettingsChannelExpression,
   SETTINGS_REMOVE_EXPRESSION,

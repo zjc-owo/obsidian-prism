@@ -32,7 +32,6 @@ test('workbench server serves HTML, styles, shared core scripts, and safely vali
       '/styles/v2-components.css',
       '/styles/workbench-shell.css',
       '/shared/style.css',
-      '/shared/ripple-core.js',
       '/shared/motion-engine.js',
       '/shared/animated-icons.js',
       '/shared/dual-mascot-rig.js',
@@ -221,12 +220,9 @@ test('workbench & host runtime enforce GPU compositor optimization, 32% aura hei
   const cssSrc = fs.readFileSync(cssPath, 'utf8');
   const hostCssSrc = fs.readFileSync(hostCssPath, 'utf8');
   const extractedParts = [
-    'conv-aura.js',
     'home-studio-panel.js',
-    'home-ripple-host.js',
     'model-glyph-crystal.js',
     'stream-choreography.js',
-    'prism-rim-canvas.js',
   ]
     .map((rel) => fs.readFileSync(path.resolve(import.meta.dirname, '..', rel), 'utf8'))
     .join('\n');
@@ -238,14 +234,11 @@ test('workbench & host runtime enforce GPU compositor optimization, 32% aura hei
   assert.ok(src.includes('data-testid="status-loading-spinner"'));
   assert.ok(src.includes('maxTokens: 512000'));
   assert.ok(src.includes('128k / 256k / 384k'));
-  assert.ok(src.includes('ag-v2-conv-aura') && src.includes('ag-v2-conv-glow'));
+  assert.ok(src.includes('ag-v2-stage-aura') && src.includes('ag-v2-conv-glow'));
 
   // 2. Host style.css & ui-runtime.js performance & compatibility contracts
   assert.ok(hostCssSrc.includes('[data-testid="send-button"] svg{display:none !important;}'));
   assert.ok(hostCssSrc.includes('[data-testid="input-cancel-button"]::before'));
-  assert.ok(runtimeSrc.includes('enterIdleSleep()'), 'ui-runtime.js ripple must support 0fps true idle sleep');
-  assert.ok(runtimeSrc.includes('enterAuraSleep()'), 'ui-runtime.js conversation aura must support 0fps true idle sleep');
-  assert.ok(runtimeSrc.includes('CONV_AURA_HEIGHT_RATIO = 0.32'), 'ui-runtime.js must shrink conversation aura canvas to 32% height');
   assert.ok(runtimeSrc.includes('STREAM_BATCH_MS = 52'), 'ui-runtime.js must coalesce stream chunks at 52ms');
   assert.ok(runtimeSrc.includes('ag-prism-thought-raw-toggle'), 'ui-runtime.js must explicitly isolate Thought Translator raw-toggle button');
 
@@ -261,7 +254,7 @@ test('workbench & host runtime enforce GPU compositor optimization, 32% aura hei
   assert.ok(cssSrc.includes('[data-ag-cs-caustic="1"]::after'));
   assert.ok(cssSrc.includes('[data-testid="agent-input-box"][data-ag-cs-fiber-camp]'));
   assert.ok(cssSrc.includes('.ag-cs-stream-chunk') && !cssSrc.includes('filter: blur(4px)'), 'Stream chunk blur filter must be purged in workbench CSS too');
-  assert.ok(runtimeSrc.includes('syncWorkedForAutoUnfold') && runtimeSrc.includes('ag-cs-conv-aura-host'));
+  assert.ok(runtimeSrc.includes('syncWorkedForAutoUnfold'));
   assert.ok(runtimeSrc.includes('syncLensOverlayOrigins') && runtimeSrc.includes('syncHostAnimatedIcons'));
 
   // 4. WO-MAIN-001C True-CSS M3 Expressive Surface Lab & 0 non-ASCII guard

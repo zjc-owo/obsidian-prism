@@ -1000,7 +1000,7 @@
             <span class="ag-v2-sim-status">
               <span class="ag-v2-live-dot" data-tone="${isStreaming ? 'live' : state.hasToolError ? 'error' : 'ok'}"></span>
               <span>${isStreaming ? '流式吐字中：底部微光轻涌，主宠执笔速记…' : state.hasToolError ? '报错看护已激活：思考链禁止自动折叠' : '生成已完成：无框手稿思考链已顺滑收拢'}</span>
-              <span class="ag-v2-aura-phase-pill" data-conv-aura-badge="${state.convAuraPhase}">${auraLabel}</span>
+              <span class="ag-v2-aura-phase-pill" data-stage-aura-badge="${state.convAuraPhase}">${auraLabel}</span>
             </span>
             <div class="ag-v2-sim-actions">
               <button type="button" class="ag-v2-inline-btn" data-action="replay-stream">${renderAnimIcon('zap-bolt', { size: 12 })}<span>${isStreaming ? '正在推演...' : '重播流式回答 → 观察四态光晕 & 双宠'}</span></button>
@@ -1866,7 +1866,7 @@
             <canvas class="ag-cs-brand-glow ag-v2-brand-glow" data-testid="onboarding-brand-glow" aria-hidden="true"></canvas>
             <canvas class="ag-cs-ripple-canvas" aria-hidden="true"></canvas>
           </div>
-          <div class="ag-v2-conv-aura" data-testid="conv-aura-host" data-dormant="${isHome || state.scene === 'settings' || isM3Lab}" data-aura-phase="${state.convAuraPhase}" aria-hidden="true">
+          <div class="ag-v2-stage-aura" data-testid="stage-aura-host" data-dormant="${isHome || state.scene === 'settings' || isM3Lab}" data-aura-phase="${state.convAuraPhase}" aria-hidden="true">
             <canvas class="ag-v2-conv-glow"></canvas>
           </div>
 
@@ -1943,7 +1943,7 @@
                 <span class="wb-cell-title">3. 对话阅读流 · 32% 底边光晕 (0fps Sleep) / 无框手稿思考链</span>
                 <span class="wb-cell-tag">[data-testid="conversation-view"]</span>
               </div>
-              <div class="ag-v2-conv-aura" data-testid="conv-aura-host" data-dormant="false" data-aura-phase="${state.convAuraPhase}" style="inset:auto 0 0 0; height:32%;" aria-hidden="true">
+              <div class="ag-v2-stage-aura" data-testid="stage-aura-host" data-dormant="false" data-aura-phase="${state.convAuraPhase}" style="inset:auto 0 0 0; height:32%;" aria-hidden="true">
                 <canvas class="ag-v2-conv-glow"></canvas>
               </div>
               <div style="position:relative; z-index:2;">
@@ -2578,7 +2578,7 @@
   }
 
   function syncConvAuraDomPhase() {
-    document.querySelectorAll('.ag-v2-conv-aura').forEach((el) => {
+    document.querySelectorAll('.ag-v2-stage-aura').forEach((el) => {
       el.setAttribute('data-aura-phase', state.convAuraPhase);
     });
     const auraLabelMap = {
@@ -2588,8 +2588,8 @@
       complete: 'COMPLETE · 冰雾收束',
     };
     const label = auraLabelMap[state.convAuraPhase] || auraLabelMap.idle;
-    document.querySelectorAll('[data-conv-aura-badge]').forEach((b) => {
-      b.setAttribute('data-conv-aura-badge', state.convAuraPhase);
+    document.querySelectorAll('[data-stage-aura-badge]').forEach((b) => {
+      b.setAttribute('data-stage-aura-badge', state.convAuraPhase);
       b.textContent = label;
     });
   }
@@ -2702,7 +2702,7 @@
 
     document.querySelectorAll('.ag-v2-conv-glow').forEach((canvas) => {
       const stageEl = canvas.closest('.ag-v2-stage');
-      const hostEl = canvas.closest('.ag-v2-conv-aura');
+      const hostEl = canvas.closest('.ag-v2-stage-aura');
       if (!stageEl || !hostEl) return;
 
       const glow = rippleCore.mountBrandHorizonGlow(canvas);

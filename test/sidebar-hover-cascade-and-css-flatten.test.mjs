@@ -12,7 +12,7 @@ const ROOT = path.resolve(__dirname, '..');
 const cdp = require('../cdp.js');
 const { PrismDaemon } = await import('../sidecars/daemon/main.mjs');
 
-test('ui-runtime isolates sidebar hover mutations (0 sync/icon cascade), detects stop-button SVGs, guards flattenCss on CSS Nesting, throttles wakeWinBlur, and avoids 5s darkAura poll drift', () => {
+test('ui-runtime isolates sidebar hover mutations (0 sync/icon cascade), detects stop-button SVGs, guards flattenCss on CSS Nesting, and throttles wakeWinBlur', () => {
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
   let moCb = null;
   let pollCb = null;
@@ -115,7 +115,6 @@ test('ui-runtime isolates sidebar hover mutations (0 sync/icon cascade), detects
     setAttribute(k, v) { this.attrs.set(k, String(v)); },
   };
 
-  let opticsRefreshes = 0;
   const rafs = [];
   const doc = {
     documentElement: html, body, head: mkNode('head'), hidden: false,
@@ -149,33 +148,19 @@ test('ui-runtime isolates sidebar hover mutations (0 sync/icon cascade), detects
     removeEventListener(t, fn) { winListeners.get(t)?.delete(fn); },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     __agAnimatedIcons: { renderIcon: () => '<svg></svg>' },
-    __agPrismConvAura: {
-      createController: () => ({
-        prime() {}, sync() {}, wake() {}, triggerStart() {}, triggerError() {}, setActiveView() {},
-        refreshTheme() { opticsRefreshes += 1; },
-        getState: () => ({}),
-        destroy() {},
-      }),
-    },
     Map, Set, WeakMap, WeakSet, Array, Object, Math, Number, String, Boolean, Date, Promise, RegExp, JSON,
   };
   sb.window = sb; sb.globalThis = sb;
   vm.runInNewContext(uiSrc, sb);
-  sb.__agCsUiMain({ motionLevel: 'ultra', sidebarRestyle: true, homeLayout: 'off', homeRipple: false, darkAura: 'vivid', darkAuraStyle: 'neon' });
+  sb.__agCsUiMain({ motionLevel: 'ultra', sidebarRestyle: true, homeLayout: 'off' });
 
   // 0) Red-Team Hardening #1: flattenMainStyleSheet() skips BOTH startup and hot-sync flattenCss() when CSS.supports('selector(&)') is true
   assert.equal(styleRewrites, 0, 'startup must skip flattenMainStyleSheet when CSS Nesting is natively supported');
   sb.__agPrism.flattenCss();
   assert.equal(styleRewrites, 0, 'hot-sync W.__agPrism.flattenCss() must also early-return when CSS Nesting is natively supported');
-
-  // 0b) Red-Team Hardening #3: 5s poll expectedThemeKey includes darkAura & darkAuraStyle (0 spurious theme refreshes)
-  assert.equal(html.getAttribute('data-ag-cs-dark-aura'), 'vivid');
-  assert.equal(html.getAttribute('data-ag-cs-dark-aura-style'), 'neon');
-  const opticsBeforePoll = opticsRefreshes;
   assert.equal(typeof pollCb, 'function', '5s poll timer must be registered');
   pollCb();
   pollCb();
-  assert.equal(opticsRefreshes, opticsBeforePoll, '5s poll must NOT spuriously refresh optics when darkAura/darkAuraStyle is unchanged');
 
   // 1) 20 sidebar hover button (with SVG, in both <aside> and non-<aside> <div> wrappers) -> 0 runSync & 0 iconIncrementalRuns
   const perf0 = sb.__agPrism.getState().perf;
@@ -331,88 +316,7 @@ test('PR #76 real sidebar-split, 2-level Base UI HoverCard portal isolation, hos
     return { portal, pos, popup, span };
   }
 
-  // 1) prism-rim-canvas: clears lit rim once on entering real sidebar-split>div:first-child, then schedules 0 rAFs even after markDirty()
-  {
-    const rimSrc = fs.readFileSync(path.join(ROOT, 'prism-rim-canvas.js'), 'utf8');
-    let now = 1000, rafSeq = 1, rafCalls = 0, strokes = 0, clears = 0;
-    const rafs = new Map();
-    const html = mkEl('html', { 'data-ag-cs-motion': 'ultra', 'data-ag-cs-ambient': '100' });
-    const body = mkEl('body');
-    const split = mkEl('div', { 'data-testid': 'sidebar-split' });
-    const sbPane = mkEl('div');
-    const projHdr = mkEl('button', { 'data-testid': 'project-header' });
-    const convRow = mkEl('div', { 'data-testid': 'conversation-row-sidebar' });
-    sbPane.appendChild(projHdr);
-    sbPane.appendChild(convRow);
-    split.appendChild(sbPane);
-    const compBox = mkEl('div', { 'data-ag-cs-prism-box': '1', class: 'surface-composer-card' });
-    compBox.getBoundingClientRect = () => ({ left: 320, top: 600, width: 600, height: 80, right: 920, bottom: 680 });
-    body.appendChild(split);
-    body.appendChild(compBox);
-    html.appendChild(body);
-    const hc = mkTwoLevelHoverCard();
-    body.appendChild(hc.portal);
-
-    const mkCtx = () => ({
-      save() {}, restore() {}, translate() {}, clip() {}, beginPath() {}, roundRect() {},
-      clearRect() { clears++; }, stroke() { strokes++; }, fillRect() {},
-      createRadialGradient: () => ({ addColorStop() {} }),
-      createLinearGradient: () => ({ addColorStop() {} }),
-    });
-    const doc = {
-      documentElement: html, body, hidden: false,
-      createElement(t) {
-        const n = mkEl(t);
-        if (t === 'canvas') { n.width = 0; n.height = 0; n.getContext = () => mkCtx(); }
-        return n;
-      },
-      querySelector: (s) => html.querySelector(s),
-      querySelectorAll: (s) => (s === '[data-ag-cs-prism-box="1"]' ? [compBox] : html.querySelectorAll(s)),
-      getElementById: () => null,
-      addEventListener() {}, removeEventListener() {},
-    };
-    const sb = {
-      document: doc, devicePixelRatio: 1, performance: { now: () => now },
-      requestAnimationFrame(cb) { rafCalls++; const id = rafSeq++; rafs.set(id, cb); return id; },
-      cancelAnimationFrame(id) { rafs.delete(id); },
-      setTimeout: () => 1, clearTimeout() {},
-      getComputedStyle: () => ({ borderTopLeftRadius: '12px' }),
-      addEventListener() {}, removeEventListener() {},
-      Map, Set, Array, Object, Math, Number, String, Boolean, RegExp,
-    };
-    sb.window = sb; sb.globalThis = sb;
-    vm.runInNewContext(rimSrc, sb);
-    const ctl = sb.__agPrismRimCanvas.createPrismRimCanvasController({
-      isDestroyed: () => false, isDarkTheme: () => true, motionReduced: () => false,
-      getMinFrameGapMs: () => 0, getAmbientIntensity: () => 1, getAccentTone: () => 'follow',
-      canMountRealCanvas: () => true, setAttrIfChanged: (e, k, v) => e.setAttribute(k, v),
-      runGuardedMut: (fn) => fn(), getActiveCrystalTrack: () => null,
-    });
-    const flushRafs = () => { const list = [...rafs.values()]; rafs.clear(); for (const fn of list) fn(now += 16); };
-
-    ctl.onPointerMove({ clientX: 420, clientY: 630, target: compBox });
-    flushRafs();
-    assert.ok(strokes > 0, 'Composer rim should draw when pointer is over composer');
-
-    const rafBeforeEnter = rafCalls;
-    ctl.onPointerMove({ clientX: 120, clientY: 220, target: projHdr });
-    assert.equal(rafCalls - rafBeforeEnter, 1, 'Entering sidebar with lit rim should schedule 1 clear rAF');
-    flushRafs();
-    assert.equal(ctl.getLastPointerPos().x, -9999);
-
-    ctl.markDirty();
-    const rafAfterClear = rafCalls, strokesAfterClear = strokes, clearsAfterClear = clears;
-    const targets = [sbPane, projHdr, convRow, hc.popup];
-    for (let i = 0; i < 16; i++) {
-      ctl.onPointerMove({ clientX: 100 + i, clientY: 160 + i * 20, target: targets[i % targets.length] });
-    }
-    assert.equal(rafCalls, rafAfterClear, 'Sidebar & HoverCard pointermoves must schedule 0 rAFs even when dirty');
-    assert.equal(strokes, strokesAfterClear, 'Sidebar & HoverCard pointermoves must execute 0 strokes');
-    assert.equal(clears, clearsAfterClear, 'Sidebar & HoverCard pointermoves must execute 0 clearRects');
-    ctl.teardown();
-  }
-
-  // 2) ui-runtime: 2-level Base UI HoverCard portals, data-state/class/aria-expanded flips, and sibling hover buttons trigger 0 runSync
+  // 1) ui-runtime: 2-level Base UI HoverCard portals, data-state/class/aria-expanded flips, and sibling hover buttons trigger 0 runSync
   {
     const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
     let moCb = null, now = 2000;
@@ -455,7 +359,7 @@ test('PR #76 real sidebar-split, 2-level Base UI HoverCard portal isolation, hos
     };
     sb.window = sb; sb.globalThis = sb;
     vm.runInNewContext(uiSrc, sb);
-    sb.__agCsUiMain({ motionLevel: 'ultra', sidebarRestyle: true, homeLayout: 'off', homeRipple: false });
+    sb.__agCsUiMain({ motionLevel: 'ultra', sidebarRestyle: true, homeLayout: 'off' });
 
     const p0 = sb.__agPrism.getState().perf;
     for (let i = 0; i < 10; i++) {
@@ -645,7 +549,6 @@ test('PR #76 real sidebar-split, 2-level Base UI HoverCard portal isolation, hos
         ...cdp.DEFAULT_CONFIG,
         mascot: 'off',
         homeLayout: 'off',
-        periodicModelPicker: 'off',
         telemetryModule: 'off',
         omniModule: 'off',
         sidebarStudio: 'off',

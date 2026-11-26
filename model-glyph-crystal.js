@@ -30,7 +30,7 @@
 
   const readButtonLabelWithoutGlyph = (el) => {
     if (!el) return '';
-    const parts = [], isG = (n) => n?.classList?.contains?.('ag-cs-model-glyph') || n?.classList?.contains?.('ag-pp-mini-keycap');
+    const parts = [], isG = (n) => n?.classList?.contains?.('ag-cs-model-glyph');
     const collect = (node) => {
       if (!node || isG(node)) return;
       if (node.nodeType === 3) { parts.push(node.nodeValue || ''); return; }
@@ -172,7 +172,6 @@
 
     const readRootAmbientFloat = () => {
       const raw = ga(getRootHtml(), 'data-ag-cs-ambient');
-      if (G.__agPrismRipple?.parseAmbientScale) return G.__agPrismRipple.parseAmbientScale(raw);
       if (raw == null || raw === '') return 1;
       const n = Number(raw);
       return !Number.isFinite(n) ? 1 : n <= 0 ? 0 : n > 1 ? Math.min(1, n / 100) : n;

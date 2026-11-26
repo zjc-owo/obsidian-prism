@@ -86,7 +86,6 @@
     'ag-prism-settings-sec': 1,
     'ag-prism-pulse-bar': 1,
     'ag-pulse-status-bar': 1,
-    'ag-prism-periodic-picker-root': 1,
   };
 
   var PRISM_OWNED_ATTRS = [
@@ -101,7 +100,7 @@
     'data-ag-prism-fallback',
   ];
 
-  var PRISM_CLASS_PREFIXES = ['ag-cs-', 'ag-prism-', 'ag-v2-', 'ag-omni-', 'ag-ss-', 'ag-pp-', 'ces-', 'ag-anim-'];
+  var PRISM_CLASS_PREFIXES = ['ag-cs-', 'ag-prism-', 'ag-v2-', 'ag-omni-', 'ag-ss-', 'ces-', 'ag-anim-'];
 
   var EXTERNAL_OWNED_IDS = {
     'agy-theme-switcher': 1,
@@ -2076,14 +2075,9 @@
       return Boolean(doc && doc.documentElement && getAttr(doc.documentElement, 'data-ag-cs-win-blur') === '1');
     }
 
-    // 元素周期表 3D 键盘打开期间进入休眠，避免高频扫键触发宿主 i18n 扫描与 hover 拦截
-    function isPeriodicPickerOpen() {
-      return Boolean(doc && doc.documentElement && getAttr(doc.documentElement, 'data-ag-pp-open') === '1');
-    }
-
     function isPaused() {
       var hidden = Boolean(doc && doc.hidden === true);
-      return hidden || pausedByWindowBlur || isWinBlurAttrSet() || isPeriodicPickerOpen();
+      return hidden || pausedByWindowBlur || isWinBlurAttrSet();
     }
 
     function setRootStatusAttr(val) {
@@ -3762,7 +3756,7 @@
               var attrName = muts[wi].attributeName;
               if (
                 muts[wi].type === 'attributes' &&
-                (!attrName || attrName === 'data-ag-cs-win-blur' || attrName === 'data-ag-pp-open')
+                (!attrName || attrName === 'data-ag-cs-win-blur')
               ) {
                 sawPauseAttr = true;
                 break;
@@ -3777,7 +3771,7 @@
           });
           winBlurObserver.observe(doc.documentElement, {
             attributes: true,
-            attributeFilter: ['data-ag-cs-win-blur', 'data-ag-pp-open'],
+            attributeFilter: ['data-ag-cs-win-blur'],
           });
         } catch (e) {
           winBlurObserver = null;

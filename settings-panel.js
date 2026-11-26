@@ -151,16 +151,12 @@
   const PRISM_SETTINGS_SCHEMA = O.freeze({
     palette: mkSp(['obsidian', 'host', 'warm'], null, { claude: 'warm' }),
     lightPreset: mkSp(['crystal', 'alabaster']),
-    darkAuraStyle: mkSp(['prism', 'neon'], 'prism'),
     accentTone: mkSp(['follow', 'cobalt', 'iris', 'amber', 'mono']),
     cornerStyle: mkSp(['sharp', 'balanced', 'soft'], 'balanced'),
     ambientIntensity: mkSp(['0', '35', '70', '100'], '100'),
-    darkAura: mkSp(['subtle', 'balanced', 'vivid'], 'balanced'),
     motionLevel: mkSp(['off', 'subtle', 'standard', 'ultra'], 'ultra'),
     targetFps: mkSp(['60', '120', '180', 'native'], '180'),
     homeLayout: mkSp(['studio', 'classic', 'off']),
-    homeRipple: S_T,
-    convRipple: mkSp(['off', 'subtle', 'medium', 'full'], 'off', { on: 'medium', true: 'medium', false: 'off' }),
     logoInk: mkSp(['accent', 'foreground']),
     language: mkSp(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de'], 'zh-CN', { yue: 'zh-CN', 'zh-HK': 'zh-TW', 'zh-MO': 'zh-TW' }),
     hostLocalization: S_AUTO,
@@ -181,7 +177,6 @@
     telemetryModule: S_AUTO,
     effortSliderModule: S_AUTO,
     effortMemory: S_ON,
-    periodicModelPicker: S_ON,
     omniModule: S_ON,
     linkTarget: mkSp(['builtin', 'external']),
     sidebarStudio: S_OFF,
@@ -191,9 +186,9 @@
   });
 
   const SCENE_PRESETS = O.freeze({
-    ultra: O.freeze({ motionLevel: 'ultra', targetFps: '180', homeRipple: true, mascot: 'crab', sidebarCompact: false, smoothCaret: true, ambientIntensity: '100' }),
-    focus: O.freeze({ motionLevel: 'subtle', targetFps: '120', homeRipple: false, convRipple: 'off', mascot: 'off', sidebarCompact: true, smoothCaret: true, ambientIntensity: '35' }),
-    eco: O.freeze({ motionLevel: 'off', targetFps: '60', homeRipple: false, convRipple: 'off', mascot: 'off', sidebarCompact: false, smoothCaret: false, ambientIntensity: '0' }),
+    ultra: O.freeze({ motionLevel: 'ultra', targetFps: '180', mascot: 'crab', sidebarCompact: false, smoothCaret: true, ambientIntensity: '100' }),
+    focus: O.freeze({ motionLevel: 'subtle', targetFps: '120', mascot: 'off', sidebarCompact: true, smoothCaret: true, ambientIntensity: '35' }),
+    eco: O.freeze({ motionLevel: 'off', targetFps: '60', mascot: 'off', sidebarCompact: false, smoothCaret: false, ambientIntensity: '0' }),
   });
 
   const normThoughtStyle = (s) => (s === 'tech' || s === 'technical' ? 'technical' : s === 'concise' || s === 'custom' ? s : null);
@@ -1573,8 +1568,7 @@
                       : 'en';
       }
     }
-    if ((key === 'periodicModelPicker' || key === 'omniModule' || key === 'sidebarStudio' || key === 'autoUpdate' || key === 'sidebarNavFold') && typeof val === 'boolean') val = val ? 'on' : 'off';
-    if (key === 'convRipple' && typeof val === 'boolean') val = val ? 'medium' : 'off';
+    if ((key === 'omniModule' || key === 'sidebarStudio' || key === 'autoUpdate' || key === 'sidebarNavFold') && typeof val === 'boolean') val = val ? 'on' : 'off';
     if (typeof spec.default === 'string' && typeof val === 'number' && Number.isFinite(val)) val = String(val);
     return spec.allowed.includes(val) ? { valid: true, value: val } : { valid: false };
   };
@@ -1920,10 +1914,6 @@
         const p = parseMascotSpec(v);
         return p ? encodeMascotSpec(p) : PRISM_SETTINGS_SCHEMA.mascot.default;
       }
-      if (k === 'convRipple') {
-        if (v === true || v === 'true' || v === 'on') return 'medium';
-        if (v === false || v === 'false') return 'off';
-      }
       return v !== undefined && v !== null && v !== '' ? v : PRISM_SETTINGS_SCHEMA[k]?.default;
     };
     const matchBtn = (k, valJson, cur) => {
@@ -2042,18 +2032,13 @@
         const tb = qs(rootEl, '[data-testid="prism-thought-ai-config"]');
         if (tb) tb.hidden = tmMode !== 'ai';
       }
-      const isMotionOff = effVal('motionLevel', l) === 'off';
       for (const [dk, dim] of [
         ['placeholderStyle', effVal('composerRestyle', l) === false],
         ['sidebarCompact', effVal('sidebarRestyle', l) === false],
         ['sidebarNavFold', effVal('sidebarRestyle', l) === false],
         ['thoughtTrigger', tmMode === 'off'],
         ['thoughtView', tmMode === 'off'],
-        ['homeRipple', isMotionOff || effVal('homeLayout', l) === 'off'],
-        ['convRipple', isMotionOff],
         ['linkTarget', effVal('omniModule', l) === 'off'],
-        ['darkAura', effVal('ambientIntensity', l) === '0'],
-        ['darkAuraStyle', effVal('ambientIntensity', l) === '0'],
       ]) {
         const dr = qs(rootEl, `[data-ag-cs-row="${dk}"]`);
         if (!dr) continue;
@@ -2068,16 +2053,6 @@
         else if (isLightTheme && curPal === 'warm' && u.lightPresetHintWarm) lpText = u.lightPresetHintWarm;
         else if (isLightTheme && curPal === 'host' && u.lightPresetHintHost) lpText = u.lightPresetHintHost;
         if (lpDescEl[K_TC] !== lpText) lpDescEl[K_TC] = lpText;
-      }
-      const daDescEl = qs(rootEl, '[data-ag-cs-row="darkAura"] [data-k="d"]');
-      if (daDescEl) {
-        const daText = isLightTheme && u.darkAuraHintLight ? u.darkAuraHintLight : u.setDarkAuraDesc || '';
-        if (daDescEl[K_TC] !== daText) daDescEl[K_TC] = daText;
-      }
-      const dasDescEl = qs(rootEl, '[data-ag-cs-row="darkAuraStyle"] [data-k="d"]');
-      if (dasDescEl) {
-        const dasText = isLightTheme && u.darkAuraHintLight ? u.darkAuraHintLight : u.setDarkAuraStyleDesc || '';
-        if (dasDescEl[K_TC] !== dasText) dasDescEl[K_TC] = dasText;
       }
       const mRosterEl = qs(rootEl, '[data-ag-mascot-roster="1"]');
       if (mRosterEl) {
@@ -2497,13 +2472,6 @@
             RS('motionLevel', [['off', U('optMotionOff')], ['subtle', U('optMotionSubtle')], ['standard', U('optMotionStandard')], ['ultra', U('optMotionUltra')]]),
             RS('targetFps', [['60', U('optFps60', '60')], ['120', U('optFps120', '120')], ['180', U('optFps180', '180')], ['native', U('optFpsNative')]]),
             RS('homeLayout', [['studio', U('optStudio')], ['classic', U('optClassic')], ['off', U('optNativeOff')]]),
-            RS('homeRipple', onOff, 'Ripple'),
-            RS('convRipple', [
-              ['off', U('optConvRippleOff', U('offLabel', 'Off'))],
-              ['subtle', U('optConvRippleSubtle', 'Subtle')],
-              ['medium', U('optConvRippleMedium', 'Medium')],
-              ['full', U('optConvRippleFull', 'Full')],
-            ]),
             RS('logoInk', [['accent', U('optAccent')], ['foreground', U('optForeground')]]),
             RS('language', langOpts),
             RS('hostLocalization', [['auto', U('optHostI18nAuto', 'Auto')], ['on', U('optHostI18nOn', U('onLabel', 'On'))], ['off', U('optHostI18nOff', U('offLabel', 'Off'))]], 'HostI18n'),
@@ -2529,28 +2497,18 @@
             RS('telemetryModule', autoOnOff, 'Telemetry'),
             RS('effortSliderModule', autoOnOff, 'EffortSlider'),
             RS('effortMemory', onOffStr, 'EffortMemory'),
-            RS('periodicModelPicker', onOffStr, 'PeriodicPicker'),
             RS('omniModule', onOffStr, 'Omni'),
             RS('linkTarget', [['builtin', U('optLinkBuiltin')], ['external', U('optLinkExternal')]]),
             RS('sidebarStudio', onOffStr),
             RS('autoUpdate', onOffStr),
             RS('updateChannel', [['stable', U('optChannelStable', 'Stable')], ['beta', U('optChannelBeta', 'Beta')]]),
-            R('darkAuraStyle', 'setDarkAuraStyleLabel', 'setDarkAuraStyleDesc', [
-              ['prism', U('optDarkAuraPrism', 'Polar Silk')],
-              ['neon', U('optDarkAuraNeon', 'Abyssal Glow')],
-            ]),
-            R('darkAura', 'setDarkAuraLabel', 'setDarkAuraDesc', [
-              ['subtle', U('optDarkAuraSubtle', 'Subtle')],
-              ['balanced', U('optDarkAuraBalanced', 'Balanced')],
-              ['vivid', U('optDarkAuraVivid', 'Vivid')],
-            ]),
           ]) rowDefs[r.key] = r;
 
           const groups = [
-            { id: 'appearance', title: U('grpAppearance'), keys: ['palette', 'lightPreset', 'darkAuraStyle', 'accentTone', 'cornerStyle', 'ambientIntensity', 'darkAura', 'motionLevel', 'targetFps', 'homeLayout', 'homeRipple', 'convRipple', 'logoInk', 'language', 'hostLocalization'] },
+            { id: 'appearance', title: U('grpAppearance'), keys: ['palette', 'lightPreset', 'accentTone', 'cornerStyle', 'ambientIntensity', 'motionLevel', 'targetFps', 'homeLayout', 'logoInk', 'language', 'hostLocalization'] },
             { id: 'interaction', title: U('grpInteraction'), keys: ['composerRestyle', 'placeholderStyle', 'smoothCaret', 'scrollBottomMotion', 'contextMenu', 'codeFont', 'codeLigatures', 'mascot', 'sidebarRestyle', 'sidebarCompact', 'sidebarNavFold'] },
             { id: 'thought', title: U('grpThought'), keys: ['thoughtTranslate', 'thoughtTrigger', 'thoughtView'] },
-            { id: 'modules', title: U('groupModules'), keys: ['telemetryModule', 'effortSliderModule', 'effortMemory', 'periodicModelPicker', 'omniModule', 'linkTarget'] },
+            { id: 'modules', title: U('groupModules'), keys: ['telemetryModule', 'effortSliderModule', 'effortMemory', 'omniModule', 'linkTarget'] },
             { id: 'beta', title: U('grpBeta'), keys: ['sidebarStudio'] },
           ];
 

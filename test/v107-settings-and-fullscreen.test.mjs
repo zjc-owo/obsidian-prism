@@ -341,7 +341,6 @@ function bootUiRuntime(initialCfg = {}, opts = {}) {
   sb.globalThis = sb;
 
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'stream-choreography.js'), 'utf8'), sb);
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'prism-rim-canvas.js'), 'utf8'), sb);
   const bootCfg = { ...cdp.DEFAULT_CONFIG, ...initialCfg };
   vm.runInNewContext(`(${uiMainFactory.toString()})(${JSON.stringify(bootCfg)})`, sb);
 
@@ -468,36 +467,28 @@ test('#3 motionLevel=subtle restores injected host animated icons immediately', 
   ctx.api.destroy();
 });
 
-test('#5 legacy aliases normalize claude->warm & dual->crab, #7b thoughtView omits attr when off, #8b palette=host light avoids alabaster split-brain', () => {
-  let capturedSpectrumFn = null;
-  const ctx = bootUiRuntime(
-    { palette: 'claude', mascot: 'dual', thoughtTranslate: 'off', thoughtView: 'immersive', lightPreset: 'alabaster' },
-    {
-      extraGlobals: {
-        __agPrismConvAura: {
-          isConvRunning: () => false,
-          createConvAuraController(opts) {
-            capturedSpectrumFn = opts.getSpectrumMode;
-            return {
-              prime() {},
-              sync() {},
-              unmount() {},
-              refreshTheme() {},
-              triggerStart() {},
-              triggerLiftoffEbb() {},
-              advancePhase: () => 'idle',
-              getInstance: () => null,
-            };
-          },
-        },
-      },
-    }
-  );
+test('#5 legacy aliases normalize claude->warm & dual->crab, retired keys silently ignored, #7b thoughtView omits attr when off', () => {
+  const ctx = bootUiRuntime({
+    palette: 'claude',
+    mascot: 'dual',
+    thoughtTranslate: 'off',
+    thoughtView: 'immersive',
+    lightPreset: 'alabaster',
+    periodicModelPicker: 'on',
+    homeRipple: true,
+    ripple: 'on',
+    convRipple: 'full',
+    darkAura: 'vivid',
+    darkAuraStyle: 'neon',
+  });
 
-  // #5: boot normalization
+  // #5: boot normalization + retired keys silently stripped
   assert.equal(ctx.html.getAttribute('data-ag-cs-palette'), 'warm', 'palette=claude must normalize to warm on root attr');
   assert.equal(ctx.api.getState().cfg.palette, 'warm');
   assert.equal(ctx.api.getState().cfg.mascot, 'crab', 'mascot=dual must normalize to crab');
+  for (const retired of ['periodicModelPicker', 'homeRipple', 'ripple', 'convRipple', 'darkAura', 'darkAuraStyle']) {
+    assert.equal(ctx.api.getState().cfg[retired], undefined, `retired key ${retired} must be silently ignored`);
+  }
 
   // #5: saveSettingsBatch normalizes wire payload too
   ctx.api.saveSettingsBatch({ palette: 'claude', mascot: 'dual' });
@@ -513,16 +504,6 @@ test('#5 legacy aliases normalize claude->warm & dual->crab, #7b thoughtView omi
   assert.equal(ctx.html.getAttribute('data-ag-prism-thought-view'), 'bilingual', 'enabling thoughtTranslate must stamp data-ag-prism-thought-view');
   ctx.api.saveSettingsBatch({ thoughtTranslate: 'off' });
   assert.equal(ctx.html.hasAttribute('data-ag-prism-thought-view'), false, 'disabling thoughtTranslate must remove data-ag-prism-thought-view');
-
-  // #8b: light mode + lightPreset=alabaster only applies warm spectrum to obsidian (NOT host)
-  ctx.body.classList.add('theme-light');
-  assert.equal(typeof capturedSpectrumFn, 'function');
-  ctx.api.saveSettingsBatch({ palette: 'host', lightPreset: 'alabaster', accentTone: 'follow' });
-  assert.equal(capturedSpectrumFn(), 'default', 'palette=host in light+alabaster must stay default (no warm split-brain)');
-  ctx.api.saveSettingsBatch({ palette: 'obsidian', lightPreset: 'alabaster', accentTone: 'follow' });
-  assert.equal(capturedSpectrumFn(), 'warm', 'palette=obsidian in light+alabaster must resolve warm');
-  ctx.api.saveSettingsBatch({ palette: 'warm', lightPreset: 'crystal', accentTone: 'follow' });
-  assert.equal(capturedSpectrumFn(), 'warm', 'palette=warm must always resolve warm');
 
   ctx.api.destroy();
 });
@@ -585,58 +566,7 @@ test('#7a smoothCaret=false dynamically unbinds all 9 document caret listeners w
   }
 });
 
-test('2-2A homeRipple=false decouples from convAura (stays active while ambient>0, stops when ambient=0, sleeps when motion=off)', () => {
-  let auraOpts = null;
-  let rippleOpts = null;
-
-  const ctx = bootUiRuntime(
-    { homeRipple: false, ambientIntensity: '100', motionLevel: 'ultra', homeLayout: 'studio' },
-    {
-      extraGlobals: {
-        __agPrismHomeRippleHost: {
-          createHomeRippleController(opts) {
-            rippleOpts = opts;
-            return { sync() {}, unmount() {}, refreshTheme() {}, getMount: () => null };
-          },
-        },
-        __agPrismConvAura: {
-          isConvRunning: () => false,
-          createConvAuraController(opts) {
-            auraOpts = opts;
-            return {
-              prime() {},
-              sync() {},
-              unmount() {},
-              refreshTheme() {},
-              triggerStart() {},
-              triggerLiftoffEbb() {},
-              advancePhase: () => 'idle',
-              getInstance: () => null,
-            };
-          },
-        },
-      },
-    }
-  );
-
-  assert.ok(auraOpts && rippleOpts);
-  assert.equal(rippleOpts.isAllowed(), false, 'Home ripple must still obey homeRipple=false');
-  assert.equal(auraOpts.isHomeRippleEnabled(), true, 'convAura must remain enabled when homeRipple=false and ambientIntensity=100');
-  assert.equal(auraOpts.isMotionStandardOrUltra(), true);
-
-  // Setting ambientIntensity='0' disables convAura
-  ctx.api.saveSettingsBatch({ ambientIntensity: '0' });
-  assert.equal(auraOpts.isHomeRippleEnabled(), false, 'convAura must disable when ambientIntensity=0');
-
-  // Restoring ambientIntensity='70' + motionLevel='off' keeps aura enabled but stops living motion
-  ctx.api.saveSettingsBatch({ ambientIntensity: '70', motionLevel: 'off' });
-  assert.equal(auraOpts.isHomeRippleEnabled(), true);
-  assert.equal(auraOpts.isMotionStandardOrUltra(), false, 'motionLevel=off must still freeze convAura living frames');
-
-  ctx.api.destroy();
-});
-
-test('#6 updateChannel sends { version, channel } immediately without 40ms race & #8a dims all 5 parent-child setting pairs', async () => {
+test('#6 updateChannel sends { version, channel } immediately without 40ms race & #8a dims active parent-child setting pairs', async () => {
   const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
   const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
   const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
@@ -699,8 +629,6 @@ test('#6 updateChannel sends { version, channel } immediately without 40ms race 
     motionLevel: 'ultra',
     targetFps: '180',
     homeLayout: 'studio',
-    homeRipple: true,
-    convRipple: 'off',
     logoInk: 'accent',
     language: 'zh-CN',
     hostLocalization: 'auto',
@@ -792,45 +720,6 @@ test('#6 updateChannel sends { version, channel } immediately without 40ms race 
     btnOf('sidebarRestyle', true).click();
     assert.equal(rowOf('sidebarCompact').style.opacity, '');
     assert.equal(rowOf('sidebarCompact').hasAttribute('data-ag-cs-dimmed'), false);
-
-    // homeLayout=off -> homeRipple dims, while convRipple stays active (not dimmed)
-    btnOf('homeLayout', 'off').click();
-    assert.equal(rowOf('homeRipple').style.opacity, '0.55');
-    assert.equal(rowOf('homeRipple').getAttribute('data-ag-cs-dimmed'), '1');
-    assert.equal(rowOf('convRipple').style.opacity, '');
-    assert.equal(rowOf('convRipple').hasAttribute('data-ag-cs-dimmed'), false);
-    btnOf('homeLayout', 'studio').click();
-    assert.equal(rowOf('homeRipple').style.opacity, '');
-    assert.equal(rowOf('homeRipple').hasAttribute('data-ag-cs-dimmed'), false);
-
-    // motionLevel=off -> both homeRipple and convRipple dim together; restoring motionLevel restores both
-    btnOf('motionLevel', 'off').click();
-    assert.equal(rowOf('homeRipple').style.opacity, '0.55');
-    assert.equal(rowOf('homeRipple').getAttribute('data-ag-cs-dimmed'), '1');
-    assert.equal(rowOf('convRipple').style.opacity, '0.55');
-    assert.equal(rowOf('convRipple').getAttribute('data-ag-cs-dimmed'), '1');
-    btnOf('motionLevel', 'ultra').click();
-    assert.equal(rowOf('homeRipple').style.opacity, '');
-    assert.equal(rowOf('homeRipple').hasAttribute('data-ag-cs-dimmed'), false);
-    assert.equal(rowOf('convRipple').style.opacity, '');
-    assert.equal(rowOf('convRipple').hasAttribute('data-ag-cs-dimmed'), false);
-
-    // convRipple 4-tier segmented control sits adjacent right after homeRipple and updates state.convRipple cleanly
-    const hrRow = rowOf('homeRipple');
-    const crRow = rowOf('convRipple');
-    const sibs = hrRow.parentElement.children;
-    assert.equal(sibs.indexOf(crRow), sibs.indexOf(hrRow) + 1);
-    const crBtns = crRow.querySelectorAll('button[data-ag-cs-key="convRipple"]');
-    assert.deepEqual(
-      crBtns.map((b) => b.getAttribute('data-ag-cs-val')),
-      ['"off"', '"subtle"', '"medium"', '"full"']
-    );
-    assert.equal(crBtns[0].parentElement.hasAttribute('data-ui-kind'), false, '4-tier convRipple must render as segmented group, not switch');
-    for (const tier of ['subtle', 'medium', 'full', 'off']) {
-      btnOf('convRipple', tier).click();
-      assert.equal(state.convRipple, tier);
-      assert.equal(btnOf('convRipple', tier).getAttribute('aria-pressed'), 'true');
-    }
 
     // omniModule=off -> linkTarget dims
     btnOf('omniModule', 'off').click();
