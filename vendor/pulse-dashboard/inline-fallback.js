@@ -87,7 +87,7 @@
 .bar .chip ~ .chip { margin-left: 0; }
 .bar .chip ~ .chip::before { content: none; display: none; }
 .bar .chip[data-card="speed"] {
-  height: 28px; padding: 0 6px; border-radius: var(--ag-ui-r-sm, 8px);
+  gap: 4px; height: 28px; padding: 0 6px; border-radius: var(--ag-ui-r-sm, 8px);
   background-color: transparent; color: var(--fm);
   font-size: 12px; line-height: 16px; font-weight: 400;
 }
@@ -852,7 +852,8 @@ ${TIER_CSS}
 
       const t = gStr();
       syncLblsFor(sr);
-      const sT = (id, v) => { const e = sr.getElementById(id), s = String(v); if (e && e.textContent !== s) e.textContent = s; };
+      const byId = (id) => (isFn(sr.getElementById) ? sr.getElementById(id) : sr.querySelector?.('#' + id) || null);
+      const sT = (id, v) => { const e = byId(id), s = String(v); if (e && e.textContent !== s) e.textContent = s; };
 
       const barTps = isFin(sp.tps) && sp.tps > 0 ? sp.tps : (isFin(sp.latestTps) && sp.latestTps > 0 ? sp.latestTps : null);
       const cardTps = isFin(sp.latestTps) && sp.latestTps > 0 ? sp.latestTps : barTps;
@@ -870,9 +871,9 @@ ${TIER_CSS}
       sT('context-summary', `${pct}%`);
       sT('context-tokens', `${fmtTok(uTok)} / ${fmtTok(maxTok)}`);
 
-      const fl = sr.getElementById('context-fill');
+      const fl = byId('context-fill');
       if (fl?.style) fl.style.width = `${(uf * 100).toFixed(1)}%`;
-      const rg = sr.getElementById('context-ring');
+      const rg = byId('context-ring');
       rg?.style?.setProperty?.('--used-angle', `${Math.round(uf * 360)}deg`);
       const ringFill = rg?.querySelector?.('.ag-ring-fill');
       if (ringFill?.setAttribute) {

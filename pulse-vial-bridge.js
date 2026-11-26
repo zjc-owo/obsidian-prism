@@ -41,7 +41,7 @@
 :host{--s2:var(--ag-ui-surface-2,#1C1C21);--bd:var(--ag-ui-border,rgba(255,255,255,.08));--hv:var(--ag-ui-hover,rgba(255,255,255,.06));--fg:var(--ag-ui-fg,#EDEDEF);--f2:var(--ag-ui-fg-secondary,#A1A1AA);--fm:var(--ag-ui-fg-muted,#8E8E97);--ac:var(--ag-ui-accent,#6EA0F7);--tr:color-mix(in srgb,var(--fg) 8%,transparent);font-family:var(--ag-ui-font-sans,'Inter','PingFang SC',-apple-system,system-ui,sans-serif)!important;font-variant-numeric:var(--ag-ui-font-num,tabular-nums);color:var(--fg)}
 [hidden],:host([data-layout="blocked"])>.bar,.bar>:is([data-card="cache"],[data-card="five"],[data-card="week"],.dot),.bar .chip>:is(.rounds,.context-label,.sub-badge),.bar .chip~.chip::before,.context-ring::after{display:none!important;content:none!important}
 .bar{display:inline-flex;align-items:center;gap:8px}
-.bar .chip[data-card="speed"]{color:var(--fm)!important;background-color:transparent!important;border:0!important;font-size:12px!important}
+.bar .chip[data-card="speed"]{gap:4px;color:var(--fm)!important;background-color:transparent!important;border:0!important;font-size:12px!important}
 .bar .chip[data-card="context"]{height:32px!important;padding:0 10px 0 8px!important;border:0!important;border-radius:16px!important;background-color:var(--hv)!important;color:var(--fg)!important;font-size:13px!important;gap:6px}
 .context-ring{width:16px!important;height:16px!important;display:inline-flex!important;background-color:transparent!important;background-image:none!important}
 .context-ring .ag-ring-track{fill:none;stroke:var(--bd);stroke-width:1.75}
@@ -365,7 +365,8 @@
       const domF = pm ? Number(pm[1]) / 100 : null, apiF = numOrNull(ctx?.usedFraction, 0);
       const uf = (pl ? apiF ?? domF : domF ?? apiF) ?? st.usedFraction;
       const maxT = ctx?.maxTokens > 0 ? ctx.maxTokens : DEFAULT_MAX, apiU = numOrNull(ctx?.usedTokens, 0);
-      const usedT = pl && apiU !== null ? apiU : (pl ? apiF : domF) !== null ? Math.round(uf * maxT) : apiU;
+      const usedT = apiU !== null && (pl || domF === null || apiF === null || Math.round(domF * 100) === Math.round(apiF * 100))
+        ? apiU : (pl ? apiF : domF) !== null ? Math.round(uf * maxT) : apiU;
       const mb = (scope || doc)?.querySelector?.('[data-testid="model-selector-trigger"]') || doc?.querySelector?.('[data-testid="model-selector-trigger"]');
       const okS = (s) => (s && s !== DASH ? s : '');
       const model = okS(ctx?.model) || okS(sp?.model) || okS(byId(sr, 'context-model')?.textContent?.trim()) || okS(mb?.getAttribute?.('aria-label')) || okS(mb?.textContent?.trim()) || st.model || '';

@@ -1332,7 +1332,7 @@
       if (allow && !cl(q, S_SUB)) {
         setAttrIfChanged(q, AR, 'bottom');
       } else if (ha(q, AR)) {
-        ra(q, AR);
+        ra(q, AR); rp(q, '--ag-px'); rp(q, '--ag-py');
       }
       if (ha(q, A_PB)) { ra(q, A_PB); rp(q, '--ag-px'); rp(q, '--ag-py'); }
     }
