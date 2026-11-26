@@ -163,7 +163,7 @@ color-scheme:light !important;--background:#F6F4EE !important;--content:#F6F4EE 
 --ag-ui-bg:#0E0E11;--ag-ui-surface-1:#17171B;--ag-ui-surface-2:#1C1C21;
 --ag-ui-border:rgba(255,255,255,.08);--ag-ui-border-strong:rgba(255,255,255,.14);--ag-ui-hover:rgba(255,255,255,.06);
 --ag-ui-fg:#EDEDEF;--ag-ui-fg-secondary:#A1A1AA;--ag-ui-fg-muted:#8E8E97;
---ag-ui-accent:#6EA0F7;--ag-ui-accent-soft:color-mix(in srgb,var(--ag-ui-accent) 12%,transparent);--ag-ui-accent-border:color-mix(in srgb,var(--ag-ui-accent) 32%,transparent);--ag-ui-accent-fg:#0E0E11;
+--ag-ui-accent:#6EA0F7;--ag-ui-accent-soft:color-mix(in srgb,var(--ag-ui-accent) 12%,transparent);--ag-ui-accent-border:color-mix(in srgb,var(--ag-ui-accent) 32%,transparent);--ag-ui-accent-fg:#0E0E11;--ag-ui-warn:#E2A336;--ag-ui-danger:#E06C65;
 --ag-ui-font-sans:'Inter','PingFang SC','Segoe UI Variable','Noto Sans SC',-apple-system,system-ui,sans-serif;
 --ag-ui-font-num:tabular-nums;
 --ag-ui-r-sm:8px;--ag-ui-r-md:12px;--ag-ui-r-lg:14px;
@@ -173,7 +173,7 @@ color-scheme:light !important;--background:#F6F4EE !important;--content:#F6F4EE 
 --ag-ui-bg:#F7F7F8;--ag-ui-surface-1:#FFFFFF;--ag-ui-surface-2:#FFFFFF;
 --ag-ui-border:rgba(0,0,0,.08);--ag-ui-border-strong:rgba(0,0,0,.14);--ag-ui-hover:rgba(0,0,0,.04);
 --ag-ui-fg:#18181B;--ag-ui-fg-secondary:#52525B;--ag-ui-fg-muted:#6B6B74;
---ag-ui-accent:#2F6BD8;--ag-ui-accent-soft:color-mix(in srgb,var(--ag-ui-accent) 12%,transparent);--ag-ui-accent-border:color-mix(in srgb,var(--ag-ui-accent) 32%,transparent);--ag-ui-accent-fg:#FFFFFF;
+--ag-ui-accent:#2F6BD8;--ag-ui-accent-soft:color-mix(in srgb,var(--ag-ui-accent) 12%,transparent);--ag-ui-accent-border:color-mix(in srgb,var(--ag-ui-accent) 32%,transparent);--ag-ui-accent-fg:#FFFFFF;--ag-ui-warn:#A86200;--ag-ui-danger:#C93B3B;
 --ag-ui-shadow-pop:0 12px 32px rgba(0,0,0,.12);
 }
 &[data-ag-cs-palette="host"],&[data-ag-cs-palette="host"]>body{

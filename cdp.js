@@ -8020,7 +8020,8 @@ const LEGACY_RETIRED_CLEANUP = Object.freeze({
     '__agVialCore',
   ],
   selectors:
-    '#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap,.ag-cs-ripple-layer,.ag-cs-ripple-host,.ag-cs-ripple-canvas,.ag-cs-brand-glow,.ag-cs-conv-aura-host,.ag-cs-conv-glow,.ag-cs-prism-rim-cv,.ag-cs-orch-canvas,.ag-cs-orch-track,[data-testid="orchestrator-effort-bar"],canvas[data-orch-crystal-canvas="true"],.ag-cs-panel-row-glyph,#ag-prism-effort-slider-hide,#ag-codex-effort-slider-styles[data-ag-prism-slider="1"],canvas[data-vial-canvas="true"],.pv-rail,.pv-bw,.pv-btn',
+    '#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap,.ag-cs-ripple-layer,.ag-cs-ripple-host,.ag-cs-ripple-canvas,.ag-cs-brand-glow,.ag-cs-conv-aura-host,.ag-cs-conv-glow,.ag-cs-prism-rim-cv,.ag-cs-orch-canvas,.ag-cs-orch-track,[data-testid="orchestrator-effort-bar"],canvas[data-orch-crystal-canvas="true"],.ag-cs-panel-row-glyph,#ag-prism-effort-slider-hide,#ag-codex-effort-slider-styles[data-ag-prism-slider="1"]',
+  shadowSelectors: 'canvas[data-vial-canvas="true"],.pv-rail,.pv-bw,.pv-btn',
   htmlAttrs: [
     'data-ag-prism-periodic-picker',
     'data-ag-pp-open',
@@ -8049,13 +8050,13 @@ const LEGACY_RETIRED_CLEANUP = Object.freeze({
 });
 
 function buildLegacyRetiredCleanupFunction() {
-  const { deleteGlobals, selectors, htmlAttrs, nodeAttrs } = LEGACY_RETIRED_CLEANUP;
+  const { deleteGlobals, selectors, shadowSelectors, htmlAttrs, nodeAttrs } = LEGACY_RETIRED_CLEANUP;
   const attrSelector = nodeAttrs.map((a) => '[' + a + ']').join(',');
   return `(force = false, destroyLegacy = true) => {
     try {
       const W = window, D = document, G = globalThis, root = D.documentElement;
       const keys = ${JSON.stringify(deleteGlobals)};
-      const retiredNodes = ${JSON.stringify(selectors)}, retiredAttrs = ${JSON.stringify(attrSelector)};
+      const retiredNodes = ${JSON.stringify(selectors)}, retiredShadowNodes = ${JSON.stringify(shadowSelectors)}, retiredAttrs = ${JSON.stringify(attrSelector)};
       const rootAttrs = ${JSON.stringify([...htmlAttrs, ...nodeAttrs])};
       const getShadowRoots = () => {
         const out = [];
@@ -8067,7 +8068,7 @@ function buildLegacyRetiredCleanupFunction() {
       const hasRetiredState = () => keys.some(k => k in W || k in G)
         || rootAttrs.some(a => root?.hasAttribute?.(a))
         || Boolean(D.querySelector?.(retiredNodes + ',' + retiredAttrs))
-        || getShadowRoots().some(sr => Boolean(sr.querySelector?.(retiredNodes + ',' + retiredAttrs)));
+        || getShadowRoots().some(sr => Boolean(sr.querySelector?.(retiredShadowNodes + ',' + retiredAttrs)));
       if (!force && !hasRetiredState()) return;
       const api = W.__agPrism || W.__agClaudeStyle || G.__agPrism;
       if (destroyLegacy && api && (!D.__agPrismRetiredCleanup || api.codeHash !== D.__agPrismRetiredCleanup.codeHash)
@@ -8085,18 +8086,20 @@ function buildLegacyRetiredCleanupFunction() {
           (canvas.getContext?.('webgl2') || canvas.getContext?.('webgl'))?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
         } catch {}
       };
-      const scopes = [D, ...getShadowRoots()];
-      for (const sc of scopes) {
-        for (const node of sc.querySelectorAll?.(retiredNodes) || []) {
+      const cleanNodes = (sc, sel) => {
+        for (const node of sc.querySelectorAll?.(sel) || []) {
           if (node.isConnected === false) continue;
           if (node.tagName === 'CANVAS') zeroCanvas(node);
           else for (const canvas of node.querySelectorAll?.('canvas') || []) zeroCanvas(canvas);
           node.remove?.();
         }
-      }
+      };
+      const srs = getShadowRoots();
+      cleanNodes(D, retiredNodes);
+      for (const sr of srs) cleanNodes(sr, retiredShadowNodes);
       for (const a of rootAttrs) root?.removeAttribute?.(a);
       const nodeAttrs = ${JSON.stringify(nodeAttrs)};
-      for (const sc of scopes) {
+      for (const sc of [D, ...srs]) {
         for (const node of sc.querySelectorAll?.(retiredAttrs) || []) {
           for (const a of nodeAttrs) node.removeAttribute?.(a);
         }
@@ -12198,6 +12201,9 @@ const REMOVE_EXPRESSION = `(() => {
     'data-ces-orch-b',
     'data-ces-orch-tunable',
     'data-pv-warn',
+    'data-pv-crit',
+    'data-ag-ui-tier',
+    'data-t',
     'data-ag-inline-diff-open',
     'data-ag-inline-diff-host',
     'data-ag-sb-more-hidden',
@@ -12235,6 +12241,11 @@ const REMOVE_EXPRESSION = `(() => {
     if (el.style && typeof el.style.removeProperty === 'function') {
       el.style.removeProperty('--ag-px');
       el.style.removeProperty('--ag-py');
+    }
+  });
+  document.querySelectorAll('#ag-prism-pulse-bar,#ag-pulse-status-bar,[data-ag-prism-pulse-bar],[data-ag-pulse-bar="true"]').forEach((el) => {
+    if (el.style && typeof el.style.removeProperty === 'function') {
+      el.style.removeProperty('--pv-pct');
     }
   });
   document.querySelectorAll('[data-ag-cs-orch-active]').forEach((el) => el.removeAttribute('data-ag-cs-orch-active'));
