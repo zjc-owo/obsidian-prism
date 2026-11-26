@@ -5,13 +5,13 @@ This repository is a personal fork of upstream `RMvdesi/obsidian-prism` for the 
 ## Design Principles (Direction A)
 
 1. **One Neutral Material**: UI surfaces sit on clean neutral layers (`--ag-ui-bg` / `--ag-ui-surface-1` / `--ag-ui-surface-2`) separated by 1px hairline borders and neutral pop shadows — zero rainbow borders, zero colored glows, zero ambient background shaders.
-2. **One Model-Camp Accent**: Each active model family maps to a single restrained accent (`--ag-ui-accent`, 12% `--ag-ui-accent-soft`, 32% `--ag-ui-accent-border`), written globally to `<html data-ag-cs-model-camp>` and per split pane to `[data-ag-cs-pane-camp]`.
+2. **One Model-Camp Accent**: Each active model family maps to a single restrained accent (`--ag-ui-accent`, 12% `--ag-ui-accent-soft`, 32% `--ag-ui-accent-border`), written globally to `<html data-ag-cs-model-camp>` and per split pane to `[data-ag-ui-camp]` (leaving legacy `[data-ag-cs-pane-camp]` untouched for existing thinking-spark compatibility).
 3. **Tabular Numerals**: Metrics, counters, and telemetry figures align cleanly via `--ag-ui-font-num: tabular-nums` and `.ag-ui-tabular`.
 4. **Never Block Prose**: Overlays, menus, status bars, and mascots never obscure conversation text or composer input.
 
 ## `--ag-ui-*` Design Tokens
 
-Defined in [style.css](../../style.css) (after the root palette block, before business rules), supporting both `html[data-ag-cs-theme="light"]` and `html>body:is(.theme-light,.light-theme,.light)` as well as `data-ag-cs-palette="host"` (`color-mix` derived from host `--background` / `--card` / `--foreground` with fallback values):
+Defined in [style.css](../../style.css) (after the root palette block, before business rules), supporting `html[data-ag-cs-theme="light"]`, `html>body:is(.theme-light,.light-theme,.light)`, and `data-ag-cs-palette="host"` (`color-mix` derived from host `--background` / `--card` / `--foreground` on both `html` and `body` with fallback values):
 
 | Token | Dark Default | Light Default | Notes |
 | --- | --- | --- | --- |
@@ -24,15 +24,15 @@ Defined in [style.css](../../style.css) (after the root palette block, before bu
 | `--ag-ui-fg` | `#EDEDEF` | `#18181B` | Primary text |
 | `--ag-ui-fg-secondary` | `#A1A1AA` | `#52525B` | Secondary text |
 | `--ag-ui-fg-muted` | `#8E8E97` | `#6B6B74` | Muted text (`>= 4.5:1` on `surface-1`) |
-| `--ag-ui-accent-soft` | `12%` `color-mix` | `12%` `color-mix` | Recomputed per `[data-ag-cs-pane-camp]` |
-| `--ag-ui-accent-border` | `32%` `color-mix` | `32%` `color-mix` | Recomputed per `[data-ag-cs-pane-camp]` |
+| `--ag-ui-accent-soft` | `12%` `color-mix` | `12%` `color-mix` | Recomputed per `[data-ag-ui-camp]` |
+| `--ag-ui-accent-border` | `32%` `color-mix` | `32%` `color-mix` | Recomputed per `[data-ag-ui-camp]` |
 | `--ag-ui-accent-fg` | `#0E0E11` | `#FFFFFF` | High-contrast text on solid accent |
 | `--ag-ui-font-sans` | `'Inter','PingFang SC',...` | same | UI sans stack |
 | `--ag-ui-font-num` | `tabular-nums` | same | Plus `.ag-ui-tabular` helper class |
 | `--ag-ui-r-sm / md / lg` | `8px / 12px / 14px` | same | Border radii |
 | `--ag-ui-shadow-pop` | `0 12px 32px rgba(0,0,0,.45)` | `0 12px 32px rgba(0,0,0,.12)` | Neutral popover elevation (zero glow) |
 
-### Model-Camp Accents (`data-ag-cs-model-camp` & `data-ag-cs-pane-camp`)
+### Model-Camp Accents (`data-ag-cs-model-camp` & `data-ag-ui-camp`)
 
 | Camp | Dark `--ag-ui-accent` | Light `--ag-ui-accent` (`>= 3:1` on `#FFFFFF`) |
 | --- | --- | --- |
@@ -67,6 +67,14 @@ npm test
 # Local UI workbench preview (open http://127.0.0.1:4319/replica.html)
 npm run workbench
 ```
+
+## Known Tradeoffs
+
+- **Crystal bar near-field hover glow (`setCrystalPointerClient`)**: Not restored; the Orchestrator crystal bar idles cleanly at 0fps with zero errors and will be replaced as a whole in Batch 2.
+- **Mascot composer rim light (`setRimLight`)**: Not restored (Direction A removes glow); `dual-mascot-rig` stays in a zero-rim-light state with zero errors until Batch 6 mascot cleanup.
+- **Native macOS / Windows installers (`installer/macos/Common/CdpClient.swift`, `installer/common/CdpClient.cs`)**: Left untouched even though they still normalize retired keys; JS config reconciliation silently drops retired keys so residual entries are harmless.
+- **`ambientIntensity`**: Retained for now because kept modules still read it; revisit removal in Batch 2/3 when the crystal bar and running-shell chrome are rewritten.
+- **`host-i18n` performance timing assertion**: Occasional flake under parallel test execution is pre-existing and left untouched.
 
 ## Safety Guardrails
 

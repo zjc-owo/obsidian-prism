@@ -35,7 +35,7 @@ test('perf guard 1: cdp.stripJsFunctionsByName handles regex /}/, comments, and 
   assert.deepEqual(Array.from(res), [1, 7, 42, 'function', 99]);
 });
 
-test('perf guard 3: ui-runtime inlined isConvRunning O(1) indicator cache immediately exits running when React mutates data-testid in place', () => {
+test('perf guard 3: ui-runtime inlined isConvRunning 200ms positive/negative cache avoids checkVisibility in steady-state while invalidating on cheap signals & CSS hide', () => {
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
   const startIdx = uiSrc.indexOf('const RUNNING_IND_SEL =');
   const endIdx = uiSrc.indexOf('const hostEnhancerCtl =');
@@ -44,14 +44,23 @@ test('perf guard 3: ui-runtime inlined isConvRunning O(1) indicator cache immedi
   let now = 1000;
   let btnTestId = 'stop-button';
   let btnVisible = true;
+  let btnHidden = false;
+  let btnInSubagent = false;
+  let checkVisCalls = 0;
   const stopBtn = {
     nodeType: 1,
     isConnected: true,
+    get hidden() {
+      return btnHidden;
+    },
     style: {},
     getAttribute: (k) => (k === 'data-testid' ? btnTestId : null),
     matches: (sel) => sel.includes(`"${btnTestId}"`),
-    closest: () => null,
-    checkVisibility: () => btnVisible,
+    closest: (sel) => (btnInSubagent && sel.includes('subagent-tab-conversation') ? {} : null),
+    checkVisibility: () => {
+      checkVisCalls++;
+      return btnVisible;
+    },
   };
   let qsaCalls = 0;
   const fakeDoc = {
@@ -74,24 +83,62 @@ test('perf guard 3: ui-runtime inlined isConvRunning O(1) indicator cache immedi
   };
   vm.runInNewContext(`${snippet}\nthis.isConvRunning = isConvRunning;`, sb);
 
+  // Initial scan populates positive cache (1 querySelectorAll + 1 checkVisibility)
   assert.equal(sb.isConvRunning(), true);
   assert.equal(qsaCalls, 1);
+  assert.equal(checkVisCalls, 1);
 
-  // Advance beyond 200ms TTL while button is still live stop-button -> O(1) cache hit with 0 querySelectorAll!
+  // Steady-state hot loop within 200ms TTL: 0 extra querySelectorAll and 0 extra checkVisibility calls (<= legacy)
+  for (let i = 0; i < 10; i++) {
+    now += 15;
+    assert.equal(sb.isConvRunning(), true);
+  }
+  assert.equal(qsaCalls, 1, '200ms positive cache must skip querySelectorAll in steady-state loop');
+  assert.equal(checkVisCalls, 1, '200ms positive cache must invoke 0 extra checkVisibility() calls in steady-state loop');
+
+  // Advance beyond 200ms TTL while button is still live stop-button -> O(1) handle check with 0 querySelectorAll & 1 checkVisibility
   now += 250;
   assert.equal(sb.isConvRunning(), true);
   assert.equal(qsaCalls, 1, 'O(1) indicator fast-path should skip querySelectorAll while indicator matches & is visible');
+  assert.equal(checkVisCalls, 2);
 
-  // React mutates same DOM node in place from stop-button -> send-button -> must immediately exit running!
+  // Cheap early invalidation WITHIN 200ms: React mutates same DOM node in place from stop-button -> send-button
   btnTestId = 'send-button';
-  now += 250;
-  assert.equal(sb.isConvRunning(), false, 'In-place data-testid mutation must invalidate O(1) indicator cache immediately');
+  now += 20;
+  assert.equal(sb.isConvRunning(), false, 'In-place data-testid mutation must invalidate positive cache immediately even within 200ms');
   assert.equal(qsaCalls, 2);
 
-  // Restore stop-button then hide via CSS class (checkVisibility -> false) -> must exit running!
+  // Negative cache within 200ms TTL: returns false with 0 querySelectorAll and 0 checkVisibility
+  const qsaBeforeNeg = qsaCalls;
+  const visBeforeNeg = checkVisCalls;
+  for (let i = 0; i < 5; i++) {
+    now += 20;
+    assert.equal(sb.isConvRunning(), false);
+  }
+  assert.equal(qsaCalls, qsaBeforeNeg, '200ms negative cache must skip querySelectorAll');
+  assert.equal(checkVisCalls, visBeforeNeg, '200ms negative cache must invoke 0 checkVisibility() calls');
+
+  // Restore stop-button after TTL -> running again
   btnTestId = 'stop-button';
   now += 250;
   assert.equal(sb.isConvRunning(), true);
+
+  // Cheap early invalidation WITHIN 200ms: hidden attribute or subagent ancestry
+  btnHidden = true;
+  now += 10;
+  assert.equal(sb.isConvRunning(), false, 'Setting hidden=true must invalidate positive cache immediately within 200ms');
+  btnHidden = false;
+  now += 250;
+  assert.equal(sb.isConvRunning(), true);
+
+  btnInSubagent = true;
+  now += 10;
+  assert.equal(sb.isConvRunning(), false, 'Moving indicator into subagent tab must invalidate positive cache immediately within 200ms');
+  btnInSubagent = false;
+  now += 250;
+  assert.equal(sb.isConvRunning(), true);
+
+  // Preserve existing regression: CSS-hidden indicator (checkVisibility -> false) exits running when TTL expires
   btnVisible = false;
   now += 250;
   assert.equal(sb.isConvRunning(), false, 'CSS-hidden indicator must invalidate O(1) indicator cache immediately');

@@ -223,6 +223,44 @@ test('AddonRegistry listAddons and getAddonStatus perform strictly 0 network cal
 
     // 未执行 install 时不得提前创建 addonsDir 污染磁盘
     assert.equal(fs.existsSync(addonsDir), false);
+
+    // 合成 bundledAddons 夹具：0 网络请求且禁止卸载内置模块 (cannot_remove_bundled_addon)
+    const synthRoot = path.join(tmpDir, 'synth-root');
+    const synthEntry = path.join(synthRoot, 'vendor', 'demo-bundled', 'index.js');
+    fs.mkdirSync(path.dirname(synthEntry), { recursive: true });
+    fs.writeFileSync(synthEntry, 'export const bundled = true;\n', 'utf8');
+    const bundledReg = new AddonRegistry({
+      rootDir: synthRoot,
+      addonsDir,
+      bundledAddons: [
+        {
+          id: 'demo-bundled',
+          name: 'Demo Bundled Addon',
+          version: '1.0.0',
+          entry: 'vendor/demo-bundled/index.js',
+        },
+      ],
+      fetchFn: async () => {
+        fetchCalls += 1;
+        throw new Error('unexpected_network_call');
+      },
+    });
+    const bList = bundledReg.listAddons();
+    assert.equal(bList.ok, true);
+    const bItem = bList.addons.find((a) => a.id === 'demo-bundled');
+    assert.ok(bItem, 'synthetic bundled addon must be listed');
+    assert.equal(bItem.kind, 'bundled');
+    assert.equal(bItem.installed, true);
+    assert.equal(bItem.available, true);
+    assert.equal(bItem.removable, false);
+    const bStatus = bundledReg.getAddonStatus('demo-bundled');
+    assert.equal(bStatus.ok, true);
+    assert.equal(bStatus.addon.kind, 'bundled');
+    assert.equal(bStatus.addon.installed, true);
+    assert.equal(fetchCalls, 0, 'bundled status checks must make 0 network requests');
+    const rmBundled = bundledReg.remove('demo-bundled');
+    assert.equal(rmBundled.ok, false);
+    assert.equal(rmBundled.error, 'cannot_remove_bundled_addon');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -435,7 +473,44 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
     assert.equal(hugeRes.ok, false);
     assert.equal(hugeRes.error, 'payload_too_large');
 
-    // 5) 安全卸载外部扩展
+    // 5) 禁止覆盖内置 bundled 模块 (cannot_override_bundled_addon)
+    const synthRoot = path.join(tmpDir, 'synth-root');
+    const synthEntry = path.join(synthRoot, 'vendor', 'demo-bundled', 'index.js');
+    fs.mkdirSync(path.dirname(synthEntry), { recursive: true });
+    fs.writeFileSync(synthEntry, 'export const bundled = true;\n', 'utf8');
+    const bundledRegistry = new AddonRegistry({
+      rootDir: synthRoot,
+      addonsDir,
+      fetchFn: async (url) => {
+        const handler = routes.get(url);
+        if (!handler) return makeMockResponse({ status: 404, body: 'not found' });
+        return handler();
+      },
+      bundledAddons: [
+        {
+          id: 'demo-bundled',
+          name: 'Demo Bundled Addon',
+          version: '1.0.0',
+          entry: 'vendor/demo-bundled/index.js',
+        },
+      ],
+    });
+    const spoofBundledUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/spoof/manifest.json';
+    routes.set(spoofBundledUrl, () =>
+      makeMockResponse({
+        status: 200,
+        body: JSON.stringify({
+          id: 'demo-bundled',
+          version: '9.9.9',
+          files: [{ path: 'index.js', url: file2Url, sha256: sha256Hex(file2Body) }],
+        }),
+      })
+    );
+    const spoofRes = await bundledRegistry.install({ manifestUrl: spoofBundledUrl });
+    assert.equal(spoofRes.ok, false);
+    assert.equal(spoofRes.error, 'cannot_override_bundled_addon');
+
+    // 6) 安全卸载外部扩展
     const rmRes = registry.remove('demo-pack');
     assert.equal(rmRes.ok, true);
     assert.equal(rmRes.removed, true);

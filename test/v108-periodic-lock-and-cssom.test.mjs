@@ -546,6 +546,9 @@ test('style.css: zero -webkit-mask:var(--_m0) / background:var(--_x0), 6 CSSOM-s
     const expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: lang }, { bundleCachePath: '' });
     const bytes = Buffer.byteLength(expr, 'utf8');
     assert.ok(bytes < 549500, `Channel 1 (${lang}) must be strictly < 549,500 B, got ${bytes}`);
+    if (lang === 'auto') {
+      assert.ok(bytes < 547500, `Channel 1 (auto) must keep >= 2 KB headroom under 549,500 B (< 547,500 B), got ${bytes}`);
+    }
   }
 });
 
@@ -633,4 +636,82 @@ test('model-glyph-crystal & ui-runtime: readButtonLabelWithoutGlyph skips glyph/
   assert.equal(card.getAttribute('data-ag-cs-fiber-camp'), 'claude', 'unlocked same-session model switch must fire Hero D fiber pulse');
 
   vm.runInContext(cdp.REMOVE_EXPRESSION, runtimeEnv.sandbox);
+});
+
+test('ui-runtime binds pointermove on window in capture+passive mode, binds pointerleave on documentElement, and REMOVE_EXPRESSION unbinds both symmetrically', () => {
+  const env = createDomSandbox({ pathname: '/conv-pointer-cap' });
+  const winCapMove = [];
+  const winRemovedMove = [];
+  const origWinAdd = env.win.addEventListener.bind(env.win);
+  const origWinRem = env.win.removeEventListener.bind(env.win);
+  env.win.addEventListener = (type, fn, opts) => {
+    if (type === 'pointermove') {
+      winCapMove.push({
+        fn,
+        capture: typeof opts === 'boolean' ? opts : Boolean(opts && opts.capture),
+        passive: Boolean(opts && typeof opts === 'object' && opts.passive),
+      });
+    }
+    return origWinAdd(type, fn, opts);
+  };
+  env.win.removeEventListener = (type, fn, opts) => {
+    if (type === 'pointermove') {
+      winRemovedMove.push({
+        fn,
+        capture: typeof opts === 'boolean' ? opts : Boolean(opts && opts.capture),
+        passive: Boolean(opts && typeof opts === 'object' && opts.passive),
+      });
+    }
+    return origWinRem(type, fn, opts);
+  };
+  env.sandbox.addEventListener = env.win.addEventListener;
+  env.sandbox.removeEventListener = env.win.removeEventListener;
+
+  const rootAddedLeave = [];
+  const rootRemovedLeave = [];
+  const origRootAdd = env.html.addEventListener.bind(env.html);
+  const origRootRem = env.html.removeEventListener.bind(env.html);
+  env.html.addEventListener = (type, fn, opts) => {
+    if (type === 'pointerleave') rootAddedLeave.push({ fn, passive: Boolean(opts && opts.passive) });
+    return origRootAdd(type, fn, opts);
+  };
+  env.html.removeEventListener = (type, fn, opts) => {
+    if (type === 'pointerleave') rootRemovedLeave.push({ fn, passive: Boolean(opts && opts.passive) });
+    return origRootRem(type, fn, opts);
+  };
+
+  const injectExpr = cdp.buildInjectExpression({
+    ...cdp.DEFAULT_CONFIG,
+    lang: 'zh-CN',
+    motionLevel: 'ultra',
+    mascot: 'off',
+    homeLayout: 'off',
+  });
+  const res = vm.runInContext(injectExpr, env.sandbox);
+  assert.equal(res.status, 'ok');
+
+  assert.ok(winCapMove.length >= 1, 'ui-runtime must register pointermove on window');
+  assert.ok(
+    winCapMove.some((e) => e.capture === true && e.passive === true),
+    'ui-runtime must bind pointermove on window in capture + passive mode'
+  );
+  assert.ok(rootAddedLeave.length >= 1, 'ui-runtime must register pointerleave on documentElement');
+  assert.ok(
+    rootAddedLeave.every((e) => e.passive === true),
+    'documentElement pointerleave listener must be passive'
+  );
+
+  vm.runInContext(cdp.REMOVE_EXPRESSION, env.sandbox);
+  for (const added of winCapMove) {
+    assert.ok(
+      winRemovedMove.some((r) => r.fn === added.fn && r.capture === added.capture),
+      'REMOVE_EXPRESSION must symmetrically unbind window capture pointermove listener'
+    );
+  }
+  for (const added of rootAddedLeave) {
+    assert.ok(
+      rootRemovedLeave.some((r) => r.fn === added.fn),
+      'REMOVE_EXPRESSION must symmetrically unbind documentElement pointerleave listener'
+    );
+  }
 });

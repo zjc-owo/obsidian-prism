@@ -2444,6 +2444,117 @@ test('13-provider localization coexistence: slider bilingual effort/model parsin
   }
 });
 
+test('host-i18n skips retained Prism-owned DOM (#ag-cs-settings-sec / .ag-prism-thought-overlay) while still translating normal host button text and aria-label', () => {
+  const hostI18nMod = require(path.join(ROOT_DIR, 'vendor', 'host-i18n', 'host-i18n-runtime.js'));
+  const mkNode = (tag, text = null) => {
+    const attrs = new Map();
+    const el = {
+      nodeType: 1,
+      tagName: String(tag).toUpperCase(),
+      id: '',
+      className: '',
+      childNodes: [],
+      children: [],
+      parentNode: null,
+      parentElement: null,
+      isConnected: true,
+      get firstChild() { return el.childNodes[0] || null; },
+      get nextSibling() {
+        if (!el.parentNode) return null;
+        const idx = el.parentNode.childNodes.indexOf(el);
+        return idx >= 0 ? el.parentNode.childNodes[idx + 1] || null : null;
+      },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') el.id = String(v); },
+      hasAttribute(k) { return attrs.has(k); },
+      removeAttribute(k) { attrs.delete(k); },
+      appendChild(child) {
+        child.parentNode = el;
+        child.parentElement = el;
+        child.isConnected = true;
+        el.childNodes.push(child);
+        if (child.nodeType === 1) el.children.push(child);
+        return child;
+      },
+    };
+    if (typeof text === 'string') {
+      const txt = {
+        nodeType: 3,
+        nodeValue: text,
+        parentNode: null,
+        parentElement: null,
+        isConnected: true,
+        get nextSibling() {
+          if (!this.parentNode) return null;
+          const idx = this.parentNode.childNodes.indexOf(this);
+          return idx >= 0 ? this.parentNode.childNodes[idx + 1] || null : null;
+        },
+      };
+      el.appendChild(txt);
+    }
+    return el;
+  };
+  const rootEl = mkNode('html');
+  const bodyEl = mkNode('body');
+  rootEl.appendChild(bodyEl);
+  const fakeDoc = {
+    documentElement: rootEl,
+    body: bodyEl,
+    readyState: 'complete',
+    hidden: false,
+    addEventListener() {},
+    removeEventListener() {},
+    querySelectorAll() { return []; },
+    querySelector() { return null; },
+    getElementById() { return null; },
+  };
+  const fakeWin = {
+    document: fakeDoc,
+    navigator: { language: 'zh-CN' },
+    addEventListener() {},
+    removeEventListener() {},
+    MutationObserver: class { observe() {} disconnect() {} },
+    setTimeout,
+    clearTimeout,
+  };
+
+  const settingsWrap = mkNode('div');
+  settingsWrap.id = 'ag-cs-settings-sec';
+  const settingsBtn = mkNode('button', 'Settings');
+  settingsBtn.setAttribute('aria-label', 'Settings');
+  settingsWrap.appendChild(settingsBtn);
+
+  const thoughtWrap = mkNode('div');
+  thoughtWrap.className = 'ag-prism-thought-overlay';
+  const thoughtInner = mkNode('span', 'Settings');
+  thoughtInner.setAttribute('aria-label', 'Settings');
+  thoughtWrap.appendChild(thoughtInner);
+
+  const hostBtn = mkNode('button', 'Settings');
+  hostBtn.setAttribute('aria-label', 'Settings');
+
+  bodyEl.appendChild(settingsWrap);
+  bodyEl.appendChild(thoughtWrap);
+  bodyEl.appendChild(hostBtn);
+
+  const inst = hostI18nMod.mountHostI18n({
+    root: fakeWin,
+    doc: fakeDoc,
+    mode: 'on',
+    dict: { exact: { Settings: '设置' } },
+  });
+  try {
+    assert.equal(hostBtn.getAttribute('aria-label'), '设置', 'Normal host chrome button aria-label must be translated');
+    assert.equal(hostBtn.childNodes[0].nodeValue, '设置', 'Normal host chrome button text must be translated');
+    assert.equal(settingsBtn.getAttribute('aria-label'), 'Settings', 'Elements inside #ag-cs-settings-sec must NEVER have attrs translated');
+    assert.equal(settingsBtn.childNodes[0].nodeValue, 'Settings', 'Elements inside #ag-cs-settings-sec must NEVER have text translated');
+    assert.equal(thoughtInner.getAttribute('aria-label'), 'Settings', 'Elements inside .ag-prism-thought-overlay must NEVER have attrs translated');
+    assert.equal(thoughtInner.childNodes[0].nodeValue, 'Settings', 'Elements inside .ag-prism-thought-overlay must NEVER have text translated');
+  } finally {
+    inst.destroy();
+  }
+});
+
 test('Battle 5: usage-core.js full 8-locale coverage (ko/es/fr/de zero zh-CN fallback, yue->zh-CN, unknown->en)', () => {
   const usageCore = require(path.join(ROOT_DIR, 'usage-core.js'));
   assert.equal(usageCore.resolveLang(true), 'zh-CN');
@@ -2653,6 +2764,9 @@ test('Smoked Obsidian Wave 1: style.css hygiene (0 :has, ASCII, LF, no BOM, home
     const expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: lang }, { bundleCachePath: '' });
     const bytes = Buffer.byteLength(expr, 'utf8');
     assert.ok(bytes < 549500, `Channel 1 (${lang}) must be strictly < 549,500 B, got ${bytes}`);
+    if (lang === 'auto') {
+      assert.ok(bytes < 547500, `Channel 1 (auto) must keep >= 2 KB headroom under 549,500 B (< 547,500 B), got ${bytes}`);
+    }
   }
 });
 
