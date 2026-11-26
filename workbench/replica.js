@@ -483,18 +483,19 @@
 
   // ── 1. Host Read-Only Shims ───────────────────────────────────────────────
   function buildMetricsSnapshot() {
-    const frac = sim.vialHigh ? 0.86 : 0.42;
-    const used = Math.round(512000 * frac);
+    const frac = sim.vialHigh ? 0.86 : 0.46;
+    const used = sim.vialHigh ? Math.round(512000 * frac) : 238100;
+    const nowMs = Date.now();
     return {
       connection: 'live',
       collection: { state: sim.streaming ? 'processing' : 'idle' },
       speed: {
-        tps: sim.streaming ? 95.6 : 88.4,
-        latestTps: sim.streaming ? 95.6 : 88.4,
+        tps: sim.streaming ? 95.6 : 71.9,
+        latestTps: sim.streaming ? 95.6 : 71.9,
         ttftSeconds: 0.42,
         rounds: 14,
-        cacheHitRate: 0.948,
-        cache: { hitRate: 0.948, totalTokens: 1620000 },
+        cacheHitRate: 0.901,
+        cache: { hitRate: 0.901, totalTokens: 1620000 },
         taskUsage: { subagents: 6, total: { totalTokens: 1620000 }, own: { totalTokens: 1180000 }, delegated: { totalTokens: 440000 } },
         context: {
           usedTokens: used,
@@ -502,16 +503,25 @@
           usedFraction: frac,
           model: sim.selectedModelLabel,
           sampledAt: sim.streaming ? new Date().toISOString() : '2026-11-21T03:30:00Z',
-          layers: {
-            system: Math.round(used * 0.16),
-            history: Math.round(used * 0.56),
-            tools: Math.round(used * 0.28),
-          },
         },
       },
-      quotas: [
-        { id: 'five-hour', label: '5h Window', remainingPct: sim.vialHigh ? 18 : 78, resetInSec: 9420 },
-        { id: 'weekly', label: 'Weekly Pool', remainingPct: 64, resetInSec: 342000 },
+      groups: [
+        {
+          id: 'gemini-pool',
+          name: 'Gemini',
+          windows: {
+            '5h': { available: true, remaining: sim.vialHigh ? 0.18 : 0.82, resetAt: nowMs + (1 * 3600 + 48 * 60) * 1000 },
+            weekly: { available: true, remaining: 0.64, resetAt: nowMs + 4 * 86400 * 1000 },
+          },
+        },
+        {
+          id: 'claude-pool',
+          name: 'Claude / GPT',
+          windows: {
+            '5h': { available: true, remaining: sim.vialHigh ? 0.24 : 0.74, resetAt: nowMs + (3 * 3600 + 12 * 60) * 1000 },
+            weekly: { available: true, remaining: 0.81, resetAt: nowMs + 5 * 86400 * 1000 },
+          },
+        },
       ],
     };
   }
