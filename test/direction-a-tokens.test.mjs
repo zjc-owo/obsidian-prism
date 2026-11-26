@@ -253,16 +253,17 @@ test('style.css Direction A --ag-ui-* tokens cover dark/light dual selectors, ho
 
   // 1) Global style.css hygiene gates
   assert.equal(css.charCodeAt(0) === 0xfeff, false, 'style.css must have 0 UTF-8 BOM');
-  assert.equal(css.includes('\r\n'), false, 'style.css must use LF line endings only');
+  assert.equal(css.includes('\r'), false, 'style.css must use LF line endings only');
   assert.equal(/[^\x00-\x7F]/.test(css), false, 'style.css must remain 100% pure ASCII');
   assert.equal(/:has\(/.test(css), false, 'style.css must contain 0 :has() selectors');
   assert.equal(css.includes('-webkit-mask:var(--_m0)'), false, 'style.css must not contain CSSOM-dropped -webkit-mask');
   assert.equal(css.includes('background:var(--_x0)'), false, 'style.css must not contain background:var(--_x0) CSSOM trap');
   assert.equal(/\bbackground\s*:\s*var\(--ag-ui-/.test(css), false, 'Direction A rules must not use background:var(--ag-ui-*) shorthand trap');
-  const cvMatches = css.match(/content-visibility\s*:\s*(?:auto|hidden)/g) || [];
-  assert.ok(cvMatches.length >= 3, `style.css must retain >= 3 content-visibility rules, got ${cvMatches.length}`);
+  const cvMatches = css.match(/content-visibility\s*:\s*auto\b/g) || [];
+  assert.equal(cvMatches.length, 3, 'style.css must retain exactly 3 content-visibility:auto rules');
 
-  // pulse-vial-bridge.js budget redline (< 31,000 B)
+  const ch1Bytes = Buffer.byteLength(cdp.buildInjectExpression(cdp.DEFAULT_CONFIG), 'utf8');
+  assert.ok(ch1Bytes < 547_500, `Default Ch1 must stay < 547,500 B, got ${ch1Bytes}`);
   const pvbBytes = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
   assert.ok(pvbBytes < 31000, `pulse-vial-bridge.js must stay < 31,000 B, got ${pvbBytes}`);
 
@@ -575,6 +576,14 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
     const lightP1 = { accent: getComputedStyle(p1Probe).color, soft: getComputedStyle(p1Probe).backgroundColor };
     const lightP2 = { accent: getComputedStyle(p2Probe).color, soft: getComputedStyle(p2Probe).backgroundColor, spark: getComputedStyle(p2Spark).color };
 
+    const runningRow = document.createElement('div');
+    runningRow.setAttribute('data-ag-cs-row-running', '1');
+    body.appendChild(runningRow);
+    html.setAttribute('data-ag-cs-win-blur', '1');
+    const blurredAnimation = getComputedStyle(runningRow, '::before').animationPlayState;
+    html.removeAttribute('data-ag-cs-win-blur');
+    const awakeAnimation = getComputedStyle(runningRow, '::before').animationPlayState;
+
     return {
       htmlAttrLight,
       bodyClassLight,
@@ -585,6 +594,8 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
       darkP2,
       lightP1,
       lightP2,
+      blurredAnimation,
+      awakeAnimation,
     };
   })()`;
 
@@ -636,6 +647,8 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
   assert.deepEqual(toRgb(res.lightP2.accent), [79, 91, 213], 'Light right pane DeepSeek accent must be #4F5BD5');
   assert.notEqual(res.lightP1.soft, res.lightP2.soft, 'Light per-pane --ag-ui-accent-soft must recompute independently');
   assert.deepEqual(toRgb(res.lightP2.spark), [13, 148, 136], 'Light legacy thinking spark for DeepSeek (pane-camp=openai) must stay #0D9488');
+  assert.equal(res.blurredAnimation, 'paused');
+  assert.equal(res.awakeAnimation, 'running');
 });
 
 function createRuntimeHarness({ href = 'vscode-file://vscode-app/index.html', pathname = '/conv-1', hasFocus = true } = {}) {
@@ -995,6 +1008,15 @@ test('ui-runtime separates data-ag-ui-camp from legacy data-ag-cs-pane-camp (Dee
   assert.equal(p1.cv.getAttribute('data-ag-ui-camp'), 'gemini');
   assert.equal(p2.cv.getAttribute('data-ag-ui-camp'), 'claude');
 
+  p2.btn.remove();
+  api.sync();
+  assert.equal(p2.cv.hasAttribute('data-ag-ui-camp'), false);
+  assert.equal(p2.tilingPane.hasAttribute('data-ag-ui-camp'), false);
+  assert.equal(p2.cv.getAttribute('data-ag-cs-pane-camp'), 'claude');
+  assert.equal(p1.cv.getAttribute('data-ag-ui-camp'), 'gemini');
+  assert.equal(html.getAttribute('data-ag-cs-model-camp'), 'antigravity');
+  p2.card.appendChild(p2.btn);
+
   // DeepSeek: legacy data-ag-cs-pane-camp stays 'openai' (brand), Direction A data-ag-ui-camp & html camp become 'deepseek'
   p2.lbl.textContent = 'DeepSeek R1';
   api.sync();
@@ -1171,36 +1193,39 @@ test('In-memory old daemon hot-upgrade with leftover vendor/periodic-picker file
   }
 });
 
-test('Legacy migration cleanup handles both live instances (unmount/teardown/destroy) and pure factory/utility fallback (0x0 canvas + WEBGL_lose_context + host attrs) across all 3 paths', () => {
+test('Legacy migration runs the old runtime teardown before shrinking and releasing orphan canvases', () => {
   const seedOrphans = (env, { withLiveInstances }) => {
-    const tornDown = [];
-    const lostContexts = [];
-
+    const order = [];
+    const W = env.sandbox;
+    // Main exposes factories and a utility object. The controllers belong to the runtime closure.
+    W.__agPrismHomeRippleHost = {
+      createHomeRippleController: () => ({ unmount() { order.push('homeRipple:unmount'); } }),
+    };
+    W.__agPrismConvAura = {
+      createConvAuraController: () => ({ unmount() { order.push('convAura:unmount'); } }),
+      isConvRunning: () => false,
+    };
+    W.__agPrismRimCanvas = {
+      createPrismRimCanvasController: () => ({ teardown() { order.push('rimCanvas:teardown'); } }),
+    };
+    W.__agCsRippleCore = { createWaveField() {}, createGlyphField() {}, mountBrandHorizonGlow() {} };
+    W.__agPrismPeriodicPickerFactory = { mountPeriodicPicker() {} };
     if (withLiveInstances) {
-      // Upstream real shapes: singleton instance for periodic picker + factories returning live instances
-      env.sandbox.__agPrismPeriodicPicker = { destroy() { tornDown.push('periodicPicker:destroy'); } };
-      env.sandbox.__agPrismPeriodicPickerFactory = { mountPeriodicPicker() {} };
-      env.sandbox.__agPrismHomeRippleHost = {
-        createHomeRippleController() {},
-        getInstance: () => ({ unmount() { tornDown.push('homeRipple:unmount'); } }),
+      const ripple = W.__agPrismHomeRippleHost.createHomeRippleController();
+      const aura = W.__agPrismConvAura.createConvAuraController();
+      const rim = W.__agPrismRimCanvas.createPrismRimCanvasController();
+      W.__agPrism = W.__agClaudeStyle = {
+        version: cdp.PLUGIN_VERSION,
+        codeHash: 'old-runtime',
+        destroy() {
+          assert.ok(W.__agPrismRimCanvas && W.__agPrismHomeRippleHost && W.__agPrismConvAura);
+          assert.ok(env.doc.querySelector('.ag-cs-ripple-host'), 'orphan cleanup ran before old runtime destroy');
+          order.push('runtime:destroy');
+          rim.teardown();
+          ripple.unmount();
+          aura.unmount();
+        },
       };
-      env.sandbox.__agPrismConvAura = {
-        createConvAuraController() {},
-        isConvRunning: () => false,
-        getInstance: () => ({ unmount() { tornDown.push('convAura:unmount'); } }),
-      };
-      env.sandbox.__agPrismRimCanvas = {
-        createPrismRimCanvasController() {},
-        getInstance: () => ({ teardown() { tornDown.push('rimCanvas:teardown'); } }),
-      };
-      env.sandbox.__agCsRippleCore = { mountRippleField() {}, mountBrandHorizonGlow() {} };
-    } else {
-      // Pure upstream factory / utility shapes ONLY (NO destroy/unmount/teardown instances available)
-      env.sandbox.__agPrismPeriodicPickerFactory = { mountPeriodicPicker() {} };
-      env.sandbox.__agPrismHomeRippleHost = { createHomeRippleController() {} };
-      env.sandbox.__agPrismConvAura = { createConvAuraController() {}, isConvRunning: () => false };
-      env.sandbox.__agPrismRimCanvas = { createPrismRimCanvasController() {} };
-      env.sandbox.__agCsRippleCore = { mountRippleField() {}, mountBrandHorizonGlow() {} };
     }
     env.sandbox.__agPeriodicBentoUi = { mountBentoUi() {} };
 
@@ -1226,7 +1251,11 @@ test('Legacy migration cleanup handles both live instances (unmount/teardown/des
           return {
             getExtension: (ext) =>
               ext === 'WEBGL_lose_context'
-                ? { loseContext() { state.loseCalls++; lostContexts.push(cls || 'nested'); } }
+                ? { loseContext() {
+                    state.loseCalls++;
+                    state.sizeAtLoss = [cv.width, cv.height];
+                    order.push(glType + ':lose');
+                  } }
                 : null,
           };
         }
@@ -1262,16 +1291,16 @@ test('Legacy migration cleanup handles both live instances (unmount/teardown/des
       rim2d.cv,
     ];
     for (const n of nodes) env.body.appendChild(n);
-    return { tornDown, lostContexts, hostEl, glNested, glAura, rim2d };
+    return { order, hostEl, glNested, glAura, rim2d };
   };
 
   const assertOrphansGone = (env, ctx, pathLabel, { withLiveInstances }) => {
-    if (withLiveInstances) {
-      assert.ok(ctx.tornDown.includes('periodicPicker:destroy'), `${pathLabel}: must call destroy() on periodic picker instance`);
-      assert.ok(ctx.tornDown.includes('homeRipple:unmount'), `${pathLabel}: must call unmount() on homeRipple instance`);
-      assert.ok(ctx.tornDown.includes('convAura:unmount'), `${pathLabel}: must call unmount() on convAura instance`);
-      assert.ok(ctx.tornDown.includes('rimCanvas:teardown'), `${pathLabel}: must call teardown() on rimCanvas instance`);
-    }
+    assert.deepEqual(ctx.order, [
+      ...(withLiveInstances ? ['runtime:destroy', 'rimCanvas:teardown', 'homeRipple:unmount', 'convAura:unmount'] : []),
+      'webgl2:lose', 'webgl:lose',
+    ], pathLabel);
+    assert.deepEqual(ctx.glNested.state.sizeAtLoss, [0, 0], pathLabel);
+    assert.deepEqual(ctx.glAura.state.sizeAtLoss, [0, 0], pathLabel);
     for (const k of cdp.LEGACY_RETIRED_CLEANUP.deleteGlobals) {
       assert.equal(k in env.sandbox, false, `${pathLabel}: must delete global ${k}`);
     }
@@ -1317,31 +1346,15 @@ test('Legacy migration cleanup handles both live instances (unmount/teardown/des
       assertOrphansGone(env, ctx, `stripForeign[${modeTag}]`, { withLiveInstances });
     }
 
-    // Path 3a: same-hash config refresh (buildConfigRefreshExpression)
+    // Path 3: old Ch8 registration cleanup.
     {
       const env = createRuntimeHarness();
-      const expr = cdp.buildInjectExpression({
-        ...cdp.DEFAULT_CONFIG,
-        mascot: 'off',
-        homeLayout: 'off',
-        telemetryBar: 'off',
-        smoothCaret: false,
-        effortSliderModule: 'off',
-        thoughtTranslate: 'off',
-        omniModule: 'off',
-        sidebarStudio: 'off',
-        hostLocalization: 'off',
-      });
-      vm.runInContext(expr, env.sandbox);
       const ctx = seedOrphans(env, { withLiveInstances });
-      const refreshExpr = cdp.buildConfigRefreshExpression({ palette: 'warm' });
-      const r = vm.runInContext(refreshExpr, env.sandbox);
-      assert.equal(r.refreshed, true);
-      assertOrphansGone(env, ctx, `buildConfigRefreshExpression[${modeTag}]`, { withLiveInstances });
-      vm.runInContext(cdp.REMOVE_EXPRESSION, env.sandbox);
+      vm.runInContext(cdp.PERIODIC_PICKER_REMOVE_EXPRESSION, env.sandbox);
+      assertOrphansGone(env, ctx, `Ch8 removal[${modeTag}]`, { withLiveInstances });
     }
 
-    // Path 3b: same-hash wrapper re-inject
+    // Path 4: accepted host injection cleans the first document before starting its runtime.
     {
       const env = createRuntimeHarness();
       const expr = cdp.buildInjectExpression({
@@ -1356,17 +1369,76 @@ test('Legacy migration cleanup handles both live instances (unmount/teardown/des
         sidebarStudio: 'off',
         hostLocalization: 'off',
       });
-      vm.runInContext(expr, env.sandbox);
       const ctx = seedOrphans(env, { withLiveInstances });
-      vm.runInContext(expr, env.sandbox);
-      assertOrphansGone(env, ctx, `same-hash inject[${modeTag}]`, { withLiveInstances });
+      assert.equal(vm.runInContext(expr, env.sandbox).status, 'ok');
+      assertOrphansGone(env, ctx, `first inject[${modeTag}]`, { withLiveInstances });
       vm.runInContext(cdp.REMOVE_EXPRESSION, env.sandbox);
     }
   }
 });
 
-test('ui-runtime pointermove respects real document.hasFocus(), hidden, drag, 2500ms throttle; blurred pointermove never wakes dozing mascot or calls syncPowerState; pointerleave unbinds symmetrically', () => {
-  // Part A: Spy rig verifies 0 syncPowerState & 0 activity during blur/hidden, drag suppression, 2500ms throttle, pointerleave unbind
+test('Same-hash refresh probes document state and only migrates when retired markers are present', () => {
+  const env = createRuntimeHarness();
+  const boot = cdp.buildInjectExpression({
+    ...cdp.DEFAULT_CONFIG, mascot: 'off', homeLayout: 'off', telemetryBar: 'off',
+    effortSliderModule: 'off', thoughtTranslate: 'off', hostLocalization: 'off',
+  });
+  assert.equal(vm.runInContext(boot, env.sandbox).status, 'ok');
+  const api = env.sandbox.__agPrism;
+  const expr = cdp.buildConfigRefreshExpression({ palette: 'warm' });
+  assert.doesNotMatch(expr, /WEBGL_lose_context|ag-prism-periodic-picker-root/);
+  const queryAll = env.doc.querySelectorAll;
+  let cleanupScans = 0;
+  env.doc.querySelectorAll = (selector) => {
+    if (selector === cdp.LEGACY_RETIRED_CLEANUP.selectors) cleanupScans++;
+    return queryAll(selector);
+  };
+  assert.equal(vm.runInContext(expr, env.sandbox).refreshed, true);
+  assert.equal(cleanupScans, 0);
+
+  // A stray node or html attribute can outlive the registration ID and all retired globals.
+  const orphan = new env.MiniEl('div', { class: 'ag-cs-ripple-host' });
+  env.body.appendChild(orphan);
+  assert.equal(vm.runInContext(expr, env.sandbox).refreshed, true);
+  assert.equal(cleanupScans, 1);
+  assert.equal(orphan.isConnected, false);
+  env.html.setAttribute('data-ag-pp-open', '1');
+  assert.equal(vm.runInContext(expr, env.sandbox).refreshed, true);
+  assert.equal(cleanupScans, 2);
+  assert.equal(env.html.hasAttribute('data-ag-pp-open'), false);
+  assert.equal(env.sandbox.__agPrism, api);
+  assert.equal(vm.runInContext(expr, env.sandbox).refreshed, true);
+  assert.equal(cleanupScans, 2);
+  vm.runInContext(cdp.REMOVE_EXPRESSION, env.sandbox);
+  assert.equal(env.doc.__agPrismRetiredCleanup, undefined);
+});
+
+test('Config refresh budgets cover a small fixture and full config with the largest locale slice and ack', () => {
+  const small = Buffer.byteLength(cdp.buildConfigRefreshExpression({ palette: 'warm' }), 'utf8');
+  assert.ok(small < 4_096, `Small config refresh exceeds budget: ${small} B`);
+
+  const originalLocale = process.env.LC_ALL;
+  let largest = 0;
+  try {
+    for (const locale of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+      process.env.LC_ALL = locale;
+      for (const language of [locale, 'auto']) {
+        const full = cdp.buildConfigRefreshExpression(
+          { ...cdp.DEFAULT_CONFIG, language }, { __ackEpoch: Number.MAX_SAFE_INTEGER },
+        );
+        largest = Math.max(largest, Buffer.byteLength(full, 'utf8'));
+      }
+    }
+  } finally {
+    if (originalLocale === undefined) delete process.env.LC_ALL;
+    else process.env.LC_ALL = originalLocale;
+  }
+  // Measured 6,234 B for auto with ja and the en fallback.
+  assert.ok(largest < 6_600, `Full config refresh exceeds budget: ${largest} B`);
+});
+
+test('ui-runtime pointermove respects real document.hasFocus(), hidden, drag, 2500ms throttle; blurred pointermove clears the UI pause while the rig stays dozing; pointerleave unbinds symmetrically', () => {
+  // Part A: Spy rig verifies the shared power sync, activity guard and throttle.
   const env = createRuntimeHarness({ hasFocus: false });
   const mascotEvents = [];
   let syncPowerCalls = 0;
@@ -1406,26 +1478,29 @@ test('ui-runtime pointermove respects real document.hasFocus(), hidden, drag, 25
   env.advanceNow(1300);
   assert.equal(env.html.getAttribute('data-ag-cs-win-blur'), '1', 'Window blur >1200ms must stamp data-ag-cs-win-blur="1"');
 
-  // 1) Sustained blur (hasFocus() === false): pointermove must NOT clear BLUR_ATTR, must NOT call syncPowerState, must NOT wake mascot
+  // 1) Sustained blur: pointermove wakes the UI and suppresses mascot activity.
   mascotEvents.length = 0;
   syncPowerCalls = 0;
   env.advanceNow(3000);
   firePointerMove(120, 240);
   firePointerMove(128, 248);
-  assert.equal(env.html.getAttribute('data-ag-cs-win-blur'), '1', 'Blurred pointermove must NOT clear data-ag-cs-win-blur');
-  assert.equal(syncPowerCalls, 0, 'Blurred pointermove must NOT call msRig.syncPowerState()');
+  assert.equal(env.html.getAttribute('data-ag-cs-win-blur'), null, 'Blurred pointermove must clear data-ag-cs-win-blur');
+  assert.equal(syncPowerCalls, 1, 'Shared power state changed once');
   assert.equal(mascotEvents.filter((e) => e.type === 'activity').length, 0, 'Sustained blur must not dispatch mascot activity');
 
   // 2) Document hidden: even if focused, hidden must NOT wake mascot
-  env.setFocused(true);
   env.doc.hidden = true;
   env.advanceNow(3000);
+  env.setFocused(true);
+  syncPowerCalls = 0;
   firePointerMove(180, 260);
+  assert.equal(env.html.getAttribute('data-ag-cs-win-blur'), '1');
   assert.equal(syncPowerCalls, 0, 'Hidden pointermove must NOT call msRig.syncPowerState()');
   assert.equal(mascotEvents.filter((e) => e.type === 'activity').length, 0, 'Hidden document must not dispatch mascot activity');
 
   // 3) Focus restored & visible: clears BLUR_ATTR, syncs power state, wakes mascot once, throttles within 2500ms, wakes again after >= 2500ms
   env.doc.hidden = false;
+  env.setFocused(true);
   for (const fn of env.winListeners.get('focus') || []) fn({});
   assert.equal(env.html.getAttribute('data-ag-cs-win-blur'), null, 'Focus event must clear data-ag-cs-win-blur');
   assert.equal(syncPowerCalls, 1, 'Focus event must invoke msRig.syncPowerState() to resume heartbeat');
@@ -1487,10 +1562,18 @@ test('ui-runtime pointermove respects real document.hasFocus(), hidden, drag, 25
       for (const fn of realEnv.winListeners.get('pointermove') || []) fn({ clientX: 100 + i * 20, clientY: 150 });
     }
     const stillBlurSnap = mountedStage.getLayoutSnapshot();
-    assert.equal(realEnv.html.getAttribute('data-ag-cs-win-blur'), '1', 'Blurred pointermove must keep BLUR_ATTR="1"');
+    assert.equal(realEnv.html.getAttribute('data-ag-cs-win-blur'), null, 'Blurred pointermove must clear the sidebar animation pause');
     assert.equal(stillBlurSnap.dozing, true, 'Blurred pointermove must NOT wake dozing mascot');
     assert.equal(stillBlurSnap.perf.timerIntervalMs, 0, 'Blurred pointermove must NOT restore mascot heartbeat');
     assert.equal(stillBlurSnap.perf.timerPaused, true);
+
+    realEnv.doc.hidden = true;
+    realEnv.advanceNow(1300);
+    for (const fn of realEnv.winListeners.get('pointermove') || []) fn({ clientX: 10, clientY: 20 });
+    assert.equal(realEnv.html.getAttribute('data-ag-cs-win-blur'), '1');
+    assert.equal(mountedStage.getLayoutSnapshot().dozing, true);
+    assert.equal(mountedStage.getLayoutSnapshot().perf.timerIntervalMs, 0);
+    realEnv.doc.hidden = false;
 
     // Restore window focus -> clears BLUR_ATTR, exits dozing, restores 100ms heartbeat
     realEnv.setFocused(true);
@@ -1508,6 +1591,13 @@ test('ui-runtime pointermove respects real document.hasFocus(), hidden, drag, 25
 test('stream-choreography emits streamDone({ error: true }) for legacy error selectors and reused banners without stale pollution, while ignoring hidden/subagent errors', () => {
   const env = createRuntimeHarness();
   const events = [];
+  const observedErrors = new Map();
+  const queuedErrorRecords = [];
+  env.sandbox.MutationObserver = class {
+    observe(node, options) { observedErrors.set(node, options); }
+    disconnect() { observedErrors.clear(); queuedErrorRecords.length = 0; }
+    takeRecords() { return queuedErrorRecords.splice(0); }
+  };
   let running = false;
 
   const scSrc = fs.readFileSync(path.join(ROOT, 'stream-choreography.js'), 'utf8');
@@ -1620,18 +1710,43 @@ test('stream-choreography emits streamDone({ error: true }) for legacy error sel
   ctl.syncHeroCCaustics([]);
   assert.ok(events.some((e) => e.type === 'streamDone' && e.payload?.error === true), 'Second failure reusing same banner DOM node must emit streamDone(error:true)');
 
-  // Run E: Banner hides mid-run and re-appears before run end -> MUST emit streamDone({ error: true })!
+  // Run E: The same banner hides and reappears between syncs in one mutation batch.
   events.length = 0;
   running = true;
   ctl.syncHeroCCaustics([]); // starts while banner still visible
-  reusedBanner.hidden = true;
-  ctl.syncHeroCCaustics([]); // mid-run clear prunes baseline
-  reusedBanner.hidden = false;
+  assert.equal(observedErrors.get(reusedBanner)?.attributeOldValue, true);
+  for (const hide of [true, false]) {
+    queuedErrorRecords.push({
+      type: 'attributes', target: reusedBanner, attributeName: 'hidden',
+      oldValue: reusedBanner.getAttribute('hidden'),
+    });
+    if (hide) reusedBanner.setAttribute('hidden', '');
+    else reusedBanner.removeAttribute('hidden');
+  }
   env.advanceNow(1000);
   running = false;
   ctl.syncHeroCCaustics([]);
   assert.ok(events.some((e) => e.type === 'streamDone' && e.payload?.error === true), 'Mid-run clear followed by re-show on reused banner must emit streamDone(error:true)');
+  // Run F: A replacement banner was already visible at the first running sync.
+  events.length = 0;
+  running = true;
   reusedBanner.remove();
+  const replacement = new env.MiniEl('div', { 'data-testid': 'agent-error-banner' }, 'Rate limit');
+  conv.appendChild(replacement);
+  ctl.syncHeroCCaustics([]);
+  running = false;
+  ctl.syncHeroCCaustics([]);
+  assert.ok(events.some((e) => e.type === 'streamDone' && e.payload?.error === true), 'First running sync must preserve the idle baseline');
+
+  // Run G: A still-visible banner reports a different error.
+  events.length = 0;
+  running = true;
+  ctl.syncHeroCCaustics([]);
+  replacement.textContent = 'Connection lost';
+  running = false;
+  ctl.syncHeroCCaustics([]);
+  assert.ok(events.some((e) => e.type === 'streamDone' && e.payload?.error === true));
+  replacement.remove();
 
   // 4) Hidden pane error must NOT trigger error:true
   events.length = 0;
@@ -1645,7 +1760,12 @@ test('stream-choreography emits streamDone({ error: true }) for legacy error sel
   ctl.syncHeroCCaustics([]);
   assert.equal(events.some((e) => e.type === 'streamDone' && e.payload?.error === true), false, 'Error inside hidden pane must not emit streamDone(error:true)');
 
+  conv.hidden = false;
+  hiddenPaneErr.hidden = false;
+  ctl.syncHeroCCaustics([]);
+  assert.ok(observedErrors.size > 0);
   ctl.clearTransientTimers();
+  assert.equal(observedErrors.size, 0, 'Teardown must release the error observer targets');
 });
 
 test('Known tradeoffs verification: crystal-prism-core settles at 0fps without setCrystalPointerClient and dual-mascot-rig runs cleanly with zero rim light', () => {

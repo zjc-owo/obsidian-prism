@@ -195,7 +195,7 @@ test('ui-runtime isolates sidebar hover mutations (0 sync/icon cascade), detects
   const perfAfterCircleStop = sb.__agPrism.getState().perf;
   assert.ok(perfAfterCircleStop.syncCount > perfAfterSquare.syncCount, 'SVGAnimatedString .lucide-circle-stop inside sidebar row must schedule sidebar sync');
 
-  // 2) Unfocused pointermove keeps BLUR_ATTR='1' (never wakes mascot), refreshes & throttles blur timer within 400ms; focused pointermove clears BLUR_ATTR
+  // 2) Unfocused pointermove wakes BLUR_ATTR in 0ms and throttles rapid re-arms within 400ms
   hasFocusVal = false;
   blurTimerCreations = 0;
   for (const fn of winListeners.get('blur') || []) fn();
@@ -206,8 +206,8 @@ test('ui-runtime isolates sidebar hover mutations (0 sync/icon cascade), detects
   blurTimerCreations = 0;
   const pmFns = [...(winListeners.get('pointermove') || [])];
   for (const fn of pmFns) fn({ clientX: 10, clientY: 10 });
-  assert.equal(html.getAttribute('data-ag-cs-win-blur'), '1', 'Unfocused pointermove must keep blur attr set and never wake mascot');
-  assert.equal(blurTimerCreations, 1, 'First unfocused move refreshes 1 blur timer');
+  assert.equal(html.getAttribute('data-ag-cs-win-blur'), null, 'First pointermove must wake blur attr in 0ms');
+  assert.equal(blurTimerCreations, 1, 'First wake re-arms 1 blur timer');
 
   for (let i = 0; i < 30; i++) {
     now += 6;

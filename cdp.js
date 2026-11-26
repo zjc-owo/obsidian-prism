@@ -8032,13 +8032,6 @@ function buildRuntimeUiSlicePayload(config) {
 
 // legacy migration cleanup, safe to drop after v1.1.0
 const LEGACY_RETIRED_CLEANUP = Object.freeze({
-  destroyGlobals: [
-    '__agPrismPeriodicPicker',
-    '__agPrismHomeRippleHost',
-    '__agPrismConvAura',
-    '__agPrismRimCanvas',
-    '__agCsRippleCore',
-  ],
   deleteGlobals: [
     '__agPrismPeriodicPicker',
     '__agPrismPeriodicPickerFactory',
@@ -8059,7 +8052,7 @@ const LEGACY_RETIRED_CLEANUP = Object.freeze({
     '__agCsRippleCore',
   ],
   selectors:
-    '#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap,.ag-cs-ripple-layer,.ag-cs-ripple-host,.ag-cs-conv-aura-host,.ag-cs-prism-rim-cv',
+    '#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap,.ag-cs-ripple-layer,.ag-cs-ripple-host,.ag-cs-ripple-canvas,.ag-cs-brand-glow,.ag-cs-conv-aura-host,.ag-cs-conv-glow,.ag-cs-prism-rim-cv',
   htmlAttrs: [
     'data-ag-prism-periodic-picker',
     'data-ag-pp-open',
@@ -8074,39 +8067,52 @@ const LEGACY_RETIRED_CLEANUP = Object.freeze({
   ],
 });
 
-function buildLegacyRetiredCleanupSnippet(w = 'window', d = 'document', g = 'globalThis') {
-  const pPrism = LEGACY_RETIRED_CLEANUP.deleteGlobals
-    .filter((k) => k.startsWith('__agPrism'))
-    .map((k) => k.slice(9));
-  const pPer = LEGACY_RETIRED_CLEANUP.deleteGlobals
-    .filter((k) => k.startsWith('__agPeriodic'))
-    .map((k) => k.slice(12));
-  const pRest = LEGACY_RETIRED_CLEANUP.deleteGlobals.filter(
-    (k) => !k.startsWith('__agPrism') && !k.startsWith('__agPeriodic')
-  );
-  const aAg = LEGACY_RETIRED_CLEANUP.htmlAttrs
-    .filter((a) => a.startsWith('data-ag-'))
-    .map((a) => a.slice(8));
-  const aRest = LEGACY_RETIRED_CLEANUP.htmlAttrs.filter((a) => !a.startsWith('data-ag-'));
-  const nCs = LEGACY_RETIRED_CLEANUP.nodeAttrs
-    .filter((a) => a.startsWith('data-ag-cs-'))
-    .map((a) => a.slice(11));
-  const nRest = LEGACY_RETIRED_CLEANUP.nodeAttrs.filter((a) => !a.startsWith('data-ag-cs-'));
-  const sel = JSON.stringify(LEGACY_RETIRED_CLEANUP.selectors);
-  const parts = [
-    ...(pPrism.length ? [`..._x(${JSON.stringify(pPrism.join(','))},'__agPrism')`] : []),
-    ...(pPer.length ? [`..._x(${JSON.stringify(pPer.join(','))},'__agPeriodic')`] : []),
-    ...pRest.map((k) => JSON.stringify(k)),
-  ];
-  const attrParts = [
-    ...(aAg.length ? [`..._x(${JSON.stringify(aAg.join(','))},'data-ag-')`] : []),
-    ...aRest.map((a) => JSON.stringify(a)),
-  ];
-  const nodeAttrParts = [
-    ...(nCs.length ? [`..._x(${JSON.stringify(nCs.join(','))},'data-ag-cs-')`] : []),
-    ...nRest.map((a) => JSON.stringify(a)),
-  ];
-  return `try{const _x=(s,p)=>s.split(',').map(v=>p+v),_r=${d}.documentElement,_t=o=>{if(o&&typeof o=='object')for(const f of'unmount,teardown,destroy'.split(','))if(typeof o[f]=='function'){try{o[f]()}catch{}return}},_u=o=>{_t(o);try{_t(o?.getInstance?.())}catch{}},_z=c=>{try{(c.getContext?.('webgl2')||c.getContext?.('webgl'))?.getExtension?.('WEBGL_lose_context')?.loseContext?.()}catch{}try{c.width=c.height=0}catch{}};for(const k of[${parts.join(',')}]){const a=${w}[k],b=${g}[k];_u(a);if(b&&b!==a)_u(b);try{delete ${w}[k]}catch{}try{delete ${g}[k]}catch{}}try{for(const n of ${d}.querySelectorAll?.(${sel})||[]){if(n.tagName=='CANVAS')_z(n);else for(const c of n.querySelectorAll?.('canvas')||[])_z(c);n.remove?.()}}catch{}if(_r)for(const a of[${attrParts.join(',')}])try{_r.removeAttribute?.(a)}catch{}for(const a of[${nodeAttrParts.join(',')}])try{_r?.removeAttribute?.(a);for(const n of ${d}.querySelectorAll?.('['+a+']')||[])n.removeAttribute?.(a)}catch{}}catch{}`;
+function buildLegacyRetiredCleanupFunction() {
+  const { deleteGlobals, selectors, htmlAttrs, nodeAttrs } = LEGACY_RETIRED_CLEANUP;
+  const attrSelector = nodeAttrs.map((a) => '[' + a + ']').join(',');
+  return `(force = false, destroyLegacy = true) => {
+    try {
+      const W = window, D = document, G = globalThis, root = D.documentElement;
+      const keys = ${JSON.stringify(deleteGlobals)};
+      const retiredNodes = ${JSON.stringify(selectors)}, retiredAttrs = ${JSON.stringify(attrSelector)};
+      const rootAttrs = ${JSON.stringify([...htmlAttrs, ...nodeAttrs])};
+      const hasRetiredState = () => keys.some(k => k in W || k in G)
+        || rootAttrs.some(a => root?.hasAttribute?.(a))
+        || D.querySelector?.(retiredNodes + ',' + retiredAttrs);
+      if (!force && !hasRetiredState()) return;
+      const api = W.__agPrism || W.__agClaudeStyle || G.__agPrism;
+      if (destroyLegacy && api && (!D.__agPrismRetiredCleanup || api.codeHash !== D.__agPrismRetiredCleanup.codeHash)
+          && (!force || hasRetiredState())) {
+        try { api.destroy?.(); } catch {}
+        for (const scope of [W, G]) for (const key of ['__agPrism', '__agClaudeStyle']) {
+          try { if (scope[key] === api) delete scope[key]; } catch {}
+        }
+      }
+      const picker = W.__agPrismPeriodicPicker || G.__agPrismPeriodicPicker;
+      try { picker?.destroy?.(); } catch {}
+      const zeroCanvas = (canvas) => {
+        try { canvas.width = canvas.height = 0; } catch {}
+        try {
+          (canvas.getContext?.('webgl2') || canvas.getContext?.('webgl'))?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
+        } catch {}
+      };
+      for (const node of D.querySelectorAll?.(retiredNodes) || []) {
+        if (node.isConnected === false) continue;
+        if (node.tagName === 'CANVAS') zeroCanvas(node);
+        else for (const canvas of node.querySelectorAll?.('canvas') || []) zeroCanvas(canvas);
+        node.remove?.();
+      }
+      for (const a of rootAttrs) root?.removeAttribute?.(a);
+      const nodeAttrs = ${JSON.stringify(nodeAttrs)};
+      for (const node of D.querySelectorAll?.(retiredAttrs) || []) {
+        for (const a of nodeAttrs) node.removeAttribute?.(a);
+      }
+      for (const k of keys) {
+        try { delete W[k]; } catch {}
+        try { delete G[k]; } catch {}
+      }
+    } catch {}
+  }`;
 }
 
 // legacy compat probe for in-memory old daemon, safe to drop after v1.1.0
@@ -8117,7 +8123,7 @@ function shouldEnablePeriodicPicker() {
 function buildPeriodicPickerExpression() {
   return '';
 }
-const PERIODIC_PICKER_REMOVE_EXPRESSION = `(() => { ${buildLegacyRetiredCleanupSnippet('window', 'document', 'globalThis')} return { ok: true, status: 'off' }; })()`;
+const PERIODIC_PICKER_REMOVE_EXPRESSION = `(() => { (${buildLegacyRetiredCleanupFunction()})(); return { ok: true, status: 'off' }; })()`;
 
 let _configRefreshTemplate = '';
 
@@ -8128,7 +8134,7 @@ function getConfigRefreshTemplate() {
     const Q = (s) => D.querySelectorAll?.(s) || [], RA = (e, a) => { try { e?.removeAttribute?.(a); } catch {} };
     const api = W[P] || W.__agClaudeStyle;
     if (api && api.version === __AG_REF_VER__ && api.codeHash === __AG_REF_HASH__ && typeof api.refreshConfig === 'function') {
-      ${buildLegacyRetiredCleanupSnippet('W', 'D', 'G')}
+      D.__agPrismRetiredCleanup?.();
       const applied = api.refreshConfig(cfg);
       if (applied === false) return { refreshed: true, skippedStale: true, version: api.version };
       const ec = api.getState?.()?.cfg || cfg;
@@ -8358,13 +8364,12 @@ function getInjectWrapperTemplate() {
       for (const k of ks) { try { W[k]?.destroy?.(); } catch {} }
     };
 
-    const cleanLegacyRetired = () => {
-      ${buildLegacyRetiredCleanupSnippet('W', 'D', 'G')}
-    };
+    const cleanLegacyRetired = ${buildLegacyRetiredCleanupFunction()};
 
     const stripForeign = () => {
-      cleanLegacyRetired();
+      cleanLegacyRetired(true);
       destroyMods(true);
+      delete D.__agPrismRetiredCleanup;
       for (const k of '__agPrismInlineDiff,__agPrismHostI18n'.split(',')) { try { W[k]?.destroy?.(); } catch {} }
       try {
         const de = D.documentElement;
@@ -8422,8 +8427,8 @@ function getInjectWrapperTemplate() {
         W.addEventListener('load', () => { if (checkHost() === 'reject') stripForeign(); }, { once: true });
       }
       try {
+        cleanLegacyRetired(true);
         cleanOld();
-        cleanLegacyRetired();
         ensureRepo();
         ensureThought();
         ensureUsage();
@@ -8431,7 +8436,8 @@ function getInjectWrapperTemplate() {
         else D.addEventListener('DOMContentLoaded', applyStyle, { once: true });
         const bootCfg = __AG_INJ_BOOTCFG__;
         const cur = W.__agPrism || W.__agClaudeStyle;
-        if (cur && cur.version === VER && cur.codeHash === __AG_INJ_CODEHASH__ && W.__agPrismTelemetry && W.__agPrismEffortSlider) {
+        const codeHash = __AG_INJ_CODEHASH__;
+        if (cur && cur.version === VER && cur.codeHash === codeHash && W.__agPrismTelemetry && W.__agPrismEffortSlider) {
           cur.refreshConfig(bootCfg);
         } else {
           destroyMods(false);
@@ -8441,6 +8447,8 @@ function getInjectWrapperTemplate() {
         }
         if (W.__agClaudeStyle && !W.__agPrism) W.__agPrism = W.__agClaudeStyle;
         else if (W.__agPrism) W.__agClaudeStyle = W.__agPrism;
+        cleanLegacyRetired.codeHash = codeHash;
+        D.__agPrismRetiredCleanup = cleanLegacyRetired;
         const eCfg = (isF(W.__agPrism?.getState) ? W.__agPrism.getState()?.cfg : null) || bootCfg;
         if (eCfg?.omniModule === 'off') { try { W.__agPrismOmni?.destroy?.(); } catch {} }
         else { try { W.__agPrismOmni?.sync?.(eCfg, W.__agPrismOmniServerMeta || null); } catch {} }
@@ -11853,7 +11861,6 @@ function buildHomeStudioChannelExpression(config = null, opts = null) {
 }
 
 const REMOVE_EXPRESSION = `(() => {
-  ${buildLegacyRetiredCleanupSnippet('window', 'document', 'globalThis')}
   try {
     document.querySelectorAll?.('#ag-prism-wallpaper-root video')?.forEach?.((v) => {
       try { v.pause?.(); } catch {}
@@ -11909,12 +11916,11 @@ const REMOVE_EXPRESSION = `(() => {
   }
   delete globalThis.__agCsCleanups;
   try {
-    if (window.__agPrism && typeof window.__agPrism.destroy === 'function') {
-      window.__agPrism.destroy();
-    } else if (window.__agClaudeStyle && typeof window.__agClaudeStyle.destroy === 'function') {
-      window.__agClaudeStyle.destroy();
-    }
-  } catch (e) {}
+    if (typeof window.__agPrism?.destroy === 'function') window.__agPrism.destroy();
+    else (window.__agClaudeStyle || globalThis.__agPrism)?.destroy?.();
+  } catch {}
+  (${buildLegacyRetiredCleanupFunction()})(true, false);
+  delete document.__agPrismRetiredCleanup;
   if (window.__agCsI18n && typeof window.__agCsI18n.destroy === 'function') {
     window.__agCsI18n.destroy();
   }

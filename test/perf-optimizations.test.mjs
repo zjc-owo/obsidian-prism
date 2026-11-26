@@ -1258,16 +1258,16 @@ test('perf guard 20: Host Turbo alert.css dedup+restore, async img, hidden sidec
   win.dispatch('focus');
   assert.equal([...timers.values()].filter((t) => t.ms === 1200).length, 0, 'Focus before 1200ms must cancel pending blur timer');
 
-  // Pointer passing over an unfocused window keeps low-power blur active (never wakes mascot) and only refreshes blur timer; focus wakes in 0ms
+  // Pointer passing over an unfocused window wakes in 0ms and re-arms 1200ms sleep if still unfocused
   hasFocusVal = false;
   win.dispatch('blur');
   fireBlurTimers();
   assert.equal(html.getAttribute('data-ag-cs-win-blur'), '1');
   win.dispatch('pointermove', { clientX: 10, clientY: 10 });
-  assert.equal(html.getAttribute('data-ag-cs-win-blur'), '1', 'Unfocused pointermove must NOT clear data-ag-cs-win-blur');
-  assert.equal([...timers.values()].filter((t) => t.ms === 1200).length, 1, 'unfocused pointermove refreshes 1200ms blur timer');
+  assert.equal(html.getAttribute('data-ag-cs-win-blur'), null, 'pointermove must wake blur immediately in 0ms');
+  assert.equal([...timers.values()].filter((t) => t.ms === 1200).length, 1, 'unfocused pointermove wake must re-arm 1200ms blur timer');
   fireBlurTimers();
-  assert.equal(html.getAttribute('data-ag-cs-win-blur'), '1', 're-armed blur timer keeps unfocused window in low-power pause');
+  assert.equal(html.getAttribute('data-ag-cs-win-blur'), '1', 're-armed blur timer must return unfocused window to low-power pause');
   hasFocusVal = true;
   win.dispatch('focus');
   assert.equal(html.getAttribute('data-ag-cs-win-blur'), null, 'Focus must clear data-ag-cs-win-blur in 0ms');

@@ -85,7 +85,6 @@
     let lastHomeRect = null;
     let liftoffBubbleUntil = 0;
     let suppressEntryMotionUntil = 0;
-    let runInit = false;
     let wasRunning = false;
     let runStartAt = 0;
     let lastVialHighNotifyAt = -600000;
@@ -366,7 +365,11 @@
       }
       runningCidMap.clear();
       expirableClasses.clear();
+      errorObserver?.disconnect();
+      errorObserver = null;
       runBaselineErrs.clear();
+      wasRunning = false;
+      runStartAt = 0;
       for (const id of transientTimers) CT(id);
       transientTimers.clear();
     };
@@ -1067,20 +1070,19 @@
     const CONV_ERR_SEL =
       '[data-testid="agent-error-banner"], [data-testid="error-message"], .ag-cs-thinking-spark[data-state="error"], [data-testid="agent-error"], [role="alert"][data-error="true"]';
     const SUBAGENT_TAB_SEL = '[data-testid="subagent-tab-conversation"]';
-    // Per-run baseline snapshot of already-visible error nodes (Map<Element, signature>).
-    // Prevents stale visible banners from polluting subsequent normal runs while allowing
-    // reused DOM banners that hide/clear or change text to report fresh failures accurately.
+    // Historical banners are carried forward from the last idle sync until they change.
     const runBaselineErrs = new Map();
+    let errorObserver = null;
     const isVisibleErrNode = (el) => {
       if (!el || el.hidden === true || !isConn(el)) return false;
       const st = el.style;
       if (st && (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0')) return false;
       if (closestOf(el, '[hidden], .hidden')) return false;
-      if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) return false;
+      if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
       return true;
     };
     const errNodeSignature = (n) => {
-      const txt = typeof n?.textContent === 'string' ? n.textContent.trim().slice(0, 160) : '';
+      const txt = typeof n?.textContent === 'string' ? n.textContent.trim() : '';
       return `${txt}|${ga(n, 'data-state') || ''}|${ga(n, 'data-error') || ''}|${ga(n, 'aria-label') || ''}`;
     };
     const collectVisibleConvErrors = (d, formalViews) => {
@@ -1103,32 +1105,59 @@
       }
       return found;
     };
-    const snapshotBaselineConvErrors = (d, formalViews) => {
-      runBaselineErrs.clear();
-      for (const [n, sig] of collectVisibleConvErrors(d, formalViews)) {
-        runBaselineErrs.set(n, sig);
-      }
+    const wasHidden = ({ attributeName, oldValue }) => {
+      if (attributeName === 'hidden') return oldValue != null;
+      if (attributeName === 'class') return /(?:^|\s)hidden(?:\s|$)/.test(oldValue || '');
+      return attributeName === 'style' &&
+        /(?:^|;)\s*(?:display:\s*none|visibility:\s*(?:hidden|collapse)|opacity:\s*0(?:\.0*)?)\s*(?:!important\s*)?(?:;|$)/i.test(oldValue || '');
     };
-    const pruneHiddenBaselineErrors = (d, formalViews) => {
-      if (runBaselineErrs.size === 0) return;
-      const visibleNow = collectVisibleConvErrors(d, formalViews);
-      for (const n of [...runBaselineErrs.keys()]) {
-        if (!visibleNow.has(n)) runBaselineErrs.delete(n);
-      }
-    };
-    const consumeFreshConvError = (d, formalViews) => {
-      const visibleNow = collectVisibleConvErrors(d, formalViews);
-      let hit = false;
-      for (const [n, sig] of visibleNow) {
-        if (!runBaselineErrs.has(n) || runBaselineErrs.get(n) !== sig) {
-          hit = true;
+    const trackErrorEdges = (records) => {
+      for (const [banner, signature] of runBaselineErrs) {
+        if (!isVisibleErrNode(banner) || errNodeSignature(banner) !== signature) {
+          runBaselineErrs.delete(banner);
+          continue;
+        }
+        for (const rec of records) {
+          const { target, type } = rec;
+          const inBanner = target === banner || banner.contains?.(target);
+          const onAncestor = target === banner || target.contains?.(banner);
+          if ((type === 'attributes' && onAncestor && wasHidden(rec)) ||
+              (type === 'attributes' && target === banner &&
+                !['hidden', 'class', 'style'].includes(rec.attributeName) &&
+                rec.oldValue !== ga(banner, rec.attributeName)) ||
+              (type === 'characterData' && inBanner && rec.oldValue !== target.data) ||
+              (type === 'childList' && (
+                Array.from(rec.removedNodes).some((node) => node === banner || node.contains?.(banner)) ||
+                (inBanner && Array.from(rec.removedNodes, (node) => node.textContent).join('') !==
+                  Array.from(rec.addedNodes, (node) => node.textContent).join(''))
+              ))) {
+            runBaselineErrs.delete(banner);
+            break;
+          }
         }
       }
+    };
+    const snapshotIdleErrors = (visible) => {
+      errorObserver?.disconnect();
       runBaselineErrs.clear();
-      for (const [n, sig] of visibleNow) {
-        runBaselineErrs.set(n, sig);
+      if (visible.size === 0) return;
+      const watchNodes = new Set();
+      for (const [banner, sig] of visible) {
+        runBaselineErrs.set(banner, sig);
+        for (let el = banner; el; el = peOf(el)) watchNodes.add(el);
       }
-      return hit;
+      if (typeof MutationObserver !== 'function') return;
+      errorObserver ||= new MutationObserver(trackErrorEdges);
+      for (const el of watchNodes) {
+        const isBanner = visible.has(el);
+        errorObserver.observe(el, {
+          attributes: true, attributeOldValue: true,
+          attributeFilter: isBanner
+            ? ['hidden', 'class', 'style', 'data-testid', 'role', 'data-state', 'data-error', 'aria-label']
+            : ['hidden', 'class', 'style'],
+          childList: true, subtree: isBanner, characterData: isBanner, characterDataOldValue: isBanner,
+        });
+      }
     };
 
     const syncHeroCCaustics = (measuredHeaders) => {
@@ -1173,22 +1202,27 @@
       }
 
       const runningNow = isConvRunning();
-      if (!runInit) {
-        runInit = true;
-        wasRunning = runningNow;
-        runStartAt = runningNow ? now : 0;
-        snapshotBaselineConvErrors(d, views);
-      } else if (runningNow && !wasRunning) {
-        wasRunning = true;
-        runStartAt = now;
-        snapshotBaselineConvErrors(d, views);
-      } else if (runningNow && wasRunning) {
-        pruneHiddenBaselineErrors(d, views);
-      } else if (!runningNow && wasRunning) {
+      if (runningNow) {
+        if (!wasRunning) {
+          wasRunning = true;
+          runStartAt = now;
+        }
+        if (runBaselineErrs.size) {
+          trackErrorEdges(errorObserver?.takeRecords?.() || []);
+          const visible = collectVisibleConvErrors(d, views);
+          for (const banner of runBaselineErrs.keys()) {
+            if (!visible.has(banner)) runBaselineErrs.delete(banner);
+          }
+        }
+        return;
+      }
+      const visibleErrors = collectVisibleConvErrors(d, views);
+      if (wasRunning) {
         wasRunning = false;
         const elapsed = runStartAt > 0 ? now - runStartAt : 0;
         runStartAt = 0;
-        const errDom = consumeFreshConvError(d, views);
+        trackErrorEdges(errorObserver?.takeRecords?.() || []);
+        const errDom = Array.from(visibleErrors.keys()).some((banner) => !runBaselineErrs.has(banner));
         if (errDom) {
           notifyMascot('streamDone', { error: true, durationMs: elapsed });
         } else {
@@ -1208,9 +1242,8 @@
             notifyMascot('vial-high', { fraction: 0.8 });
           }
         }
-      } else if (!runningNow) {
-        pruneHiddenBaselineErrors(d, views);
       }
+      snapshotIdleErrors(visibleErrors);
     };
 
     const triggerHeroDFiberPulse = (card, modelBtn, brand) => {

@@ -1321,7 +1321,8 @@
       if (val === '0') return false;
       return Boolean(isFn(root.hasAttribute) && root.hasAttribute(WB));
     };
-    const isWindowBlurred = () => Boolean(isDocHidden() || isAttrB() || wb);
+    const isWindowBlurred = () => isDocHidden() || isAttrB() || wb ||
+      (isFn(doc?.hasFocus) && !doc.hasFocus());
     const isHostSleeping = () => {
       if (hostSleep) return true;
       const root = doc?.documentElement;
@@ -4350,10 +4351,7 @@
         reclaimStageVram();
         return;
       }
-      if (!isAttrB()) {
-        wb = false;
-        if (dozing && !isDocHidden() && !isHostSleeping()) { wakeUp(); return; }
-      }
+      if (dozing && !isWindowBlurred()) { wakeUp(); return; }
       syncHeartbeat();
       if (!theaterTimer && currentTickMs > 0 && !dozing && !reducedMotion) scheduleTheater();
       if (!isWindowBlurred() && !isHostSleeping()) renderAllFrames();
@@ -4470,9 +4468,9 @@
     }
 
     function markActivity() {
-      if (!isAttrB()) wb = false;
-      lastActivityAt = nowMs();
-      if (dozing && !isHostSleeping() && !isWindowBlurred()) wakeUp();
+      const blurred = isWindowBlurred();
+      if (!blurred) lastActivityAt = nowMs();
+      if (dozing && !isHostSleeping() && !blurred) wakeUp();
       else syncHeartbeat();
     }
 

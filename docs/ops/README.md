@@ -68,6 +68,12 @@ npm test
 npm run workbench
 ```
 
+## Runtime Focus and Upgrade
+
+- Pointer movement over a visible unfocused window clears `data-ag-cs-win-blur` immediately so sidebar activity can animate. While the window stays unfocused, movement re-arms the 1.2 s blur timer at most once per 400 ms. The mascot rig checks document focus and native focus events independently, keeps its heartbeat paused while dozing in an unfocused window, and resumes on focus. Hidden documents ignore pointer wakeups.
+- Legacy Ch8 and background effects are cleaned up during injection, including the first injection in each document, during uninstall, and when revoking the old Ch8 registration. Injection installs a document-local check for same-hash refreshes. The check runs cleanup when it detects a retired global, DOM node or attribute, including when the old script registration ID is already missing. The old main runtime's `destroy()` releases its closed-over controllers before orphan cleanup. Orphan canvases shrink to zero before WebGL context release.
+- A same-hash config refresh carries the document-local check call. The UTF-8 payload budget is under 4,096 B for a small config and under 6,600 B for the full default config with the largest runtime locale slice and a maximum safe integer ack epoch. The fixtures measured 2,631 B and 6,234 B respectively, with Japanese and the English fallback producing the largest payload in auto mode.
+
 ## Known Tradeoffs
 
 - **Crystal bar near-field hover glow (`setCrystalPointerClient`)**: Not restored; the Orchestrator crystal bar idles cleanly at 0fps with zero errors and will be replaced as a whole in Batch 2.

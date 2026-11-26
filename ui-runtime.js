@@ -1315,6 +1315,7 @@
   };
 
   let latestPrimaryModelInfo = null, latestPaneModelMap = new Map();
+  let uiCampTargets = new Set();
   const detectVisibleDecisionTakeover = (m = null, sc = null) => {
     if (sc && isLiveMainConv(sc)) {
       for (const el of qa(sc, TK_SEL)) if (!cl(el, S_SUB) && !isHidEl(el, false, m)) return true;
@@ -1375,6 +1376,7 @@
     if (!primaryCard || cl(primaryCard, S_SUB)) { const h = de(); if (ha(h, A_TKO)) ra(h, A_TKO); }
     const inHomeCtx = !!qs(D, '.agy-home'), basePathCtx = (inHomeCtx ? 'H:' : 'C:') + (W.location?.pathname || ''), paneModelMap = new Map();
     let primaryModelInfo = null, primaryModelCamp = '';
+    const nextCampTargets = new Set();
     for (const card of cards) {
       const inputBox = cl(card, S_IB), zLayer = cl(inputBox, '.z-10'), isPrimary = card === primaryCard, inSubCard = !!cl(card, S_SUB);
       if (zLayer) setAttrIfChanged(zLayer, 'data-ag-cs-input-layer', '1');
@@ -1400,11 +1402,13 @@
         if (cardCv) {
           setAttrIfChanged(cardCv, 'data-ag-cs-pane-camp', paneBrand);
           setAttrIfChanged(cardCv, 'data-ag-ui-camp', uiCamp);
+          nextCampTargets.add(cardCv);
           paneModelMap.set(cardCv, mInfo);
         }
         if (cardPane) {
           setAttrIfChanged(cardPane, 'data-ag-cs-pane-camp', paneBrand);
           setAttrIfChanged(cardPane, 'data-ag-ui-camp', uiCamp);
+          nextCampTargets.add(cardPane);
         }
         if (cleanLbl) {
           const normLbl = modelGlyphCtl.normalizeModelEffortLabel ? modelGlyphCtl.normalizeModelEffortLabel(cleanLbl) : cleanLbl, modelSig = `${mInfo.brand}:${normLbl.toLowerCase()}`;
@@ -1430,11 +1434,12 @@
       }
     }
     syncQueuedPrismBoxes();
-    const rootHtml = de();
-    if (rootHtml) {
-      if (primaryModelCamp) setAttrIfChanged(rootHtml, 'data-ag-cs-model-camp', primaryModelCamp);
-      else if (!ha(rootHtml, 'data-ag-cs-model-camp')) setAttrIfChanged(rootHtml, 'data-ag-cs-model-camp', 'antigravity');
+    for (const target of uiCampTargets) {
+      if (!nextCampTargets.has(target)) ra(target, 'data-ag-ui-camp');
     }
+    uiCampTargets = nextCampTargets;
+    const rootHtml = de();
+    if (rootHtml) setAttrIfChanged(rootHtml, 'data-ag-cs-model-camp', primaryModelCamp || 'antigravity');
     latestPrimaryModelInfo = primaryModelInfo;
     latestPaneModelMap = paneModelMap;
     if (primaryCard || primaryConv) notifyActivePaneModules(primaryCard, primaryConv);
@@ -2482,26 +2487,17 @@
       }
     } catch {}
   };
-  const refreshBlurTimerOnly = (t) => {
-    if (blurTm && t - lbr < 400) return;
-    lbr = t;
-    if (blurTm) { CT(blurTm); blurTm = 0; }
-    onWinBlur();
-  };
-  const wakeWinBlur = (allowUnblur = true) => {
+  const hasWindowFocus = () => !isFn(D.hasFocus) || D.hasFocus();
+  const wakeWinBlur = () => {
     try {
       if (destroyed || D.hidden) return;
       const hasA = ha(de(), BLUR_ATTR);
       if (!hasA && !blurTm) return;
-      const hasRealFocus = !isFn(D.hasFocus) || Boolean(D.hasFocus());
       const t = performance.now();
-      if (!allowUnblur || !hasRealFocus) {
-        refreshBlurTimerOnly(t);
-        return;
-      }
       if (!hasA && blurTm && t - lbr < 400) return;
       lbr = t;
       clearWinBlur();
+      if (!hasWindowFocus()) onWinBlur();
     } catch {}
   };
   function onWinBlur() {
@@ -2527,13 +2523,8 @@
   const onWinPointerMove = (ev) => {
     try {
       if (destroyed || D.hidden) return;
-      const hasRealFocus = !isFn(D.hasFocus) || Boolean(D.hasFocus());
-      if (!hasRealFocus) {
-        wakeWinBlur(false);
-        return;
-      }
-      wakeWinBlur(true);
-      if (ga(de(), BLUR_ATTR) === '1') return;
+      wakeWinBlur();
+      if (!hasWindowFocus() || ga(de(), BLUR_ATTR) === '1') return;
       const x = Number(ev?.clientX), y = Number(ev?.clientY);
       if (Number.isFinite(x) && Number.isFinite(y)) {
         lastPointerPos.x = x;
@@ -2717,7 +2708,7 @@
           }
         }
       }
-      notifyMascot('activity', {});
+      if (!D.hidden && hasWindowFocus()) notifyMascot('activity', {});
       if (cfg.smoothCaret !== false) smoothCaretCtl.queue(false);
     } catch {}
   };
@@ -2933,6 +2924,7 @@
     coreTornDown = destroyed = true;
     activePaneCard = activeConvView = lastNotifiedPaneCard = lastNotifiedConvView = null;
     latestPaneModelMap.clear();
+    uiCampTargets.clear();
     const safe = (fn) => { try { fn?.(); } catch {} };
     cancelScheduledSync();
     streamChoreoCtl.clearTransientTimers();
