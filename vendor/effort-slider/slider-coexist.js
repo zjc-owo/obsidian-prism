@@ -13,8 +13,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : this, function (globalRoot) {
   'use strict';
 
-  const SLIDER_STYLE_ID = 'ag-codex-effort-slider-styles';
-  const HIDE_STYLE_ID = 'ag-prism-effort-slider-hide';
+  const EXT_SLIDER_STYLE_ID = 'ag-codex-effort-slider-styles';
+  const LEGACY_HIDE_STYLE_ID = 'ag-prism-effort-slider-hide';
   const PRISM_OWNER_ATTR = 'data-ag-prism-slider';
   const THROTTLE_MS = 120;
   const MENU_THROTTLE_MS = 32;
@@ -67,9 +67,12 @@
   function markOwnedNoTr(doc) {
     const fn = resLib(doc?.defaultView)?.markNoTranslate;
     if (!fn) return;
-    for (const el of qa(doc, '.ces-ag-section,.ces-set,[data-testid="orchestrator-effort-bar"]')) {
+    for (const el of qa(doc, '.ces-ag-section,.ces-set')) {
       fn(el);
-      for (const ch of qa(el, 'div,span')) if (String(ch.className || '').includes('ces-ag-effort-')) fn(ch);
+      for (const ch of qa(el, 'div,span,button')) {
+        const cls = String(ch.className || '');
+        if (cls.includes('ces-ag-effort-') || cls.includes('ces-seg-')) fn(ch);
+      }
     }
   }
 
@@ -230,14 +233,17 @@
       const w = gW(), d = gD();
       if (!w) return false;
       if (w.__agCodexEffortSliderInstance && !w.__agCodexEffortSliderInstance.__prismOwned) return true;
-      const st = d?.getElementById?.(SLIDER_STYLE_ID);
+      const st = d?.getElementById?.(EXT_SLIDER_STYLE_ID);
       return !!(st && st.getAttribute(PRISM_OWNER_ATTR) !== '1' && !inst);
     }
 
-    const HIDE_CSS_TEXT =
-      '.ces-ag-section,.ces-menu-section,[data-ces-effort-row="true"],.ces-set,.ces-settings-panel{display:none!important}' +
-      '[data-testid="orchestrator-effort-bar"]{display:none!important}' +
-      '[data-ces-part="trigger-effort"]{color:inherit!important;opacity:.7!important;font-weight:inherit!important}';
+    function clrLegacyStyles(doc) {
+      if (!doc || typeof doc.getElementById !== 'function') return;
+      const legacyHide = doc.getElementById(LEGACY_HIDE_STYLE_ID);
+      if (legacyHide) legacyHide.remove?.();
+      const prismStyle = doc.getElementById(EXT_SLIDER_STYLE_ID);
+      if (prismStyle && prismStyle.getAttribute(PRISM_OWNER_ATTR) === '1') prismStyle.remove?.();
+    }
 
     function clrTint(doc) {
       if (!doc) return;
@@ -246,24 +252,22 @@
         ra(sp, 'data-ces-part');
       }
       for (const p of qa(doc, '.ces-ag-panel-enhanced')) p.classList?.remove?.('ces-ag-panel-enhanced');
-      for (const attr of ['data-ces-model-selected', 'data-ag-cs-model-submenu', 'data-ag-cs-orch-l2', 'data-ag-cs-orch-l3', 'data-ces-orch-row', 'data-ces-orch-b', 'data-ces-orch-tunable']) {
+      for (const attr of [
+        'data-ces-model-selected',
+        'data-ag-ui-model-row',
+        'data-ag-ui-effort-group-row',
+        'data-ag-cs-effort-submenu',
+        'data-ag-cs-model-submenu',
+        'data-ag-cs-orch-l2',
+        'data-ag-cs-orch-l3',
+        'data-ces-orch-row',
+        'data-ces-orch-b',
+        'data-ces-orch-tunable',
+        'data-ag-cs-orch-active',
+      ]) {
         for (const it of qa(doc, `[${attr}]`)) ra(it, attr);
       }
       ra(doc.documentElement, 'data-ces-slider-ready');
-    }
-
-    function setHideCss(hidden) {
-      const doc = gD();
-      if (!doc || typeof doc.getElementById !== 'function') return;
-      const ex = doc.getElementById(HIDE_STYLE_ID);
-      if (!hidden) { ex?.remove?.(); return; }
-      if (ex) { if (ex.textContent !== HIDE_CSS_TEXT) ex.textContent = HIDE_CSS_TEXT; return; }
-      if (doc.head || doc.documentElement) {
-        const st = doc.createElement('style');
-        st.id = HIDE_STYLE_ID;
-        st.textContent = HIDE_CSS_TEXT;
-        (doc.head || doc.documentElement).appendChild(st);
-      }
     }
 
     function stopInst() {
@@ -278,8 +282,7 @@
         delete w.__agCodexEffortSliderInstance;
       }
       clrTint(d);
-      const st = d?.getElementById?.(SLIDER_STYLE_ID);
-      if (st && st.getAttribute(PRISM_OWNER_ATTR) === '1') st.remove();
+      clrLegacyStyles(d);
     }
 
     function stopMemGuard() {
@@ -315,7 +318,6 @@
       if (!next) return false;
       next.__prismOwned = true;
       w.__agCodexEffortSliderInstance = prismSyncRef(next);
-      d.getElementById?.(SLIDER_STYLE_ID)?.setAttribute(PRISM_OWNER_ATTR, '1');
       return true;
     }
 
@@ -328,11 +330,12 @@
       const raw = cfg && cfg.effortSliderModule;
       mode = raw === 'on' || raw === 'off' ? raw : 'auto';
       rememberEffort = !(cfg && (cfg.effortMemory === 'off' || cfg.effortMemory === false));
+      const d = gD();
+      clrLegacyStyles(d);
       if (mode === 'off') {
         yielded = false;
         stopInst();
-        clrTint(gD());
-        setHideCss(true);
+        clrTint(d);
         if (rememberEffort) {
           if (!memGuard) mountMemGuard();
           else try { memGuard.rescan?.(); } catch {}
@@ -341,7 +344,6 @@
         }
         return getState();
       }
-      setHideCss(false);
       if (mode === 'auto' && hasExtInst()) {
         yielded = true;
         stopInst();
@@ -351,7 +353,7 @@
       }
       yielded = false;
       stopMemGuard();
-      syncBilingualDom(gD());
+      syncBilingualDom(d);
       if (!inst || hasExtInst()) {
         if (inst) stopInst();
         mountBuiltIn();
@@ -359,14 +361,14 @@
         try { inst.setRememberEffort?.(rememberEffort); } catch {}
         try { inst.rescan?.(); } catch {}
       }
-      markOwnedNoTr(gD());
+      markOwnedNoTr(d);
       return getState();
     }
 
     function destroy() {
       stopInst();
       stopMemGuard();
-      setHideCss(false);
+      clrLegacyStyles(gD());
       yielded = false;
     }
 
