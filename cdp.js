@@ -8133,7 +8133,7 @@ function getConfigRefreshTemplate() {
       if (applied === false) return { refreshed: true, skippedStale: true, version: api.version };
       const ec = api.getState?.()?.cfg || cfg;
       for (const k of 'Telemetry,EffortSlider,Thought,InlineDiff'.split(',')) { try { W[P + k]?.sync?.(ec); } catch {} }
-      const om = W[P + 'Omni'], sb = W[P + 'Sidebar'], hi = W[P + 'HostI18n'];
+      const om = W[P + 'Omni'], sb = W[P + 'Sidebar'], hi = W.__agPrismHostI18n;
       if (ec?.omniModule === 'off') { try { om?.destroy?.(); } catch {} }
       else { try { om?.sync?.(ec, W[P + 'OmniServerMeta'] || null); } catch {} }
       try { sb?.sync?.(ec, W[P + 'SidebarMeta'] || null); } catch {}
