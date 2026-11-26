@@ -12022,7 +12022,7 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agCsCrabAssets;
   delete globalThis.__agCsMascotCore;
   delete globalThis.__agCsUsageCore;
-  delete globalThis.__agCsEffortCore;
+  delete globalThis.__agPrismEffortCore;
   delete globalThis.__agCsPerfAssets;
   delete globalThis.__agCsI18nCore;
   delete globalThis.__agCsLocales;

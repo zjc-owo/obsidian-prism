@@ -237,12 +237,12 @@
       return !!(st && st.getAttribute(PRISM_OWNER_ATTR) !== '1' && !inst);
     }
 
-    function clrLegacyStyles(doc) {
+    function clrLegacyStyles(doc, removeExternal) {
       if (!doc || typeof doc.getElementById !== 'function') return;
       const legacyHide = doc.getElementById(LEGACY_HIDE_STYLE_ID);
       if (legacyHide) legacyHide.remove?.();
       const prismStyle = doc.getElementById(EXT_SLIDER_STYLE_ID);
-      if (prismStyle && prismStyle.getAttribute(PRISM_OWNER_ATTR) === '1') prismStyle.remove?.();
+      if (prismStyle && (removeExternal || prismStyle.getAttribute(PRISM_OWNER_ATTR) === '1')) prismStyle.remove?.();
     }
 
     function clrTint(doc) {
@@ -356,6 +356,7 @@
       syncBilingualDom(d);
       if (!inst || hasExtInst()) {
         if (inst) stopInst();
+        if (mode === 'on') clrLegacyStyles(d, true);
         mountBuiltIn();
       } else {
         try { inst.setRememberEffort?.(rememberEffort); } catch {}

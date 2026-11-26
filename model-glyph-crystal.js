@@ -100,7 +100,7 @@
     };
     const markNoTr = (el) => {
       if (!el) return el;
-      const fn = G.AntigravityCodexEffortSlider?.markNoTranslate || G.__agCsEffortCore?.markNoTranslate;
+      const fn = G.AntigravityCodexEffortSlider?.markNoTranslate || G.__agPrismEffortCore?.markNoTranslate;
       if (fn) return fn(el);
       for (const k of ['data-ag-i18n-skip', 'data-ag-no-tr', 'data-no-translate']) sa(el, k, '1');
       sa(el, 'data-translate', 'no');

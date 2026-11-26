@@ -18,8 +18,8 @@
     }
   } catch (err) {}
 })(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : this, function (globalRoot) {
-  var core = (globalRoot && globalRoot.__agCsEffortCore)
-    || (typeof window !== "undefined" && window.__agCsEffortCore)
+  var core = (globalRoot && globalRoot.__agPrismEffortCore)
+    || (typeof window !== "undefined" && window.__agPrismEffortCore)
     || (typeof require === "function" ? require("./effort-core.js") : null);
 
   if (!core) return {};
@@ -169,7 +169,13 @@
     function readSeatSnapshot() {
       var _p = seat && typeof seat._read === "function" ? seat._read() : null;
       var _s = _p || seat || {};
-      var rawLevels = (Array.isArray(_s.effortLevels) ? _s.effortLevels : Array.isArray(_s.levels) ? _s.levels : []).slice();
+      var rawLevels = (
+        Array.isArray(_s.effortLevels) ? _s.effortLevels
+        : Array.isArray(_s.levels) ? _s.levels
+        : Array.isArray(_s.options) ? _s.options
+        : typeof _s.getLevels === "function" ? (_s.getLevels() || [])
+        : []
+      ).slice();
       var levels = rawLevels.map(function (item) {
         var key = extractEffortKey(item);
         return {
@@ -182,10 +188,21 @@
       var count = levels.length;
       var curEffort = extractEffortKey(_s.currentEffort);
       var officialIndex = 0;
-      for (var i = 0; i < count; i += 1) {
-        if (String(levels[i].effort).toLowerCase() === String(curEffort).toLowerCase()) {
-          officialIndex = i;
-          break;
+      if (!curEffort && typeof _s.getIndex === "function") {
+        var gi = Number(_s.getIndex());
+        if (isFinite(gi) && gi >= 0 && gi < count) {
+          officialIndex = gi;
+          curEffort = levels[gi].effort;
+        }
+      } else if (!curEffort && typeof _s.selectedIndex === "number" && _s.selectedIndex >= 0 && _s.selectedIndex < count) {
+        officialIndex = _s.selectedIndex;
+        curEffort = levels[officialIndex].effort;
+      } else {
+        for (var i = 0; i < count; i += 1) {
+          if (String(levels[i].effort).toLowerCase() === String(curEffort).toLowerCase()) {
+            officialIndex = i;
+            break;
+          }
         }
       }
       var curItem = levels[officialIndex] || null;
@@ -209,13 +226,22 @@
     }
 
     function commitSlot(slot, reason) {
-      if (destroyed || !slot || slot.disabled || !slot.supported || !slot.levelItem) return false;
+      if (destroyed || !slot || slot.disabled || !slot.supported || slot.active || !slot.levelItem) return false;
       var raw = slot.levelItem.raw !== undefined ? slot.levelItem.raw : slot.levelItem;
+      var slotIdx = FIVE_EFFORT_SLOTS.indexOf(slot.id);
       if (seat && typeof seat.selectEffort === "function") {
-        try { seat.selectEffort(raw, FIVE_EFFORT_SLOTS.indexOf(slot.id)); } catch (err) {}
+        try { seat.selectEffort(raw, slotIdx); } catch (err) {}
+      } else if (seat && typeof seat.setIndex === "function") {
+        try {
+          var snapNow = readSeatSnapshot();
+          var rawIdx = snapNow.levels.findIndex(function (lv) { return lv.effort === slot.levelItem.effort; });
+          if (rawIdx >= 0) seat.setIndex(rawIdx);
+        } catch (err) {}
+      } else if (seat && typeof seat.onSelect === "function") {
+        try { seat.onSelect(raw, slotIdx); } catch (err) {}
       }
       if (typeof opts.onCommit === "function") {
-        try { opts.onCommit(slot.levelItem, FIVE_EFFORT_SLOTS.indexOf(slot.id), reason || "click"); } catch (err) {}
+        try { opts.onCommit(slot.levelItem, slotIdx, reason || "click"); } catch (err) {}
       }
       render();
       return true;
@@ -283,6 +309,15 @@
     }
     rootEl.addEventListener("keydown", onKeyDown);
 
+    function _sameDisplayVal(a, b, activeSlotId) {
+      if (_sameEffTxt(a, b)) return true;
+      if (activeSlotId === "max") {
+        var ka = _normEffTxt(a), kb = _normEffTxt(b);
+        if ((ka === "max" || ka === "xhigh") && (kb === "max" || kb === "xhigh")) return true;
+      }
+      return false;
+    }
+
     function syncValueLabel(mapped, lang) {
       var rowEl = _rowEl();
       if (rowEl) {
@@ -297,13 +332,13 @@
       var langChanged = Boolean(lang && typeof valEl.__cesLastLang === "string" && valEl.__cesLastLang !== lang);
       var curVal = valEl.textContent || "";
       var nk = mapped.displayKey || _normEffTxt(label) || String(label).trim().toLowerCase();
-      var chg = langChanged || (Boolean(label) && !(had && (_sameEffTxt(valEl.__cesLastLabel, label) || (valEl.__cesLastKey && nk && valEl.__cesLastKey === nk))));
+      var chg = langChanged || (Boolean(label) && !(had && (_sameDisplayVal(valEl.__cesLastLabel, label, mapped.activeSlotId) || (valEl.__cesLastKey && nk && valEl.__cesLastKey === nk))));
       var ka = _normEffTxt(curVal);
-      if (chg || (label && (!curVal.trim() || (ka && !_sameEffTxt(curVal, label))))) {
+      if (chg || (label && (!curVal.trim() || (ka && !_sameDisplayVal(curVal, label, mapped.activeSlotId))))) {
         valEl.__cesLastLabel = label;
         valEl.__cesLastKey = nk;
         if (lang) valEl.__cesLastLang = lang;
-        if (langChanged ? curVal !== label : !_sameEffTxt(curVal, label)) valEl.textContent = label;
+        if (langChanged ? curVal !== label : !_sameDisplayVal(curVal, label, mapped.activeSlotId)) valEl.textContent = label;
       }
       if (valEl.style && valEl.style.color) valEl.style.color = "";
     }
@@ -335,8 +370,15 @@
         if (slot.title) _sa(btn, "title", slot.title);
         else _ra(btn, "title");
         if (btn.classList) {
-          btn.classList.toggle("is-active", slot.active);
-          btn.classList.toggle("is-disabled", slot.disabled);
+          if (typeof btn.classList.toggle === "function") {
+            btn.classList.toggle("is-active", slot.active);
+            btn.classList.toggle("is-disabled", slot.disabled);
+          } else {
+            if (slot.active) btn.classList.add && btn.classList.add("is-active");
+            else btn.classList.remove && btn.classList.remove("is-active");
+            if (slot.disabled) btn.classList.add && btn.classList.add("is-disabled");
+            else btn.classList.remove && btn.classList.remove("is-disabled");
+          }
         }
       }
 

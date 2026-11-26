@@ -12,7 +12,7 @@
       module.exports = api;
     }
     if (root && typeof root === "object") {
-      root.__agCsEffortCore = api;
+      root.__agPrismEffortCore = api;
     }
   } catch (err) {}
 })(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : this, function (globalRoot) {
@@ -110,8 +110,7 @@
   function _normSliderLang(raw, win) {
     var v = String(raw || "").trim();
     if (!v || v.toLowerCase() === "auto") {
-      var w = _win(win);
-      var navObj = w && "navigator" in w ? w.navigator : (typeof navigator !== "undefined" ? navigator : null);
+      var navObj = win ? win.navigator : (typeof navigator !== "undefined" ? navigator : null);
       v = String((navObj && navObj.language) || "").trim();
     }
     var s = v.toLowerCase().replace(/_/g, "-");
@@ -658,7 +657,7 @@
       slots: slots,
       activeSlotId: activeSlotId,
       displayValue: displayValue,
-      displayKey: activeSlotId || rawLblKey || curEff || "",
+      displayKey: activeSlotId || rawLblKey || (!isCustomLabel ? curEff : "") || String(displayValue || "").trim().toLowerCase(),
       groupDisabled: groupDisabled,
       isFixedOnly: isFixedOnly,
       isOrchAutoOnly: isOrchAutoOnly

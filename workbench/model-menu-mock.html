@@ -380,10 +380,12 @@
             main.appendChild(descEl);
           }
           row.appendChild(main);
-          const right = document.createElement('span');
-          right.className = 'mock-row-right shrink-0';
-          right.textContent = '›';
-          row.appendChild(right);
+          if (!isSingle) {
+            const right = document.createElement('span');
+            right.className = 'mock-row-right shrink-0';
+            right.textContent = '›';
+            row.appendChild(right);
+          }
           return row;
         };
 
