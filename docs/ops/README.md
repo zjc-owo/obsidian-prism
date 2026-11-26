@@ -1,0 +1,75 @@
+# Obsidian Prism — Direction A Redesign Ops & Foundation
+
+This repository is a personal fork of upstream `RMvdesi/obsidian-prism` for the **Direction A ("Native Blend")** redesign.
+
+## Design Principles (Direction A)
+
+1. **One Neutral Material**: UI surfaces sit on clean neutral layers (`--ag-ui-bg` / `--ag-ui-surface-1` / `--ag-ui-surface-2`) separated by 1px hairline borders and neutral pop shadows — zero rainbow borders, zero colored glows, zero ambient background shaders.
+2. **One Model-Camp Accent**: Each active model family maps to a single restrained accent (`--ag-ui-accent`, 12% `--ag-ui-accent-soft`, 32% `--ag-ui-accent-border`), written globally to `<html data-ag-cs-model-camp>` and per split pane to `[data-ag-cs-pane-camp]`.
+3. **Tabular Numerals**: Metrics, counters, and telemetry figures align cleanly via `--ag-ui-font-num: tabular-nums` and `.ag-ui-tabular`.
+4. **Never Block Prose**: Overlays, menus, status bars, and mascots never obscure conversation text or composer input.
+
+## `--ag-ui-*` Design Tokens
+
+Defined in [style.css](../../style.css) (after the root palette block, before business rules), supporting both `html[data-ag-cs-theme="light"]` and `html>body:is(.theme-light,.light-theme,.light)` as well as `data-ag-cs-palette="host"` (`color-mix` derived from host `--background` / `--card` / `--foreground` with fallback values):
+
+| Token | Dark Default | Light Default | Notes |
+| --- | --- | --- | --- |
+| `--ag-ui-bg` | `#0E0E11` | `#F7F7F8` | Canvas background (`host`: `--background`) |
+| `--ag-ui-surface-1` | `#17171B` | `#FFFFFF` | Primary surface (`host`: `--card`) |
+| `--ag-ui-surface-2` | `#1C1C21` | `#FFFFFF` | Elevated surface (`host`: `color-mix` card + fg) |
+| `--ag-ui-border` | `rgba(255,255,255,.08)` | `rgba(0,0,0,.08)` | 1px subtle border |
+| `--ag-ui-border-strong` | `rgba(255,255,255,.14)` | `rgba(0,0,0,.14)` | Interactive/focus hairline |
+| `--ag-ui-hover` | `rgba(255,255,255,.06)` | `rgba(0,0,0,.04)` | Neutral hover wash |
+| `--ag-ui-fg` | `#EDEDEF` | `#18181B` | Primary text |
+| `--ag-ui-fg-secondary` | `#A1A1AA` | `#52525B` | Secondary text |
+| `--ag-ui-fg-muted` | `#8E8E97` | `#6B6B74` | Muted text (`>= 4.5:1` on `surface-1`) |
+| `--ag-ui-accent-soft` | `12%` `color-mix` | `12%` `color-mix` | Recomputed per `[data-ag-cs-pane-camp]` |
+| `--ag-ui-accent-border` | `32%` `color-mix` | `32%` `color-mix` | Recomputed per `[data-ag-cs-pane-camp]` |
+| `--ag-ui-accent-fg` | `#0E0E11` | `#FFFFFF` | High-contrast text on solid accent |
+| `--ag-ui-font-sans` | `'Inter','PingFang SC',...` | same | UI sans stack |
+| `--ag-ui-font-num` | `tabular-nums` | same | Plus `.ag-ui-tabular` helper class |
+| `--ag-ui-r-sm / md / lg` | `8px / 12px / 14px` | same | Border radii |
+| `--ag-ui-shadow-pop` | `0 12px 32px rgba(0,0,0,.45)` | `0 12px 32px rgba(0,0,0,.12)` | Neutral popover elevation (zero glow) |
+
+### Model-Camp Accents (`data-ag-cs-model-camp` & `data-ag-cs-pane-camp`)
+
+| Camp | Dark `--ag-ui-accent` | Light `--ag-ui-accent` (`>= 3:1` on `#FFFFFF`) |
+| --- | --- | --- |
+| `gemini` | `#6EA0F7` | `#2F6BD8` |
+| `claude` | `#E08A5F` | `#C2603A` |
+| `openai` | `#5FB98E` | `#2E8B62` |
+| `deepseek` | `#8B96F8` | `#4F5BD5` |
+| `antigravity` (default/other) | `#6EA0F7` | `#2F6BD8` |
+
+## Redesign Batch Roadmap
+
+- **Batch 1 (Current — Foundation)**: Remove Periodic Model Picker (Ch8) and ambient background shader/canvas effects, reclaim ~95 KB of Ch1 headroom, introduce the `--ag-ui-*` token layer, and sync `data-ag-cs-model-camp` in [ui-runtime.js](../../ui-runtime.js). Note: `ambientIntensity` is retained for now because kept modules (`model-glyph-crystal.js`, `crystal-prism-core.js`, running-shell rules in [style.css](../../style.css)) still read it until later batches.
+- **Batch 2**: Model selector menu & 5-level reasoning effort controls.
+- **Batch 3**: Composer bottom bar & context usage popover.
+- **Batch 4**: Side-by-side thought translation card.
+- **Batch 5**: Home studio dashboard.
+- **Batch 6**: Single mascot cleanup & anti-occlusion geometry.
+
+## Local Verification & Workbench Preview
+
+```bash
+# Fast hygiene gates & unit tests
+npm run test:gates
+npm run test:fast
+
+# Direction A token & model-camp contract tests
+node --test test/direction-a-tokens.test.mjs
+
+# Full test suite (note: v107-beta2-thought-proxy SOCKS5 test may fail under local proxy env)
+npm test
+
+# Local UI workbench preview (open http://127.0.0.1:4319/replica.html)
+npm run workbench
+```
+
+## Safety Guardrails
+
+- Do **not** run `tools/install-plugin.cjs` from development worktrees.
+- Do **not** modify the user's live installed copy under `~/.gemini/config/plugins/obsidian-prism` or the Antigravity app bundle directly.
+- Keep new test files domain-named (never `v10x-*` or `issueXX-*`) and keep [style.css](../../style.css) 100% ASCII with 0 `:has()` selectors and 0 CSSOM traps.

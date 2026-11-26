@@ -1347,12 +1347,25 @@
     }
   };
 
+  const resolveUiModelCamp = (mInfo, rawLabel = '') => {
+    if (!mInfo) return 'antigravity';
+    if (mInfo.mascotCamp === 'deepseek' || /\bdeepseek\b|深度求索/i.test(rawLabel)) return 'deepseek';
+    if (mInfo.brand === 'claude') return 'claude';
+    if (mInfo.brand === 'openai') return 'openai';
+    if (mInfo.brand === 'antigravity' || mInfo.isOrchestrator) return 'antigravity';
+    if (mInfo.brand === 'gemini') {
+      if (!rawLabel || /\b(gemini|google|neon|argon|carbon|hydrogen|flash|pro|ultra)\b/i.test(rawLabel)) return 'gemini';
+      return 'antigravity';
+    }
+    return 'antigravity';
+  };
+
   function syncComposers(measured, skipSparks = false) {
     const cPlan = measured?.cPlan || measureCrabClearanceAll(), { cards, primaryCard, primaryConv } = cPlan, ui = uiText(getLang()), mascotOn = isMascotEnabled(), hs = streamChoreoCtl.heroState;
     if (!measured) syncModelMenuRootAttrs(qs(D, MODEL_PANEL_SEL));
     if (!primaryCard || cl(primaryCard, S_SUB)) { const h = de(); if (ha(h, A_TKO)) ra(h, A_TKO); }
     const inHomeCtx = !!qs(D, '.agy-home'), basePathCtx = (inHomeCtx ? 'H:' : 'C:') + (W.location?.pathname || ''), paneModelMap = new Map();
-    let primaryModelInfo = null;
+    let primaryModelInfo = null, primaryModelCamp = '';
     for (const card of cards) {
       const inputBox = cl(card, S_IB), zLayer = cl(inputBox, '.z-10'), isPrimary = card === primaryCard, inSubCard = !!cl(card, S_SUB);
       if (zLayer) setAttrIfChanged(zLayer, 'data-ag-cs-input-layer', '1');
@@ -1370,11 +1383,12 @@
       }
       const modelBtn = qs(card, '[data-testid="model-selector-trigger"]'), mInfo = modelGlyphCtl.syncModelGlyphOnButton(modelBtn);
       if (mInfo && !inSubCard) {
-        if (isPrimary) primaryModelInfo = mInfo;
-        const cardCv = cl(card, S_CV), cardPane = cl(card, '[data-tiling-pane]'), paneBrand = mInfo.brand || 'gemini';
-        if (cardCv) { setAttrIfChanged(cardCv, 'data-ag-cs-pane-camp', paneBrand); paneModelMap.set(cardCv, mInfo); }
-        if (cardPane) setAttrIfChanged(cardPane, 'data-ag-cs-pane-camp', paneBrand);
         const cleanLbl = modelGlyphCtl.readButtonLabelWithoutGlyph(modelBtn);
+        const paneCamp = resolveUiModelCamp(mInfo, cleanLbl);
+        if (isPrimary) { primaryModelInfo = mInfo; primaryModelCamp = paneCamp; }
+        const cardCv = cl(card, S_CV), cardPane = cl(card, '[data-tiling-pane]');
+        if (cardCv) { setAttrIfChanged(cardCv, 'data-ag-cs-pane-camp', paneCamp); paneModelMap.set(cardCv, mInfo); }
+        if (cardPane) setAttrIfChanged(cardPane, 'data-ag-cs-pane-camp', paneCamp);
         if (cleanLbl) {
           const normLbl = modelGlyphCtl.normalizeModelEffortLabel ? modelGlyphCtl.normalizeModelEffortLabel(cleanLbl) : cleanLbl, modelSig = `${mInfo.brand}:${normLbl.toLowerCase()}`;
           const cardCid = ga(cardCv, 'data-cascade-id') || ga(cl(card, '[data-cascade-id]'), 'data-cascade-id') || '';
@@ -1399,6 +1413,11 @@
       }
     }
     syncQueuedPrismBoxes();
+    const rootHtml = de();
+    if (rootHtml) {
+      if (primaryModelCamp) setAttrIfChanged(rootHtml, 'data-ag-cs-model-camp', primaryModelCamp);
+      else if (!ha(rootHtml, 'data-ag-cs-model-camp')) setAttrIfChanged(rootHtml, 'data-ag-cs-model-camp', 'antigravity');
+    }
     latestPrimaryModelInfo = primaryModelInfo;
     latestPaneModelMap = paneModelMap;
     if (primaryCard || primaryConv) notifyActivePaneModules(primaryCard, primaryConv);
@@ -3049,7 +3068,7 @@
       qa(D, '#ag-prism-settings-v101-css,#ag-prism-studio-v101-css,#ag-prism-omni-css,#ag-prism-motion-off-css,#ag-prism-wallpaper-root,#ag-prism-wallpaper-css,#ag-prism-suggester-css,.ag-omni-dock,.ag-omni-menu,.ag-prism-omni-menu,.ag-prism-omni-pane,.ag-cs-ctx-menu,.ag-cs-ctx-toast,.ag-cs-sb-more-wrap,[data-ag-prism-omni-owned="1"],.ag-cs-home-panel,.ag-cs-home-panel-seat,.ag-cs-liftoff-veil,.ag-cs-sidebar-glide-pill,.ag-cs-pill-glide,.ag-cs-code-fold-btn,.ag-cs-nav-outline-popover,.ag-cs-model-glyph,.ag-cs-panel-row-glyph,[data-testid="orchestrator-effort-bar"],.ag-cs-thinking-spark,.ag-cs-orbital-backdrop,.ag-cs-perf-backdrop,.ag-v2-habitat-prop,#' + SETTINGS_SEC_ID).forEach((e) => e.remove());
       const html = de();
       if (html) {
-        for (const s of 'style|theme|palette|light-preset|motion|target-fps|telemetry|effort-slider|thought-translate|home|composer|logo-ink|sidebar|sidebar-compact|sidebar-collapsed|sb-fold|has-crab|model-menu|takeover-open|lang|cjk|accent|corners|code-font|ligatures|ambient|win-blur|scroll-bottom|resizing|mascot-drag'.split('|')) ra(html, 'data-ag-cs-' + s);
+        for (const s of 'style|theme|palette|light-preset|motion|target-fps|telemetry|effort-slider|thought-translate|home|composer|logo-ink|sidebar|sidebar-compact|sidebar-collapsed|sb-fold|has-crab|model-menu|model-camp|takeover-open|lang|cjk|accent|corners|code-font|ligatures|ambient|win-blur|scroll-bottom|resizing|mascot-drag'.split('|')) ra(html, 'data-ag-cs-' + s);
         for (const s of '|thought-view|omni|link-target|sidebar-studio|sidebar-host-sync'.split('|')) ra(html, s ? 'data-ag-prism-' + s : 'data-ag-prism');
         rp(html, '--ag-spring-sidebar-ease'); rp(html, '--ag-spring-sidebar-dur');
       }
