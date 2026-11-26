@@ -12145,6 +12145,8 @@ const REMOVE_EXPRESSION = `(() => {
   [
     'data-ag-cs-caustic',
     'data-ag-cs-fiber-camp',
+    'data-ag-cs-pane-camp',
+    'data-ag-ui-camp',
     'data-ag-cs-sonar',
     'data-ag-cs-stage-glide',
     'data-ag-cs-liftoff-bubble',

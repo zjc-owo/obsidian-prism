@@ -191,25 +191,25 @@ test('workbench v1.0 rebrands to Obsidian Prism, supports Dual Light / Dark 4-th
   assert.ok(tokensCssSrc.includes('#e8eef6') && tokensCssSrc.includes('#f4f7fb'), 'v2-tokens.css must define Daylight Crystal surface hierarchy');
   assert.ok(tokensCssSrc.includes('#ebe6dc') && tokensCssSrc.includes('#f6f4ee'), 'v2-tokens.css must define Warm Alabaster surface hierarchy');
 
-  // 3. Live 0fps Idle Sleep Telemetry in Inspector
+  // 3. Live 0fps Idle Sleep Telemetry in Inspector (retired ripple/aura controls removed)
   assert.ok(htmlSrc.includes('data-testid="wb-perf-sleep-monitor"'), 'Inspector must expose GPU sleep monitor card');
-  assert.ok(htmlSrc.includes('Aura: 0fps Idle Sleep'), 'Inspector must display Aura: 0fps Idle Sleep indicator');
-  assert.ok(htmlSrc.includes('Ripple: 0fps Idle Sleep'), 'Inspector must display Ripple: 0fps Idle Sleep indicator');
   assert.ok(htmlSrc.includes('Vial: 0fps Idle Sleep'), 'Inspector must display Vial: 0fps Idle Sleep indicator');
   assert.ok(src.includes('getPerfSleepState'), 'Workbench test API must expose getPerfSleepState()');
+  assert.equal(src.includes('__agCsRippleCore'), false, 'workbench/app.js must not read retired __agCsRippleCore');
+  const studioJs = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'workbench', 'studio.js'), 'utf8');
+  assert.equal(studioJs.includes('__agCsRippleCore'), false, 'workbench/studio.js must not read retired __agCsRippleCore');
 
-  // 4. Hybrid collapsible sidebar, skimmer wake & animated icons
+  // 4. Hybrid collapsible sidebar & animated icons
   assert.ok(src.includes('sidebarCollapsed: false'));
   assert.ok(src.includes('data-testid="sidebar-collapse-btn"'));
   assert.ok(src.includes('data-testid="sidebar-search-toggle"'));
-  assert.ok(src.includes('waves.skimmer('));
   assert.ok(htmlSrc.includes('/shared/motion-engine.js'));
   assert.ok(htmlSrc.includes('/shared/animated-icons.js'));
   assert.ok(shellCssSrc.includes('overflow: clip;'));
   assert.ok(cssSrc.includes('overflow: clip;'));
 });
 
-test('workbench & host runtime enforce GPU compositor optimization, 32% aura height, 0fps sleep, and optical showcase parity', () => {
+test('workbench & host runtime enforce GPU compositor optimization, 0fps sleep, and optical showcase parity', () => {
   const appPath = path.resolve(import.meta.dirname, '..', 'workbench', 'app.js');
   const htmlPath = path.resolve(import.meta.dirname, '..', 'workbench', 'index.html');
   const cssPath = path.resolve(import.meta.dirname, '..', 'workbench', 'styles', 'v2-components.css');
@@ -234,7 +234,8 @@ test('workbench & host runtime enforce GPU compositor optimization, 32% aura hei
   assert.ok(src.includes('data-testid="status-loading-spinner"'));
   assert.ok(src.includes('maxTokens: 512000'));
   assert.ok(src.includes('128k / 256k / 384k'));
-  assert.ok(src.includes('ag-v2-stage-aura') && src.includes('ag-v2-conv-glow'));
+  assert.equal(src.includes('ag-v2-conv-glow'), false, 'Retired empty ag-v2-conv-glow canvas must be removed');
+  assert.equal(cssSrc.includes('.ag-v2-ripple-backdrop'), false, 'Retired .ag-v2-ripple-backdrop CSS must be removed');
 
   // 2. Host style.css & ui-runtime.js performance & compatibility contracts
   assert.ok(hostCssSrc.includes('[data-testid="send-button"] svg{display:none !important;}'));

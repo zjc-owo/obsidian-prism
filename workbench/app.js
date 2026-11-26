@@ -154,9 +154,6 @@
     thinkingOpen: false,
     streamPhase: 'done', // 'done' | 'streaming'
     streamWordProgress: 999,
-    convAuraPhase: 'idle', // 'idle' | 'start' | 'running' | 'complete'
-    convAuraPhaseAt: 0,
-    liftoffEbbAt: 0,
     motionLevel: 'ultra', // 'off' | 'subtle' | 'standard' | 'ultra'
     hasToolError: false,
     cacheCleanStep: 'idle', // 'idle' | 'confirm' | 'done'
@@ -168,7 +165,6 @@
     effortSliderModule: 'auto',
     hoveredSlice: -1, // -1 | 0 | 1 | 2
     sampleSimMode: 'ok', // 'ok' | 'fallback' | 'unreliable'
-    rippleEnabled: true,
     sidebarCollapsed: false,
     sidebarSearchOpen: false,
     sidebarSearchQuery: '',
@@ -180,8 +176,6 @@
     m3ToastType: 'info', // 'info' | 'success' | 'warning' | 'error'
   };
 
-  let rippleControllers = [];
-  let convAuraControllers = [];
   let vialControllers = [];
   let crystalControllers = [];
   let sliderControllers = [];
@@ -989,21 +983,13 @@
 
   function buildSimbarInnerHtml() {
     const isStreaming = state.streamPhase === 'streaming';
-    const auraLabelMap = {
-      idle: 'IDLE · 8fps 微呼吸',
-      start: 'START · 棱镜轻涌',
-      running: 'RUNNING · 微棱镜流淌',
-      complete: 'COMPLETE · 冰雾收束',
-    };
-    const auraLabel = auraLabelMap[state.convAuraPhase] || auraLabelMap.idle;
     return `
             <span class="ag-v2-sim-status">
               <span class="ag-v2-live-dot" data-tone="${isStreaming ? 'live' : state.hasToolError ? 'error' : 'ok'}"></span>
-              <span>${isStreaming ? '流式吐字中：底部微光轻涌，主宠执笔速记…' : state.hasToolError ? '报错看护已激活：思考链禁止自动折叠' : '生成已完成：无框手稿思考链已顺滑收拢'}</span>
-              <span class="ag-v2-aura-phase-pill" data-stage-aura-badge="${state.convAuraPhase}">${auraLabel}</span>
+              <span>${isStreaming ? '流式吐字中：主宠执笔速记…' : state.hasToolError ? '报错看护已激活：思考链禁止自动折叠' : '生成已完成：无框手稿思考链已顺滑收拢'}</span>
             </span>
             <div class="ag-v2-sim-actions">
-              <button type="button" class="ag-v2-inline-btn" data-action="replay-stream">${renderAnimIcon('zap-bolt', { size: 12 })}<span>${isStreaming ? '正在推演...' : '重播流式回答 → 观察四态光晕 & 双宠'}</span></button>
+              <button type="button" class="ag-v2-inline-btn" data-action="replay-stream">${renderAnimIcon('zap-bolt', { size: 12 })}<span>${isStreaming ? '正在推演...' : '重播流式回答 → 观察流式与双宠'}</span></button>
               <button type="button" class="ag-v2-inline-btn" data-tone="${state.hasToolError ? 'warn' : ''}" data-action="toggle-tool-error">${renderAnimIcon('alert-triangle', { size: 12 })}<span>${state.hasToolError ? '恢复正常态' : '模拟工具报错'}</span></button>
             </div>`;
   }
@@ -1263,14 +1249,6 @@
               <button type="button" class="ag-v2-seg-btn" data-action="set-slider-mod" data-mod-val="on" data-active="${em === 'on'}">开启</button>
               <button type="button" class="ag-v2-seg-btn" data-action="set-slider-mod" data-mod-val="off" data-active="${em === 'off'}">关闭</button>
             </div>
-          </div>
-
-          <div class="ag-v2-set-row" style="border-top:1px solid var(--border-etched); padding-top:10px;">
-            <div>
-              <div class="ag-v2-set-title">全屏 ASCII 字符水波纹底幕</div>
-              <div class="ag-v2-set-desc">点击激发同心涟漪 + 静止态 0fps 自动休眠省电</div>
-            </div>
-            <button type="button" class="ag-v2-switch" data-action="toggle-ripple" data-on="${state.rippleEnabled}"></button>
           </div>
 
           <div class="ag-v2-set-row" style="border-top:1px solid var(--border-etched); padding-top:10px;">
@@ -1862,14 +1840,6 @@
       <div class="ag-v2-stage" data-palette="${palette}" data-theme="${theme}" data-light-preset="${lightPreset}" ${isLockedStage ? 'data-stage-locked="1"' : ''} data-serif="${state.tokens.editorialSerif ? 'on' : 'off'}">
         ${buildSidebarHtml(stageOpts && typeof stageOpts.sidebarCollapsed === 'boolean' ? stageOpts.sidebarCollapsed : undefined)}
         <div class="ag-v2-main">
-          <div class="ag-v2-ripple-backdrop" data-dormant="${!isHome}">
-            <canvas class="ag-cs-brand-glow ag-v2-brand-glow" data-testid="onboarding-brand-glow" aria-hidden="true"></canvas>
-            <canvas class="ag-cs-ripple-canvas" aria-hidden="true"></canvas>
-          </div>
-          <div class="ag-v2-stage-aura" data-testid="stage-aura-host" data-dormant="${isHome || state.scene === 'settings' || isM3Lab}" data-aura-phase="${state.convAuraPhase}" aria-hidden="true">
-            <canvas class="ag-v2-conv-glow"></canvas>
-          </div>
-
           <div class="ag-v2-titlebar">
             <div class="ag-v2-titlebar-left">
               <span class="ag-v2-crumb-tag">${escapeHtml(paletteTag)}</span>
@@ -1915,12 +1885,8 @@
           <div class="wb-matrix-grid">
             <section class="wb-matrix-cell wb-span-7" style="position:relative; overflow:hidden; min-height:380px;">
               <div class="wb-cell-head" style="position:relative; z-index:2;">
-                <span class="wb-cell-title">1. Studio 首页 · 流体尾波与高显色四色棱镜涟漪</span>
+                <span class="wb-cell-title">1. Studio 首页 · 工作台看板</span>
                 <span class="wb-cell-tag">[data-testid="studio-bento-chassis"]</span>
-              </div>
-              <div class="ag-v2-ripple-backdrop" style="inset:40px 0 0 0;" data-dormant="false">
-                <canvas class="ag-cs-brand-glow ag-v2-brand-glow" data-testid="onboarding-brand-glow" aria-hidden="true"></canvas>
-                <canvas class="ag-cs-ripple-canvas" aria-hidden="true"></canvas>
               </div>
               <div style="position:relative; z-index:2; padding:6px 0;">
                 ${buildStudioHomeHtml()}
@@ -1940,11 +1906,8 @@
 
             <section class="wb-matrix-cell wb-span-7" style="position:relative; overflow:hidden;">
               <div class="wb-cell-head" style="position:relative; z-index:2;">
-                <span class="wb-cell-title">3. 对话阅读流 · 32% 底边光晕 (0fps Sleep) / 无框手稿思考链</span>
+                <span class="wb-cell-title">3. 对话阅读流 · 无框手稿思考链</span>
                 <span class="wb-cell-tag">[data-testid="conversation-view"]</span>
-              </div>
-              <div class="ag-v2-stage-aura" data-testid="stage-aura-host" data-dormant="false" data-aura-phase="${state.convAuraPhase}" style="inset:auto 0 0 0; height:32%;" aria-hidden="true">
-                <canvas class="ag-v2-conv-glow"></canvas>
               </div>
               <div style="position:relative; z-index:2;">
                 ${buildChatStreamHtml()}
@@ -2328,467 +2291,6 @@
     lastOrchState = isOrchNow;
   }
 
-  function getRipplePalette(stageEl, auraState) {
-    const rippleCore = globalThis.__agCsRippleCore;
-    const cs = getComputedStyle(stageEl);
-    const isDark = stageEl.getAttribute('data-theme') !== 'light';
-    const ink =
-      (rippleCore && rippleCore.parseCssColorToRgb(cs.getPropertyValue('--ag-v2-ripple-ink'))) ||
-      (isDark ? [146, 148, 156] : [120, 122, 132]);
-    const wave =
-      (rippleCore && rippleCore.parseCssColorToRgb(cs.getPropertyValue('--ag-v2-ripple-wave'))) ||
-      (isDark ? [214, 218, 228] : [74, 80, 96]);
-    const fontFamily = cs.getPropertyValue('--ag-v2-font-mono').trim() || 'monospace';
-    const strength = state.tokens.prismStrength ?? 1;
-    const aura =
-      auraState && auraState.active && strength > 0
-        ? { x: auraState.x, y: auraState.y, radius: 230, strength, active: true }
-        : { x: 0, y: 0, radius: 230, strength: 0, active: false };
-    return { dark: isDark, ink, wave, fontFamily, aura };
-  }
-
-  function mountRipples() {
-    const rippleCore = globalThis.__agCsRippleCore;
-    if (!rippleCore || !state.rippleEnabled) return;
-    const { RIPPLE, createWaveField, createGlyphField } = rippleCore;
-
-    document.querySelectorAll('.ag-cs-ripple-canvas').forEach((canvas) => {
-      const stageEl = canvas.closest('.ag-v2-stage');
-      const backdropEl = canvas.closest('.ag-v2-ripple-backdrop');
-      const glowCanvas = backdropEl ? backdropEl.querySelector('.ag-v2-brand-glow') : null;
-      const listenTarget = canvas.closest('.ag-v2-main') || canvas.parentElement;
-      if (!stageEl || !listenTarget) return;
-
-      let waves = null;
-      let field = null;
-      const glow =
-        glowCanvas && typeof rippleCore.mountBrandHorizonGlow === 'function'
-          ? rippleCore.mountBrandHorizonGlow(glowCanvas)
-          : null;
-      let columns = 0;
-      let rows = 0;
-      let lastDrawAt = 0;
-      let lastStepAt = performance.now();
-      let lastSkimX = null;
-      let lastSkimY = null;
-      let lastSkimAt = 0;
-      let skimCarryDist = 0;
-      const auraState = { x: 0, y: 0, active: false };
-
-      const setup = () => {
-        const rect = canvas.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        columns = Math.max(16, Math.floor(rect.width / RIPPLE.cellWidth));
-        rows = Math.max(8, Math.floor(rect.height / RIPPLE.cellHeight));
-        canvas.width = Math.max(1, Math.round(columns * RIPPLE.cellWidth));
-        canvas.height = Math.max(1, Math.round(rows * RIPPLE.cellHeight));
-        if (glow) glow.resize(rect.width, rect.height, Math.min(window.devicePixelRatio || 1, 1.5));
-        if (field) field.dispose(true);
-        waves = createWaveField(columns, rows);
-        field = createGlyphField(canvas, columns, rows, waves);
-        waves.disturb(Math.floor(columns * 0.24), Math.floor(rows * 0.34));
-        waves.disturb(Math.floor(columns * 0.78), Math.floor(rows * 0.66));
-        updateCalmZones();
-      };
-
-      // 内容静区：问候主标题背后的字符海柔和退隐（alpha ×0.45，边缘羽化），保证衬线大标题可读
-      const updateCalmZones = () => {
-        if (!field || typeof field.setCalmZones !== 'function') return;
-        const scope = canvas.closest('.wb-matrix-cell') || stageEl;
-        const greet = scope.querySelector('[data-testid="home-greeting"]');
-        if (!greet) {
-          field.setCalmZones([]);
-          return;
-        }
-        const c = canvas.getBoundingClientRect();
-        const g = greet.getBoundingClientRect();
-        if (!c.width || !g.width) return;
-        field.setCalmZones([
-          { x: g.left - c.left - 28, y: g.top - c.top - 14, w: g.width + 56, h: g.height + 28 },
-        ]);
-      };
-
-      setup();
-      requestAnimationFrame(updateCalmZones);
-      const ro = new ResizeObserver(setup);
-      ro.observe(canvas);
-
-      const onMove = (evt) => {
-        if (!field || (backdropEl && backdropEl.getAttribute('data-dormant') === 'true')) return;
-        const rect = canvas.getBoundingClientRect();
-        const x = evt.clientX - rect.left;
-        const y = evt.clientY - rect.top;
-        if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
-          lastSkimX = null;
-          lastSkimY = null;
-          skimCarryDist = 0;
-          if (auraState.active) {
-            auraState.active = false;
-            field.invalidate();
-            wakeMasterLoop();
-          }
-          return;
-        }
-        const now = performance.now();
-        if (lastSkimX !== null && lastSkimY !== null && waves && !prefersReducedMotion()) {
-          const stepDist = Math.hypot(x - lastSkimX, y - lastSkimY);
-          const dtSec = Math.max(0.004, (now - lastSkimAt) / 1000);
-          const pxPerSec = stepDist / dtSec;
-          if (pxPerSec >= 220) {
-            skimCarryDist += stepDist;
-            if (skimCarryDist >= 42) {
-              skimCarryDist = Math.min(20, skimCarryDist - 42);
-              const speedNorm = Math.max(0.05, Math.min(1, (pxPerSec - 220) / 1800));
-              const col = Math.floor(x / RIPPLE.cellWidth);
-              const row = Math.floor(y / RIPPLE.cellHeight);
-              if (typeof waves.skimmer === 'function') {
-                waves.skimmer(col, row, speedNorm);
-              }
-            }
-          } else {
-            skimCarryDist *= 0.85;
-          }
-        }
-        lastSkimX = x;
-        lastSkimY = y;
-        lastSkimAt = now;
-        auraState.x = x;
-        auraState.y = y;
-        auraState.active = true;
-        field.invalidate();
-        wakeMasterLoop();
-      };
-
-      const onLeave = () => {
-        lastSkimX = null;
-        lastSkimY = null;
-        skimCarryDist = 0;
-        if (auraState.active && field) {
-          auraState.active = false;
-          field.invalidate();
-          wakeMasterLoop();
-        }
-      };
-
-      const onDown = (evt) => {
-        if (!waves || columns <= 0 || rows <= 0) return;
-        if (backdropEl && backdropEl.getAttribute('data-dormant') === 'true') return;
-        const rect = canvas.getBoundingClientRect();
-        const x = evt.clientX - rect.left;
-        const y = evt.clientY - rect.top;
-        if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
-        waves.disturb(Math.floor(x / RIPPLE.cellWidth), Math.floor(y / RIPPLE.cellHeight));
-        if (field) field.invalidate();
-        wakeMasterLoop();
-        mascotControllers.forEach((mc) => {
-          if (!mc.rig || typeof mc.rig.notify !== 'function' || mc.host.closest('.ag-v2-stage') !== stageEl) return;
-          const hr = mc.host.getBoundingClientRect();
-          try { mc.rig.notify('ripple', { x: evt.clientX - hr.left }); } catch {}
-        });
-      };
-
-      listenTarget.addEventListener('pointermove', onMove, { passive: true });
-      listenTarget.addEventListener('pointerleave', onLeave, { passive: true });
-      listenTarget.addEventListener('pointerdown', onDown, { passive: true });
-
-      let drawnStatic = false;
-      const mountedAt = performance.now();
-
-      const ctrl = {
-        isSleeping(now = performance.now()) {
-          if (!waves || !field) return true;
-          if (backdropEl && backdropEl.getAttribute('data-dormant') === 'true') return true;
-          if (prefersReducedMotion()) return drawnStatic;
-          if (!drawnStatic) return false;
-          if (now - mountedAt < 1600) return false;
-          if (auraState.active) return false;
-          return typeof field.busy === 'function' ? !field.busy() : !waves.active();
-        },
-        step(now) {
-          if (!waves || !field) return;
-          if (backdropEl && backdropEl.getAttribute('data-dormant') === 'true') return;
-          if (ctrl.isSleeping(now)) return;
-          if (columns * rows > 4200 && now - lastDrawAt < 28) return;
-          const realDt = Math.min(0.05, Math.max(0.001, (now - lastStepAt) / 1000));
-          lastStepAt = now;
-          lastDrawAt = now;
-          const isDark = stageEl.getAttribute('data-theme') !== 'light';
-          const strength = state.tokens.prismStrength ?? 1;
-          if (glow) {
-            glow.draw(now, { dark: isDark, still: prefersReducedMotion(), prismStrength: strength });
-          }
-          if (waves.active()) waves.advance(realDt);
-          if (!drawnStatic || field.needsDraw(now, false)) {
-            field.draw(now, getRipplePalette(stageEl, auraState), false);
-            drawnStatic = true;
-          }
-        },
-        invalidate() {
-          drawnStatic = false;
-          if (field) field.invalidate();
-          if (glow) glow.invalidate();
-          wakeMasterLoop();
-        },
-        triggerLiftoffBurst(nx = 0.5, ny = 0.62) {
-          if (field && typeof field.triggerLiftoffBurst === 'function') {
-            field.triggerLiftoffBurst(nx, ny);
-          } else if (waves && columns > 0 && rows > 0) {
-            waves.disturb(Math.round(columns * nx), Math.round(rows * ny));
-          }
-          drawnStatic = false;
-          if (field) field.invalidate();
-          wakeMasterLoop();
-        },
-        triggerTideSwell() {
-          if (field && typeof field.triggerTideSwell === 'function') {
-            field.triggerTideSwell();
-            drawnStatic = false;
-            field.invalidate();
-            wakeMasterLoop();
-          }
-        },
-        getWaveState() {
-          return {
-            active: waves ? waves.active() : false,
-            sleeping: ctrl.isSleeping(),
-            auraActive: auraState.active,
-            columns,
-            rows,
-          };
-        },
-        dispose() {
-          ro.disconnect();
-          listenTarget.removeEventListener('pointermove', onMove);
-          listenTarget.removeEventListener('pointerleave', onLeave);
-          listenTarget.removeEventListener('pointerdown', onDown);
-          if (field) field.dispose();
-          if (glow) glow.dispose();
-        },
-      };
-      rippleControllers.push(ctrl);
-    });
-  }
-
-  const WB_CONV_AURA_HEIGHT_RATIO = 0.32;
-  const WB_CONV_AURA_START_MS = 1150;
-  const WB_CONV_AURA_COMPLETE_MS = 1400;
-
-  function scaleWbConvReach(fullReach) {
-    return Math.max(0.08, Math.min(0.98, +(fullReach / WB_CONV_AURA_HEIGHT_RATIO).toFixed(4)));
-  }
-
-  function syncConvAuraDomPhase() {
-    document.querySelectorAll('.ag-v2-stage-aura').forEach((el) => {
-      el.setAttribute('data-aura-phase', state.convAuraPhase);
-    });
-    const auraLabelMap = {
-      idle: 'IDLE · 0fps 休眠',
-      start: 'START · 棱镜轻涌',
-      running: 'RUNNING · 微棱镜流淌',
-      complete: 'COMPLETE · 冰雾收束',
-    };
-    const label = auraLabelMap[state.convAuraPhase] || auraLabelMap.idle;
-    document.querySelectorAll('[data-stage-aura-badge]').forEach((b) => {
-      b.setAttribute('data-stage-aura-badge', state.convAuraPhase);
-      b.textContent = label;
-    });
-  }
-
-  function computeWbConvAuraOptics(phase, phaseAt, now, dark, isRunning, prismScale) {
-    if (state.liftoffEbbAt > 0 && now - state.liftoffEbbAt < 520) {
-      const p = Math.max(0, Math.min(1, (now - state.liftoffEbbAt) / 520));
-      const ease = 1 - Math.pow(1 - p, 2.25);
-      const endStr = dark ? 0.29 : 0.62;
-      return {
-        strength: 0.92 + (endStr - 0.92) * ease,
-        reach: scaleWbConvReach(0.31 + (0.21 - 0.31) * ease),
-        prism: (0.62 + (0.19 - 0.62) * ease) * Math.max(0, Math.min(1, prismScale)),
-        surge: 0.34 * (1 - ease),
-        speed: 1.32 + (1.0 - 1.32) * ease,
-        frameMs: 16,
-      };
-    }
-    const idleStr = dark ? 0.21 : 0.52;
-    const runBase = dark ? 0.31 : 0.64;
-    const idlePrism = dark ? 0.14 : 0.26;
-    let out;
-    if (phase === 'start') {
-      const p = Math.max(0, Math.min(1, (now - phaseAt) / WB_CONV_AURA_START_MS));
-      const s = Math.sin(p * Math.PI);
-      const peakStr = dark ? 0.46 : 0.78;
-      const endStr = isRunning ? runBase : idleStr;
-      const endReach = isRunning ? 0.22 : 0.16;
-      const rawReach = p <= 0.5 ? 0.16 + (0.26 - 0.16) * s : endReach + (0.26 - endReach) * s;
-      const endPrism = isRunning ? 0.70 : idlePrism;
-      const settleEase = Math.pow(p, 2.4);
-      const endSpeed = isRunning ? 1.45 : 0.72;
-      out = {
-        strength: p <= 0.5 ? idleStr + (peakStr - idleStr) * s : endStr + (peakStr - endStr) * s,
-        reach: scaleWbConvReach(rawReach),
-        prism: p <= 0.5 ? idlePrism + (0.74 - idlePrism) * s : endPrism + (0.74 - endPrism) * s,
-        surge: Number((0.50 * (1 - 0.32 * settleEase)).toFixed(4)),
-        speed: Number((1.95 - (1.95 - endSpeed) * settleEase).toFixed(4)),
-        frameMs: 22,
-      };
-    } else if (phase === 'running') {
-      out = {
-        strength: runBase + (dark ? 0.035 : 0.045) * Math.sin(now * 0.0021),
-        reach: scaleWbConvReach(0.22),
-        prism: 0.70,
-        surge: 0.06 * Math.sin(now * 0.0024),
-        speed: 1.45,
-        frameMs: 32,
-      };
-    } else if (phase === 'complete') {
-      const p = Math.max(0, Math.min(1, (now - phaseAt) / WB_CONV_AURA_COMPLETE_MS));
-      const ease = 1 - Math.pow(1 - p, 2.1);
-      const startStr = dark ? 0.38 : 0.70;
-      const rawReach = 0.24 + (0.16 - 0.24) * ease;
-      out = {
-        strength: startStr + (idleStr - startStr) * ease,
-        reach: scaleWbConvReach(rawReach),
-        prism: 0.76 + (idlePrism - 0.76) * ease,
-        surge: -0.36 * (1 - ease * 0.85),
-        speed: 1.45 + (0.72 - 1.45) * ease,
-        frameMs: 28,
-      };
-    } else {
-      out = {
-        strength: idleStr + (dark ? 0.024 : 0.038) * Math.sin(now * 0.0018),
-        reach: scaleWbConvReach(0.16),
-        prism: idlePrism,
-        surge: 0,
-        speed: 0.72,
-        frameMs: 50,
-      };
-    }
-    out.prism *= Math.max(0, Math.min(1, prismScale));
-    return out;
-  }
-
-  function invokeWbHorizonGlow(glow, now, dark, still, opt) {
-    if (!glow) return;
-    try {
-      if (still && typeof glow.drawStaticSnapshot === 'function') {
-        glow.drawStaticSnapshot(now, dark, opt.strength, {
-          reach: opt.reach,
-          prism: opt.prism,
-          surge: opt.surge,
-          speed: opt.speed,
-          still: true,
-        });
-        return;
-      }
-      if (typeof glow.draw === 'function') {
-        glow.draw(now, dark, opt.strength, {
-          reach: opt.reach,
-          prism: opt.prism,
-          surge: opt.surge,
-          speed: opt.speed,
-          still,
-        });
-      }
-    } catch {}
-  }
-
-  function isWbConvLivingFlow() {
-    if (prefersReducedMotion() || document.hidden) return false;
-    return state.motionLevel === 'standard' || state.motionLevel === 'ultra';
-  }
-
-  function mountConvAuras() {
-    const rippleCore = globalThis.__agCsRippleCore;
-    if (!rippleCore || !state.rippleEnabled || typeof rippleCore.mountBrandHorizonGlow !== 'function') return;
-
-    document.querySelectorAll('.ag-v2-conv-glow').forEach((canvas) => {
-      const stageEl = canvas.closest('.ag-v2-stage');
-      const hostEl = canvas.closest('.ag-v2-stage-aura');
-      if (!stageEl || !hostEl) return;
-
-      const glow = rippleCore.mountBrandHorizonGlow(canvas);
-      let lastDrawAt = -Infinity;
-      let staticSleepDrawn = false;
-
-      const setup = () => {
-        const rect = hostEl.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        glow.resize(rect.width, rect.height, Math.min(window.devicePixelRatio || 1, 1) * 0.72);
-        lastDrawAt = -Infinity;
-        staticSleepDrawn = false;
-      };
-
-      setup();
-      const ro = new ResizeObserver(() => {
-        setup();
-        wakeMasterLoop();
-      });
-      ro.observe(hostEl);
-
-      const ctrl = {
-        isSleeping() {
-          if (hostEl.getAttribute('data-dormant') === 'true') return true;
-          if (isWbConvLivingFlow()) return false;
-          return staticSleepDrawn;
-        },
-        step(now, force = false) {
-          if (hostEl.getAttribute('data-dormant') === 'true') return;
-          if (state.convAuraPhase === 'start' && now - state.convAuraPhaseAt >= WB_CONV_AURA_START_MS) {
-            state.convAuraPhase = state.streamPhase === 'streaming' ? 'running' : 'idle';
-            state.convAuraPhaseAt = now;
-            staticSleepDrawn = false;
-            syncConvAuraDomPhase();
-            force = true;
-          } else if (state.convAuraPhase === 'complete' && now - state.convAuraPhaseAt >= WB_CONV_AURA_COMPLETE_MS) {
-            state.convAuraPhase = 'idle';
-            state.convAuraPhaseAt = now;
-            staticSleepDrawn = false;
-            syncConvAuraDomPhase();
-            force = true;
-          }
-
-          const allowLiving = isWbConvLivingFlow();
-          if (!allowLiving && staticSleepDrawn && !force) return;
-
-          const isDark = stageEl.getAttribute('data-theme') !== 'light';
-          const prismScale = state.tokens.prismStrength ?? 1;
-          const opt = computeWbConvAuraOptics(
-            state.convAuraPhase,
-            state.convAuraPhaseAt,
-            now,
-            isDark,
-            state.streamPhase === 'streaming',
-            prismScale
-          );
-          if (!force && allowLiving && now - lastDrawAt < opt.frameMs) return;
-          lastDrawAt = now;
-          if ((force || !allowLiving) && typeof glow.invalidate === 'function') glow.invalidate();
-          invokeWbHorizonGlow(glow, now, isDark, !allowLiving, opt);
-          if (!allowLiving) {
-            staticSleepDrawn = true;
-            hostEl.setAttribute('data-aura-sleep', '1');
-          } else {
-            staticSleepDrawn = false;
-            hostEl.removeAttribute('data-aura-sleep');
-          }
-        },
-        invalidate() {
-          lastDrawAt = -Infinity;
-          staticSleepDrawn = false;
-          if (typeof glow.invalidate === 'function') glow.invalidate();
-          wakeMasterLoop();
-        },
-        dispose() {
-          ro.disconnect();
-          if (typeof glow.dispose === 'function') glow.dispose();
-        },
-      };
-      convAuraControllers.push(ctrl);
-    });
-
-    const nowInit = performance.now();
-    for (const c of convAuraControllers) c.step(nowInit, true);
-  }
-
   function mountEffortSliders() {
     const sliderMod = globalThis.AntigravityCodexEffortSlider;
     if (!sliderMod || typeof sliderMod.mountCodexEffortSlider !== 'function') return;
@@ -3065,39 +2567,21 @@
     });
   }
 
-  function computePerfSleepSnapshot(now = performance.now()) {
-    const auraSleep =
-      convAuraControllers.length === 0 || convAuraControllers.every((c) => (typeof c.isSleeping === 'function' ? c.isSleeping(now) : true));
-    const rippleSleep =
-      rippleControllers.length === 0 || rippleControllers.every((r) => (typeof r.isSleeping === 'function' ? r.isSleeping(now) : true));
+  function computePerfSleepSnapshot() {
     const vialSleep =
       vialControllers.length === 0 || vialControllers.every((v) => (typeof v.isSleeping === 'function' ? v.isSleeping() : true));
     const crystalSleep =
       crystalControllers.length === 0 || state.activeModelId !== 'orchestrator' || state.openPopover !== 'effort';
-    const allSleep = auraSleep && rippleSleep && vialSleep && crystalSleep;
+    const allSleep = vialSleep && crystalSleep;
     return {
       allSleep,
-      auraSleeping: auraSleep,
-      rippleSleeping: rippleSleep,
       vialSleeping: vialSleep,
-      auraText: auraSleep ? 'Aura: 0fps Idle Sleep' : `Aura: Active (${state.convAuraPhase})`,
-      rippleText: rippleSleep ? 'Ripple: 0fps Idle Sleep' : 'Ripple: Active',
       vialText: vialSleep ? 'Vial: 0fps Idle Sleep' : 'Vial: Active',
     };
   }
 
-  function updatePerfSleepIndicators(now = performance.now()) {
-    const snap = computePerfSleepSnapshot(now);
-    const auraEl = document.getElementById('val-aura-sleep');
-    if (auraEl) {
-      auraEl.textContent = snap.auraText;
-      auraEl.setAttribute('data-state', snap.auraSleeping ? 'sleep' : 'active');
-    }
-    const rippleEl = document.getElementById('val-ripple-sleep');
-    if (rippleEl) {
-      rippleEl.textContent = snap.rippleText;
-      rippleEl.setAttribute('data-state', snap.rippleSleeping ? 'sleep' : 'active');
-    }
+  function updatePerfSleepIndicators() {
+    const snap = computePerfSleepSnapshot();
     const vialEl = document.getElementById('val-vial-sleep');
     if (vialEl) {
       vialEl.textContent = snap.vialText;
@@ -3128,15 +2612,13 @@
       lastFrameMs = now;
 
       if (!document.hidden && !windowBlurredLong) {
-        for (const r of rippleControllers) r.step(now);
-        for (const a of convAuraControllers) a.step(now);
         for (const v of vialControllers) v.step(dtSec);
         if (state.activeModelId === 'orchestrator' && state.openPopover === 'effort') {
           for (const c of crystalControllers) c.step(dtSec);
         }
       }
 
-      const snap = updatePerfSleepIndicators(now);
+      const snap = updatePerfSleepIndicators();
       if (snap.allSleep || document.hidden || windowBlurredLong) {
         masterSleeping = true;
         return;
@@ -3155,14 +2637,6 @@
       cancelAnimationFrame(prismRafId);
       prismRafId = 0;
     }
-    for (const ctrl of rippleControllers) {
-      try { ctrl.dispose(); } catch {}
-    }
-    rippleControllers = [];
-    for (const aura of convAuraControllers) {
-      try { aura.dispose(); } catch {}
-    }
-    convAuraControllers = [];
     for (const vial of vialControllers) {
       try { vial.dispose(); } catch {}
     }
@@ -3259,8 +2733,6 @@
     applyTokenStylesToStages();
     syncTopbarControls();
     syncInspectorControls();
-    mountRipples();
-    mountConvAuras();
     mountVials();
     mountCrystalBars();
     mountEffortSliders();
@@ -3533,7 +3005,6 @@
     });
 
     setTimeout(() => {
-      rippleControllers.forEach((ctrl) => ctrl.invalidate());
       requestAnimationFrame(syncMascotsState);
     }, 330);
   }
@@ -3687,10 +3158,6 @@
     streamTimerId = 0;
     if (state.streamPhase !== 'streaming') return;
     state.streamPhase = 'done';
-    state.convAuraPhase = 'complete';
-    state.convAuraPhaseAt = performance.now();
-    syncConvAuraDomPhase();
-    convAuraControllers.forEach((c) => c.invalidate());
     if (!state.hasToolError) {
       state.thinkingOpen = false;
     }
@@ -3708,15 +3175,11 @@
     if (needFullRender) state.scene = 'chat';
     if (state.viewMode === 'matrix') state.viewMode = 'single';
     state.streamPhase = 'streaming';
-    state.convAuraPhase = 'start';
-    state.convAuraPhaseAt = performance.now();
     state.thinkingOpen = true;
     state.streamWordProgress = 1;
     if (needFullRender) {
       withViewTransition(renderWorkbench);
     } else {
-      syncConvAuraDomPhase();
-      convAuraControllers.forEach((c) => c.invalidate());
       patchChatStreamDom({ resetProse: true });
     }
 
@@ -3730,10 +3193,6 @@
         clearInterval(streamTimerId);
         streamTimerId = 0;
         state.streamPhase = 'done';
-        state.convAuraPhase = 'complete';
-        state.convAuraPhaseAt = performance.now();
-        syncConvAuraDomPhase();
-        convAuraControllers.forEach((c) => c.invalidate());
         // 整轮回答结束后才收折思考链；报错态保持展开
         if (!state.hasToolError) {
           state.thinkingOpen = false;
@@ -3757,8 +3216,6 @@
     applyTokenStylesToStages();
     syncTopbarControls();
     syncInspectorControls();
-    for (const ctrl of rippleControllers) ctrl.invalidate();
-    for (const ctrl of convAuraControllers) ctrl.invalidate();
 
     document.querySelectorAll('[data-testid="studio-motion-tier-tabs"]').forEach((tabs) => {
       tabs.querySelectorAll('[data-wb-motion]').forEach((b) => {
@@ -3794,7 +3251,6 @@
       if (state.motionLevel !== 'ultra') setMotionLevel('ultra');
       const homeBox = document.querySelector('.ag-v2-studio-home [data-testid="agent-input-box"], [data-testid="agent-input-box"]');
       const oldRect = homeBox ? homeBox.getBoundingClientRect() : null;
-      rippleControllers.forEach((c) => c.triggerLiftoffBurst(0.5, 0.62));
 
       document.querySelectorAll('.ag-cs-liftoff-veil').forEach((n) => n.remove());
       const veil = document.createElement('div');
@@ -3811,9 +3267,6 @@
       state.scene = 'chat';
       if (state.viewMode === 'matrix') state.viewMode = 'single';
       state.openPopover = null;
-      state.liftoffEbbAt = performance.now();
-      state.convAuraPhase = 'start';
-      state.convAuraPhaseAt = state.liftoffEbbAt;
       renderWorkbench();
 
       const newBox = document.querySelector('[data-testid="agent-input-box"]');
@@ -4090,8 +3543,6 @@
         applyTokenStylesToStages();
         syncTopbarControls();
         syncInspectorControls();
-        for (const ctrl of rippleControllers) ctrl.invalidate();
-        for (const ctrl of convAuraControllers) ctrl.invalidate();
         return;
       }
 
@@ -4213,14 +3664,10 @@
         return;
       }
 
-      // 发送键：发射回弹微动效 + 点火棱镜轻涌 + 领衔宠物举钳敬礼，搭档点头
+      // 发送键：发射回弹微动效 + 领衔宠物举钳敬礼，搭档点头
       const sendBtn = evt.target.closest('[data-testid="send-button"]');
       if (sendBtn) {
         triggerAnimIcon(sendBtn, 'launch');
-        state.convAuraPhase = 'start';
-        state.convAuraPhaseAt = performance.now();
-        syncConvAuraDomPhase();
-        convAuraControllers.forEach((c) => c.invalidate());
         notifyMascots('send');
         return;
       }
@@ -4401,9 +3848,6 @@
         applyTokenStylesToStages();
         syncInspectorControls();
         actionEl.setAttribute('data-on', String(state.tokens.editorialSerif));
-      } else if (action === 'toggle-ripple') {
-        state.rippleEnabled = !state.rippleEnabled;
-        renderWorkbench();
       } else if (action === 'toggle-prism') {
         state.tokens.prismStrength = state.tokens.prismStrength > 0 ? 0 : 1;
         applyTokenStylesToStages();
@@ -4443,10 +3887,6 @@
         state.tokens[key] = parser(el.value);
         applyTokenStylesToStages();
         syncInspectorControls();
-        if (key === 'prismStrength') {
-          rippleControllers.forEach((ctrl) => ctrl.invalidate());
-          convAuraControllers.forEach((ctrl) => ctrl.invalidate());
-        }
       });
     };
     bindRange('ctrl-radius', 'radiusBase', (v) => parseInt(v, 10));
@@ -4544,14 +3984,8 @@
     if (lightPreset === 'crystal' || lightPreset === 'alabaster') state.tokens.lightPreset = lightPreset;
     if (params.get('stream') === '1' || params.get('streaming') === '1') {
       state.streamPhase = 'streaming';
-      state.convAuraPhase = 'running';
       state.thinkingOpen = true;
       state.streamWordProgress = 2;
-    }
-    const auraParam = params.get('aura');
-    if (auraParam === 'idle' || auraParam === 'start' || auraParam === 'running' || auraParam === 'complete') {
-      state.convAuraPhase = auraParam;
-      state.convAuraPhaseAt = performance.now();
     }
     const motionParam = params.get('motion');
     if (motionParam === 'off' || motionParam === 'subtle' || motionParam === 'standard' || motionParam === 'ultra') {
@@ -4593,26 +4027,6 @@
       triggerHeroDemo(kind) {
         triggerHeroDemo(kind);
         wakeMasterLoop();
-      },
-      getRippleState() {
-        return rippleControllers.map((c) => c.getWaveState());
-      },
-      getConvAuraState() {
-        return {
-          phase: state.convAuraPhase,
-          controllers: convAuraControllers.length,
-          sleeping: convAuraControllers.every((c) => (typeof c.isSleeping === 'function' ? c.isSleeping() : true)),
-        };
-      },
-      setConvAuraPhase(phase) {
-        if (phase === 'idle' || phase === 'start' || phase === 'running' || phase === 'complete') {
-          state.convAuraPhase = phase;
-          state.convAuraPhaseAt = performance.now();
-          syncConvAuraDomPhase();
-          const now = performance.now();
-          convAuraControllers.forEach((c) => c.step(now, true));
-          wakeMasterLoop();
-        }
       },
       getMascotSnapshot() {
         return mascotControllers.map((m) => m.rig.getLayoutSnapshot());

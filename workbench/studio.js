@@ -97,7 +97,6 @@ const sidebarMount = document.getElementById('st-sidebar-mount');
 const mainTopbar = document.getElementById('st-main-topbar');
 const mainPrimary = document.getElementById('st-main-primary');
 const artifactsPane = document.getElementById('st-artifacts-pane');
-const rippleBackdrop = document.getElementById('st-ripple-backdrop');
 const chatAuraLayer = document.getElementById('st-chat-aura');
 const auditBody = document.getElementById('st-audit-body');
 const revMetaEl = document.getElementById('st-rev-meta');
@@ -140,7 +139,6 @@ const state = {
   toastTimer: null,
 };
 
-let rippleCtrl = null;
 let mascotRig = null;
 let vialCtrl = null;
 let masterRaf = 0;
@@ -280,7 +278,7 @@ function pushRpcLog(label, ok, detail) {
   if (state.rpcLog.length > 18) state.rpcLog.length = 18;
 }
 
-/* ── Code 专属物理渲染循环（0fps 休眠：ripple + vial） ──────────────────── */
+/* ── Code 专属物理渲染循环（0fps 休眠：vial） ──────────────────── */
 function wakeMasterLoop() {
   if (masterRaf || document.hidden || state.motionLevel === 'off') return;
   lastFrameAt = performance.now();
@@ -293,10 +291,6 @@ function wakeMasterLoop() {
     lastFrameAt = now;
     let keepRunning = false;
 
-    if (rippleCtrl && !rippleCtrl.isSleeping(now)) {
-      rippleCtrl.step(now);
-      keepRunning = true;
-    }
     if (vialCtrl && !vialCtrl.isSleeping()) {
       vialCtrl.step(dtSec);
       keepRunning = true;
@@ -311,87 +305,13 @@ function wakeMasterLoop() {
   masterRaf = requestAnimationFrame(tick);
 }
 
-function getRipplePalette(aura) {
-  const isDark = stageEl.getAttribute('data-theme') !== 'light';
-  const cs = getComputedStyle(stageEl);
-  const ink = (cs.getPropertyValue('--ag-v2-ripple-ink') || '').trim() || (isDark ? 'rgb(146,148,156)' : 'rgb(85,102,130)');
-  const wave = (cs.getPropertyValue('--ag-v2-ripple-wave') || '').trim() || (isDark ? 'rgb(214,218,228)' : 'rgb(37,99,235)');
-  const fontFamily = (cs.getPropertyValue('--ag-v2-font-mono') || '').trim() || 'monospace';
-  return { dark: isDark, ink, wave, fontFamily, aura };
-}
-
-function mountRippleBackdrop() {
-  const rippleCore = globalThis.__agCsRippleCore;
-  if (!rippleCore || !rippleBackdrop) return;
-  const canvas = rippleBackdrop.querySelector('.ag-cs-ripple-canvas');
-  const glowCanvas = rippleBackdrop.querySelector('.ag-v2-brand-glow');
+function bindChatAuraParallax() {
   const listenTarget = document.getElementById('st-main-shell');
-  if (!canvas || !listenTarget) return;
-
-  const { RIPPLE, createWaveField, createGlyphField } = rippleCore;
-  let waves = null;
-  let field = null;
-  const glow =
-    glowCanvas && typeof rippleCore.mountBrandHorizonGlow === 'function'
-      ? rippleCore.mountBrandHorizonGlow(glowCanvas)
-      : null;
-
-  let columns = 0;
-  let rows = 0;
-  let lastDrawAt = 0;
-  let lastStepAt = performance.now();
-  let lastSkimX = null;
-  let lastSkimY = null;
-  let lastSkimAt = 0;
-  let skimCarryDist = 0;
-  let drawnStatic = false;
-  const mountedAt = performance.now();
-  const auraState = { x: 0, y: 0, active: false };
-
-  const updateCalmZones = () => {
-    if (!field || typeof field.setCalmZones !== 'function') return;
-    const greet = mainPrimary.querySelector('[data-testid="home-greeting"]');
-    if (!greet) {
-      field.setCalmZones([]);
-      return;
-    }
-    const c = canvas.getBoundingClientRect();
-    const g = greet.getBoundingClientRect();
-    if (!c.width || !g.width) return;
-    field.setCalmZones([
-      { x: g.left - c.left - 28, y: g.top - c.top - 14, w: g.width + 56, h: g.height + 28 },
-    ]);
-  };
-
-  const setup = () => {
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    columns = Math.max(16, Math.floor(rect.width / RIPPLE.cellWidth));
-    rows = Math.max(8, Math.floor(rect.height / RIPPLE.cellHeight));
-    canvas.width = Math.max(1, Math.round(columns * RIPPLE.cellWidth));
-    canvas.height = Math.max(1, Math.round(rows * RIPPLE.cellHeight));
-    if (glow) glow.resize(rect.width, rect.height, Math.min(window.devicePixelRatio || 1, 1.5));
-    if (field) field.dispose(true);
-    waves = createWaveField(columns, rows);
-    field = createGlyphField(canvas, columns, rows, waves);
-    waves.disturb(Math.floor(columns * 0.24), Math.floor(rows * 0.34));
-    waves.disturb(Math.floor(columns * 0.78), Math.floor(rows * 0.66));
-    drawnStatic = false;
-    updateCalmZones();
-    wakeMasterLoop();
-  };
-
-  setup();
-  if (typeof ResizeObserver === 'function') {
-    const ro = new ResizeObserver(setup);
-    ro.observe(canvas);
-  }
-
-  // Chat 氛围光轻视差 + Code 水波纹 skimmer
+  if (!listenTarget || !chatAuraLayer) return;
   listenTarget.addEventListener(
     'pointermove',
     (evt) => {
-      if (state.motionLevel !== 'off' && chatAuraLayer && chatAuraLayer.getAttribute('data-phase') !== 'off') {
+      if (state.motionLevel !== 'off' && chatAuraLayer.getAttribute('data-phase') !== 'off') {
         const mr = listenTarget.getBoundingClientRect();
         if (mr.width > 0 && mr.height > 0) {
           const nx = ((evt.clientX - mr.left) / mr.width - 0.5) * 14;
@@ -399,100 +319,9 @@ function mountRippleBackdrop() {
           chatAuraLayer.style.transform = `translate3d(${nx.toFixed(1)}px, ${ny.toFixed(1)}px, 0)`;
         }
       }
-      if (!field || rippleBackdrop.getAttribute('data-dormant') === 'true') return;
-      const rect = canvas.getBoundingClientRect();
-      const x = evt.clientX - rect.left;
-      const y = evt.clientY - rect.top;
-      if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
-        lastSkimX = null;
-        lastSkimY = null;
-        skimCarryDist = 0;
-        if (auraState.active) {
-          auraState.active = false;
-          field.invalidate();
-          wakeMasterLoop();
-        }
-        return;
-      }
-      const now = performance.now();
-      if (lastSkimX !== null && lastSkimY !== null && waves) {
-        const stepDist = Math.hypot(x - lastSkimX, y - lastSkimY);
-        const dtSec = Math.max(0.004, (now - lastSkimAt) / 1000);
-        const pxPerSec = stepDist / dtSec;
-        if (pxPerSec >= 220) {
-          skimCarryDist += stepDist;
-          if (skimCarryDist >= 42) {
-            skimCarryDist = Math.min(20, skimCarryDist - 42);
-            const speedNorm = Math.max(0.05, Math.min(1, (pxPerSec - 220) / 1800));
-            if (typeof waves.skimmer === 'function') {
-              waves.skimmer(Math.floor(x / RIPPLE.cellWidth), Math.floor(y / RIPPLE.cellHeight), speedNorm);
-            }
-          }
-        } else {
-          skimCarryDist *= 0.85;
-        }
-      }
-      lastSkimX = x;
-      lastSkimY = y;
-      lastSkimAt = now;
-      auraState.x = x;
-      auraState.y = y;
-      auraState.active = true;
-      field.invalidate();
-      wakeMasterLoop();
     },
     { passive: true }
   );
-
-  listenTarget.addEventListener(
-    'pointerdown',
-    (evt) => {
-      if (!waves || columns <= 0 || rows <= 0) return;
-      if (rippleBackdrop.getAttribute('data-dormant') === 'true') return;
-      const rect = canvas.getBoundingClientRect();
-      const x = evt.clientX - rect.left;
-      const y = evt.clientY - rect.top;
-      if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
-      waves.disturb(Math.floor(x / RIPPLE.cellWidth), Math.floor(y / RIPPLE.cellHeight));
-      if (field) field.invalidate();
-      wakeMasterLoop();
-      if (mascotRig && typeof mascotRig.notify === 'function') mascotRig.notify('ripple');
-    },
-    { passive: true }
-  );
-
-  rippleCtrl = {
-    isSleeping(now = performance.now()) {
-      if (!waves || !field) return true;
-      if (rippleBackdrop.getAttribute('data-dormant') === 'true') return true;
-      if (!drawnStatic) return false;
-      if (now - mountedAt < 1600) return false;
-      if (auraState.active) return false;
-      return typeof field.busy === 'function' ? !field.busy() : !waves.active();
-    },
-    step(now) {
-      if (!waves || !field) return;
-      if (rippleBackdrop.getAttribute('data-dormant') === 'true') return;
-      if (columns * rows > 4200 && now - lastDrawAt < 28) return;
-      const realDt = Math.min(0.05, Math.max(0.001, (now - lastStepAt) / 1000));
-      lastStepAt = now;
-      lastDrawAt = now;
-      const isDark = stageEl.getAttribute('data-theme') !== 'light';
-      if (glow) glow.draw(now, { dark: isDark, still: false, prismStrength: 1 });
-      if (waves.active()) waves.advance(realDt);
-      if (!drawnStatic || field.needsDraw(now, false)) {
-        field.draw(now, getRipplePalette(auraState), false);
-        drawnStatic = true;
-      }
-    },
-    invalidate() {
-      drawnStatic = false;
-      updateCalmZones();
-      if (field) field.invalidate();
-      if (glow) glow.invalidate();
-      wakeMasterLoop();
-    },
-  };
 }
 
 function disposeMascot() {
@@ -574,15 +403,10 @@ function syncAmbientAuraLayer() {
   if (snap.activeMode === 'code') {
     chatAuraLayer.setAttribute('data-phase', 'off');
     chatAuraLayer.style.transform = '';
-    if (rippleBackdrop) {
-      rippleBackdrop.setAttribute('data-dormant', snap.currentView === '/' ? 'false' : 'true');
-      if (snap.currentView === '/' && rippleCtrl) requestAnimationFrame(() => rippleCtrl.invalidate());
-    }
     return;
   }
 
-  // Chat 模式：彻底关闭字符海波浪，开启对应空间色调的动态呼吸环境氛围光
-  if (rippleBackdrop) rippleBackdrop.setAttribute('data-dormant', 'true');
+  // Chat 模式：开启对应空间色调的动态呼吸环境氛围光
   if (snap.currentView === '/') {
     const kind = snap.chatDraft.kind === 'spark' ? 'spark' : 'knowledge';
     chatAuraLayer.setAttribute('data-space-kind', kind);
@@ -725,7 +549,6 @@ function applyThemePreset(preset) {
   for (let i = 0; i < btns.length; i++) {
     btns[i].setAttribute('data-active', btns[i].getAttribute('data-st-preset') === preset ? '1' : '0');
   }
-  if (rippleCtrl) rippleCtrl.invalidate();
   if (vialCtrl) vialCtrl.impulse(0.6);
 }
 
@@ -2958,7 +2781,6 @@ function renderMainCanvas() {
     stack.appendChild(buildCodePrismComposerDock());
     scrollArea.appendChild(stack);
     mainPrimary.appendChild(scrollArea);
-    if (rippleCtrl) requestAnimationFrame(() => rippleCtrl.invalidate());
     return;
   }
 
@@ -3169,6 +2991,6 @@ function bindGlobalEvents() {
   });
 }
 
-mountRippleBackdrop();
+bindChatAuraParallax();
 bindGlobalEvents();
 void fetchInitialState();

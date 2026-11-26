@@ -1393,11 +1393,19 @@
       const modelBtn = qs(card, '[data-testid="model-selector-trigger"]'), mInfo = modelGlyphCtl.syncModelGlyphOnButton(modelBtn);
       if (mInfo && !inSubCard) {
         const cleanLbl = modelGlyphCtl.readButtonLabelWithoutGlyph(modelBtn);
-        const paneCamp = resolveUiModelCamp(mInfo, cleanLbl);
-        if (isPrimary) { primaryModelInfo = mInfo; primaryModelCamp = paneCamp; }
+        const paneBrand = mInfo.brand || 'gemini';
+        const uiCamp = resolveUiModelCamp(mInfo, cleanLbl);
+        if (isPrimary) { primaryModelInfo = mInfo; primaryModelCamp = uiCamp; }
         const cardCv = cl(card, S_CV), cardPane = cl(card, '[data-tiling-pane]');
-        if (cardCv) { setAttrIfChanged(cardCv, 'data-ag-cs-pane-camp', paneCamp); paneModelMap.set(cardCv, mInfo); }
-        if (cardPane) setAttrIfChanged(cardPane, 'data-ag-cs-pane-camp', paneCamp);
+        if (cardCv) {
+          setAttrIfChanged(cardCv, 'data-ag-cs-pane-camp', paneBrand);
+          setAttrIfChanged(cardCv, 'data-ag-ui-camp', uiCamp);
+          paneModelMap.set(cardCv, mInfo);
+        }
+        if (cardPane) {
+          setAttrIfChanged(cardPane, 'data-ag-cs-pane-camp', paneBrand);
+          setAttrIfChanged(cardPane, 'data-ag-ui-camp', uiCamp);
+        }
         if (cleanLbl) {
           const normLbl = modelGlyphCtl.normalizeModelEffortLabel ? modelGlyphCtl.normalizeModelEffortLabel(cleanLbl) : cleanLbl, modelSig = `${mInfo.brand}:${normLbl.toLowerCase()}`;
           const cardCid = ga(cardCv, 'data-cascade-id') || ga(cl(card, '[data-cascade-id]'), 'data-cascade-id') || '';
@@ -3081,7 +3089,7 @@
         const a = 'data-ag-cs-' + s;
         qa(D, `[${a}]`).forEach((e) => ra(e, a));
       }
-      for (const a of ['data-has-sep', 'data-pv-warn', 'data-ag-sp-running']) qa(D, `[${a}]`).forEach((e) => ra(e, a));
+      for (const a of ['data-has-sep', 'data-pv-warn', 'data-ag-sp-running', 'data-ag-ui-camp']) qa(D, `[${a}]`).forEach((e) => ra(e, a));
       qa(D, '#ag-prism-settings-v101-css,#ag-prism-studio-v101-css,#ag-prism-omni-css,#ag-prism-motion-off-css,#ag-prism-wallpaper-root,#ag-prism-wallpaper-css,#ag-prism-suggester-css,.ag-omni-dock,.ag-omni-menu,.ag-prism-omni-menu,.ag-prism-omni-pane,.ag-cs-ctx-menu,.ag-cs-ctx-toast,.ag-cs-sb-more-wrap,[data-ag-prism-omni-owned="1"],.ag-cs-home-panel,.ag-cs-home-panel-seat,.ag-cs-liftoff-veil,.ag-cs-sidebar-glide-pill,.ag-cs-pill-glide,.ag-cs-code-fold-btn,.ag-cs-nav-outline-popover,.ag-cs-model-glyph,.ag-cs-panel-row-glyph,[data-testid="orchestrator-effort-bar"],.ag-cs-thinking-spark,.ag-cs-orbital-backdrop,.ag-cs-perf-backdrop,.ag-v2-habitat-prop,#' + SETTINGS_SEC_ID).forEach((e) => e.remove());
       const html = de();
       if (html) {
