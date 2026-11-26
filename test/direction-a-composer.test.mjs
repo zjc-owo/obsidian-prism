@@ -4,7 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
-import { findChromiumBinary, runInHeadlessChromium, shouldRequireBrowser, toRgb } from './helpers/chromium.mjs';
+import {
+  buildDisableTransitionsHelper,
+  findChromiumBinary,
+  runInHeadlessChromium,
+  shouldRequireBrowser,
+  toRgb,
+} from './helpers/chromium.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -683,6 +689,7 @@ test(
     const i18nCoreSrc = fs.readFileSync(path.join(ROOT, 'i18n-core.js'), 'utf8');
 
     const evalScript = `(async () => {
+      ${buildDisableTransitionsHelper('disableTransitions')}
       const styleEl = document.createElement('style');
       styleEl.id = 'ag-prism-css';
       styleEl.textContent = ${JSON.stringify(styleCss)};
@@ -756,6 +763,7 @@ test(
 
       const host = document.getElementById('ag-prism-pulse-bar');
       const sr = host.shadowRoot;
+      disableTransitions(document, sr);
       const sChip = sr.querySelector('[data-card="speed"]');
       const xChip = sr.querySelector('[data-card="context"]');
       xChip.click();
@@ -763,6 +771,7 @@ test(
       await bInst.sync();
 
       const readTheme = () => {
+        disableTransitions(document, sr);
         const xCard = sr.getElementById('context-card');
         const track = sr.getElementById('context-track');
         const fill = sr.getElementById('context-fill');
@@ -776,6 +785,7 @@ test(
         return {
           barButtons: sr.querySelectorAll('.bar button').length,
           speedColor: cs(sChip).color,
+          speedTransitionDuration: cs(sChip).transitionDuration,
           speedFontSize: cs(sChip).fontSize,
           speedNum: cs(sChip).fontVariantNumeric,
           pillHeight: cs(xChip).height,
@@ -816,14 +826,12 @@ test(
       snap = { ...snap, speed: { ...snap.speed, context: { ...snap.speed.context, usedTokens: 419840, usedFraction: 0.82 } } };
       await window.__agPrismTelemetry.refresh();
       await bInst.sync();
-      await new Promise((r) => setTimeout(r, 40));
       const darkWarn = readTheme();
 
       // C2: Critical state (88%) in dark
       snap = { ...snap, speed: { ...snap.speed, context: { ...snap.speed.context, usedTokens: 450560, usedFraction: 0.88 } } };
       await window.__agPrismTelemetry.refresh();
       await bInst.sync();
-      await new Promise((r) => setTimeout(r, 40));
       const darkCrit = readTheme();
 
       // Switch to Light theme (check normal, warn, crit)
@@ -832,19 +840,16 @@ test(
       snap = { ...snap, speed: { ...snap.speed, context: { ...snap.speed.context, usedTokens: 238100, usedFraction: 0.46 } } };
       await window.__agPrismTelemetry.refresh();
       await bInst.sync();
-      await new Promise((r) => setTimeout(r, 200));
       const light = readTheme();
 
       snap = { ...snap, speed: { ...snap.speed, context: { ...snap.speed.context, usedTokens: 419840, usedFraction: 0.82 } } };
       await window.__agPrismTelemetry.refresh();
       await bInst.sync();
-      await new Promise((r) => setTimeout(r, 40));
       const lightWarn = readTheme();
 
       snap = { ...snap, speed: { ...snap.speed, context: { ...snap.speed.context, usedTokens: 450560, usedFraction: 0.88 } } };
       await window.__agPrismTelemetry.refresh();
       await bInst.sync();
-      await new Promise((r) => setTimeout(r, 40));
       const lightCrit = readTheme();
 
       // A3: Narrow 2-tier pulse bar collapse via data-ag-ui-tier
@@ -923,6 +928,7 @@ test(
       window.agPulseHost = { getMetrics: async () => snap };
       const extBridge = window.__agCsPulseVialBridge.mountPulseVialBridge({ win: window, doc: document, autoPoll: false, allowMultiple: true });
       await extBridge.sync();
+      disableTransitions(document, extSr);
       const extVis = {
         nativeHeroDisplay: getComputedStyle(hero).display,
         nativeHeroRowDisplay: getComputedStyle(heroRow).display,
@@ -952,6 +958,7 @@ test(
     assert.deepEqual(toRgb(out.dark.qLowFillBg), [226, 163, 54], 'Low quota (<=15%) bar uses dark --ag-ui-warn (#E2A336)');
     assert.deepEqual(toRgb(out.dark.qLowMetaColor), [226, 163, 54], 'Low quota (<=15%) right text uses dark --ag-ui-warn (#E2A336)');
     assert.deepEqual(toRgb(out.dark.speedColor), [142, 142, 151]);
+    assert.equal(out.dark.speedTransitionDuration, '0s');
     assert.equal(out.dark.subFontSize, '12px');
     assert.deepEqual(toRgb(out.dark.subColor), [142, 142, 151]);
 
@@ -974,6 +981,7 @@ test(
     assert.deepEqual(toRgb(out.light.qLowFillBg), [168, 98, 0], 'Light low quota (<=15%) bar uses --ag-ui-warn (#A86200)');
     assert.deepEqual(toRgb(out.light.qLowMetaColor), [168, 98, 0], 'Light low quota (<=15%) text uses --ag-ui-warn (#A86200)');
     assert.deepEqual(toRgb(out.light.speedColor), [107, 107, 116]);
+    assert.equal(out.light.speedTransitionDuration, '0s');
 
     assert.deepEqual(toRgb(out.lightWarn.ringFillStroke), [168, 98, 0], 'Light warn ring uses --ag-ui-warn (#A86200)');
     assert.deepEqual(toRgb(out.lightWarn.pillPctColor), [168, 98, 0], 'Light warn pill % uses --ag-ui-warn (#A86200)');

@@ -7,6 +7,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import {
+  buildDisableTransitionsHelper,
   findChromiumBinary,
   shouldRequireBrowser,
   runInHeadlessChromium,
@@ -284,9 +285,11 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
   }
   const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   const script = `(() => {
+    ${buildDisableTransitionsHelper('disableTransitions')}
     const style = document.createElement('style');
     style.textContent = ${JSON.stringify(css)};
     document.head.appendChild(style);
+    const restoreTransitions = disableTransitions(document);
 
     const probe = document.createElement('div');
     probe.style.backgroundColor = 'var(--ag-ui-bg)';
@@ -311,7 +314,6 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
     p2Probe.style.backgroundColor = 'var(--ag-ui-accent-soft)';
     const p2Spark = document.createElement('span');
     p2Spark.className = 'ag-cs-thinking-spark';
-    p2Spark.style.transition = 'none';
     p2.appendChild(p2Probe);
     p2.appendChild(p2Spark);
     document.body.appendChild(p2);
@@ -379,6 +381,7 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
     const lightP1 = { accent: getComputedStyle(p1Probe).color, soft: getComputedStyle(p1Probe).backgroundColor };
     const lightP2 = { accent: getComputedStyle(p2Probe).color, soft: getComputedStyle(p2Probe).backgroundColor, spark: getComputedStyle(p2Spark).color };
 
+    restoreTransitions();
     const runningRow = document.createElement('div');
     runningRow.setAttribute('data-ag-cs-row-running', '1');
     body.appendChild(runningRow);

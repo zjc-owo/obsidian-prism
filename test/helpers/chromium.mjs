@@ -98,6 +98,109 @@ export function toAlpha(cssColor) {
   return NaN;
 }
 
+export const DISABLE_TRANSITIONS_ATTR = 'data-ag-test-disable-transitions';
+
+export const DISABLE_TRANSITIONS_CSS =
+  '*,*::before,*::after,' +
+  '*:not(#__ag_nt0):not(#__ag_nt1):not(#__ag_nt2),' +
+  '*:not(#__ag_nt0):not(#__ag_nt1):not(#__ag_nt2)::before,' +
+  '*:not(#__ag_nt0):not(#__ag_nt1):not(#__ag_nt2)::after{' +
+  'transition:none!important;' +
+  'transition-duration:0s!important;' +
+  'transition-delay:0s!important;' +
+  'animation:none!important;' +
+  'animation-duration:0s!important;' +
+  'animation-delay:0s!important;' +
+  '}';
+
+export const DISABLE_TRANSITIONS_SHADOW_CSS =
+  ':host,:host::before,:host::after,' +
+  ':host(:not(#__ag_nt0):not(#__ag_nt1):not(#__ag_nt2)),' +
+  ':host(:not(#__ag_nt0):not(#__ag_nt1):not(#__ag_nt2))::before,' +
+  ':host(:not(#__ag_nt0):not(#__ag_nt1):not(#__ag_nt2))::after{' +
+  'transition:none!important;' +
+  'transition-duration:0s!important;' +
+  'transition-delay:0s!important;' +
+  'animation:none!important;' +
+  'animation-duration:0s!important;' +
+  'animation-delay:0s!important;' +
+  '}' +
+  DISABLE_TRANSITIONS_CSS;
+
+export function buildDisableTransitionsHelper(fnName = 'disableTransitions') {
+  return `const ${fnName} = (...roots) => {
+    const ATTR = ${JSON.stringify(DISABLE_TRANSITIONS_ATTR)};
+    const DOC_CSS = ${JSON.stringify(DISABLE_TRANSITIONS_CSS)};
+    const SHADOW_CSS = ${JSON.stringify(DISABLE_TRANSITIONS_SHADOW_CSS)};
+    const targets = new Set();
+    const visit = (root) => {
+      if (!root) return;
+      if (root.nodeType === 9) {
+        targets.add(root);
+        for (const el of root.querySelectorAll ? root.querySelectorAll('*') : []) {
+          if (el.shadowRoot) visit(el.shadowRoot);
+        }
+        return;
+      }
+      if (typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot) {
+        targets.add(root);
+        for (const el of root.querySelectorAll ? root.querySelectorAll('*') : []) {
+          if (el.shadowRoot) visit(el.shadowRoot);
+        }
+        return;
+      }
+      if (root.shadowRoot) {
+        visit(root.shadowRoot);
+        return;
+      }
+      if (root.ownerDocument) targets.add(root.ownerDocument);
+    };
+    if (roots.length === 0) visit(document);
+    else for (const r of roots) visit(r);
+    const created = [];
+    for (const root of targets) {
+      const isShadow = typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot;
+      const container = isShadow ? root : (root.head || root.documentElement);
+      if (!container) continue;
+      let styleEl = null;
+      for (const child of container.children || []) {
+        if (child.tagName === 'STYLE' && child.getAttribute(ATTR) === '1') {
+          styleEl = child;
+          break;
+        }
+      }
+      if (!styleEl) {
+        const doc = root.ownerDocument || (root.nodeType === 9 ? root : document);
+        styleEl = doc.createElement('style');
+        styleEl.setAttribute(ATTR, '1');
+        styleEl.textContent = isShadow ? SHADOW_CSS : DOC_CSS;
+        container.appendChild(styleEl);
+        created.push(styleEl);
+      } else if (container.lastElementChild !== styleEl) {
+        container.appendChild(styleEl);
+      }
+    }
+    if (document.documentElement) void document.documentElement.offsetHeight;
+    for (const root of targets) {
+      if (root.host) void root.host.offsetHeight;
+      try {
+        if (typeof root.getAnimations === 'function') {
+          for (const anim of root.getAnimations()) {
+            try { anim.finish(); } catch { try { anim.cancel(); } catch {} }
+          }
+        }
+      } catch {}
+    }
+    if (document.documentElement) void document.documentElement.offsetHeight;
+    return () => {
+      for (const el of created) {
+        try { el.remove(); } catch {}
+      }
+      if (document.documentElement) void document.documentElement.offsetHeight;
+    };
+  };`;
+}
+
 export async function runInHeadlessChromium(evalFnSource, chromeBin, { launchTimeoutMs = 12000, requestTimeoutMs = 8000, onCdp = null } = {}) {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-dir-a-chrome-'));
   const proc = spawn(

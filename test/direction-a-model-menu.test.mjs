@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import {
+  buildDisableTransitionsHelper,
   findChromiumBinary,
   shouldRequireBrowser,
   runInHeadlessChromium,
@@ -1408,12 +1409,14 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     '.group:hover .can-hover\\:group-hover\\:flex,.group[data-highlighted] .can-hover\\:group-data-\\[highlighted\\]\\:flex,.group:focus .can-hover\\:group-focus\\:flex{display:flex;}',
   ].join('\n');
   const evalScript = `(() => {
+    ${buildDisableTransitionsHelper('disableTransitions')}
     const hostStyle = document.createElement('style');
     hostStyle.textContent = ${JSON.stringify(hostCanHoverCss)};
     document.head.appendChild(hostStyle);
     const style = document.createElement('style');
-    style.textContent = ${JSON.stringify(css + '\n*,*::before,*::after{transition:none !important;animation:none !important;}')};
+    style.textContent = ${JSON.stringify(css)};
     document.head.appendChild(style);
+    disableTransitions(document);
 
     const html = document.documentElement;
     html.setAttribute('data-ag-cs-style', '1');
@@ -1796,6 +1799,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
           bg: tCs.backgroundColor,
           borderWidth: tCs.borderTopWidth,
           borderColor: tCs.borderTopColor,
+          transitionDuration: tCs.transitionDuration,
           shadow: tCs.boxShadow,
           subColor: subCs.color,
           subFontSize: subCs.fontSize,
@@ -1942,6 +1946,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(res.unmountedHoverChevDisplay, 'flex', 'Host native can-hover swap shows chevron on highlight after unmount');
   assert.notEqual(res.l2ChevDisplayUnready, 'none', 'L2 planner chevron must restore after unmount');
   assert.equal(d.trigger.height, '32px');
+  assert.equal(d.trigger.transitionDuration, '0s', 'Shared disableTransitions helper must override !important trigger transitions');
   assert.equal(d.trigger.borderWidth, '1px');
   assert.equal(toAlpha(d.trigger.bg), 0, 'Model trigger button must have transparent background');
   assert.equal(d.trigger.shadow, 'none');
