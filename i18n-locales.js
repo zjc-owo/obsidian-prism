@@ -1731,6 +1731,16 @@
       'Principal {0} · Sous({1}) {2}',
       'Haupt {0} · Sub({1}) {2}',
     ],
+    composerSubagentCountTpl: [
+      '子代理 · {0}',
+      '子代理 · {0}',
+      'Subagents · {0}',
+      'サブ · {0}',
+      '서브 · {0}',
+      'Sub · {0}',
+      'Sous · {0}',
+      'Sub · {0}',
+    ],
     composerCompactBtn: [
       '使用 /compact 压缩上下文',
       '使用 /compact 壓縮上下文',

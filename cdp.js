@@ -12203,7 +12203,6 @@ const REMOVE_EXPRESSION = `(() => {
     'data-pv-warn',
     'data-pv-crit',
     'data-ag-ui-tier',
-    'data-t',
     'data-ag-inline-diff-open',
     'data-ag-inline-diff-host',
     'data-ag-sb-more-hidden',

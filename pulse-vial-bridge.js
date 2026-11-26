@@ -21,18 +21,18 @@
   // 8-language fallback strings aligned with i18n-locales.js UI_TABLE (yue -> zh-CN)
   const STR_KEYS = [
     'ctxTitle', 'ctxAriaTpl', 'quota5hTitle', 'quotaWeeklyTitle', 'quotaLeftTpl', 'cacheHitTpl',
-    'resetInTpl', 'resetSoon', 'weeklyTpl', 'subagentTpl', 'compactBtn', 'compactInserted',
+    'resetInTpl', 'resetSoon', 'weeklyTpl', 'subagentTpl', 'subagentCountTpl', 'compactBtn', 'compactInserted',
     'compactCopied', 'speedTitle', 'speedTpsLabel', 'speedTtftLabel', 'speedModelLabel', 'quotaFallback',
   ];
   const FALLBACK_ROWS = {
-    'zh-CN': ['上下文', '上下文已用 {0}%', '5 小时额度', '周额度', '剩 {0}%', '缓存命中 {0}%', '{0}后重置', '即将重置', '本周剩 {0}%', '主会话 {0} · 子代理({1}) {2}', '使用 /compact 压缩上下文', '已填入 /compact', '已复制 /compact', '生成速度', '输出速度', '首字延迟', '当前模型', '模型配额'],
-    'zh-TW': ['上下文', '上下文已用 {0}%', '5 小時額度', '週額度', '剩 {0}%', '快取命中 {0}%', '{0}後重設', '即將重設', '本週剩 {0}%', '主會話 {0} · 子代理({1}) {2}', '使用 /compact 壓縮上下文', '已填入 /compact', '已複製 /compact', '生成速度', '輸出速度', '首字延遲', '目前模型', '模型配額'],
-    en: ['Context', 'Context used {0}%', '5-hour quota', 'Weekly quota', '{0}% left', 'Cache hit {0}%', 'resets in {0}', 'Resetting soon', 'Weekly {0}% left', 'Main {0} · Subagents({1}) {2}', 'Compact context (/compact)', 'Inserted /compact', 'Copied /compact', 'Generation speed', 'Speed', 'TTFT', 'Active model', 'Quota'],
-    ja: ['コンテキスト', 'コンテキスト使用率 {0}%', '5時間クォータ', '週間クォータ', '残り {0}%', 'キャッシュ命中 {0}%', '{0}後にリセット', 'まもなくリセット', '今週残り {0}%', 'メイン {0} · サブ({1}) {2}', '/compact でコンテキストを圧縮', '/compact を入力済み', '/compact をコピー済み', '生成速度', '速度', '初回応答', '現在のモデル', 'クォータ'],
-    ko: ['컨텍스트', '컨텍스트 사용량 {0}%', '5시간 할당량', '주간 할당량', '남음 {0}%', '캐시 적중 {0}%', '{0} 후 초기화', '곧 초기화', '이번 주 남음 {0}%', '메인 {0} · 서브({1}) {2}', '/compact로 컨텍스트 압축', '/compact 입력됨', '/compact 복사됨', '생성 속도', '속도', '첫 토큰 지연', '현재 모델', '할당량'],
-    es: ['Contexto', 'Contexto usado {0}%', 'Cuota de 5 horas', 'Cuota semanal', '{0}% restante', 'Caché {0}%', 'reinicio en {0}', 'Pronto', 'Semanal {0}% restante', 'Principal {0} · Sub({1}) {2}', 'Compactar contexto (/compact)', '/compact insertado', '/compact copiado', 'Velocidad', 'Velocidad', 'TTFT', 'Modelo activo', 'Cuota'],
-    fr: ['Contexte', 'Contexte utilisé {0}%', 'Quota 5 heures', 'Quota hebdo', '{0} % restant', 'Cache {0} %', 'reset dans {0}', 'Bientôt', 'Semaine {0} % restant', 'Principal {0} · Sous({1}) {2}', 'Compacter le contexte (/compact)', '/compact inséré', '/compact copié', 'Débit', 'Débit', 'TTFT', 'Modèle actif', 'Quota'],
-    de: ['Kontext', 'Kontext belegt {0}%', '5-Stunden-Kontingent', 'Wochenkontingent', '{0}% übrig', 'Cache-Treffer {0}%', 'Reset in {0}', 'Bald', 'Woche {0}% übrig', 'Haupt {0} · Sub({1}) {2}', 'Kontext komprimieren (/compact)', '/compact eingefügt', '/compact kopiert', 'Geschwindigkeit', 'Rate', 'TTFT', 'Aktives Modell', 'Kontingent'],
+    'zh-CN': ['上下文', '上下文已用 {0}%', '5 小时额度', '周额度', '剩 {0}%', '缓存命中 {0}%', '{0}后重置', '即将重置', '本周剩 {0}%', '主会话 {0} · 子代理({1}) {2}', '子代理 · {0}', '使用 /compact 压缩上下文', '已填入 /compact', '已复制 /compact', '生成速度', '输出速度', '首字延迟', '当前模型', '模型配额'],
+    'zh-TW': ['上下文', '上下文已用 {0}%', '5 小時額度', '週額度', '剩 {0}%', '快取命中 {0}%', '{0}後重設', '即將重設', '本週剩 {0}%', '主會話 {0} · 子代理({1}) {2}', '子代理 · {0}', '使用 /compact 壓縮上下文', '已填入 /compact', '已複製 /compact', '生成速度', '輸出速度', '首字延遲', '目前模型', '模型配額'],
+    en: ['Context', 'Context used {0}%', '5-hour quota', 'Weekly quota', '{0}% left', 'Cache hit {0}%', 'resets in {0}', 'Resetting soon', 'Weekly {0}% left', 'Main {0} · Subagents({1}) {2}', 'Subagents · {0}', 'Compact context (/compact)', 'Inserted /compact', 'Copied /compact', 'Generation speed', 'Speed', 'TTFT', 'Active model', 'Quota'],
+    ja: ['コンテキスト', 'コンテキスト使用率 {0}%', '5時間クォータ', '週間クォータ', '残り {0}%', 'キャッシュ命中 {0}%', '{0}後にリセット', 'まもなくリセット', '今週残り {0}%', 'メイン {0} · サブ({1}) {2}', 'サブ · {0}', '/compact でコンテキストを圧縮', '/compact を入力済み', '/compact をコピー済み', '生成速度', '速度', '初回応答', '現在のモデル', 'クォータ'],
+    ko: ['컨텍스트', '컨텍스트 사용량 {0}%', '5시간 할당량', '주간 할당량', '남음 {0}%', '캐시 적중 {0}%', '{0} 후 초기화', '곧 초기화', '이번 주 남음 {0}%', '메인 {0} · 서브({1}) {2}', '서브 · {0}', '/compact로 컨텍스트 압축', '/compact 입력됨', '/compact 복사됨', '생성 속도', '속도', '첫 토큰 지연', '현재 모델', '할당량'],
+    es: ['Contexto', 'Contexto usado {0}%', 'Cuota de 5 horas', 'Cuota semanal', '{0}% restante', 'Caché {0}%', 'reinicio en {0}', 'Pronto', 'Semanal {0}% restante', 'Principal {0} · Sub({1}) {2}', 'Sub · {0}', 'Compactar contexto (/compact)', '/compact insertado', '/compact copiado', 'Velocidad', 'Velocidad', 'TTFT', 'Modelo activo', 'Cuota'],
+    fr: ['Contexte', 'Contexte utilisé {0}%', 'Quota 5 heures', 'Quota hebdo', '{0} % restant', 'Cache {0} %', 'reset dans {0}', 'Bientôt', 'Semaine {0} % restant', 'Principal {0} · Sous({1}) {2}', 'Sous · {0}', 'Compacter le contexte (/compact)', '/compact inséré', '/compact copié', 'Débit', 'Débit', 'TTFT', 'Modèle actif', 'Quota'],
+    de: ['Kontext', 'Kontext belegt {0}%', '5-Stunden-Kontingent', 'Wochenkontingent', '{0}% übrig', 'Cache-Treffer {0}%', 'Reset in {0}', 'Bald', 'Woche {0}% übrig', 'Haupt {0} · Sub({1}) {2}', 'Sub · {0}', 'Kontext komprimieren (/compact)', '/compact eingefügt', '/compact kopiert', 'Geschwindigkeit', 'Rate', 'TTFT', 'Aktives Modell', 'Kontingent'],
   };
 
   // Minimal standalone Direction A CSS fallback (includes external host override rules).
@@ -252,19 +252,32 @@
     const resetShift = () => { refs?.ctxCard?.style?.removeProperty?.('--pv-cx'); refs?.spdCard?.style?.removeProperty?.('--pv-cx'); };
 
     const clampCard = (cardEl) => {
-      if (!cardEl || !isCardOpen(host, cardEl)) return cardEl?.style?.removeProperty?.('--pv-cx');
+      if (!cardEl || !isCardOpen(host, cardEl)) {
+        if (cardEl?.style?.getPropertyValue?.('--pv-cx')) cardEl.style.removeProperty('--pv-cx');
+        return;
+      }
       safe(() => {
         const vw = Number(win.innerWidth) || 0;
         if (vw <= 0) return;
         const cw = Math.min(320, vw - 24);
         const cr = host?.closest?.('.surface-composer-card,[data-testid="agent-input-box"]')?.getBoundingClientRect?.();
         const maxR = cr?.right > 0 ? Math.min(vw - 12, cr.right) : vw - 12;
+        const curRaw = String(cardEl.style?.getPropertyValue?.('--pv-cx') || '').trim();
+        const curDx = parseFloat(curRaw) || 0;
         let lx = parseFloat(cardEl.style?.left);
         if (!Number.isFinite(lx)) {
           const rx = parseFloat(cardEl.style?.right), r = Number.isFinite(rx) ? null : cardEl.getBoundingClientRect?.();
-          lx = Number.isFinite(rx) ? vw - rx - cw : r?.width > 0 && (r.left || r.top) ? r.left : NaN;
+          lx = Number.isFinite(rx) ? vw - rx - cw : r?.width > 0 && (r.left || r.top || r.height > 0) ? r.left - curDx : NaN;
         }
-        if (Number.isFinite(lx)) setProp(cardEl, '--pv-cx', `${Math.round(lx + cw > maxR ? maxR - lx - cw : lx < 12 ? 12 - lx : 0)}px`);
+        if (!Number.isFinite(lx)) return;
+        let shift = Math.round(lx + cw > maxR ? maxR - lx - cw : lx < 12 ? 12 - lx : 0);
+        if (lx + shift < 12) shift = Math.round(12 - lx);
+        if (shift === 0) {
+          if (curRaw && curRaw !== '0px') cardEl.style?.removeProperty?.('--pv-cx');
+          return;
+        }
+        const nextVal = `${shift}px`;
+        if (curRaw !== nextVal) setProp(cardEl, '--pv-cx', nextVal);
       });
     };
 
@@ -363,7 +376,12 @@
             const tt = (x) => (isFin(Number(x?.totalTokens), 0) ? Number(x.totalTokens) : 0);
             const own = tt(tu?.own), del = tu?.delegated ? tt(tu.delegated) : Math.max(0, tt(tu?.total) - own);
             refs.ctxSub.hidden = false;
-            setText(refs.ctxSub, fmtTpl(strs.subagentTpl, formatTokens(own), sN, formatTokens(del)));
+            setText(
+              refs.ctxSub,
+              own + del > 0
+                ? fmtTpl(strs.subagentTpl, formatTokens(own), sN, formatTokens(del))
+                : fmtTpl(strs.subagentCountTpl, sN)
+            );
           } else {
             refs.ctxSub.hidden = true;
             setText(refs.ctxSub, '');
@@ -404,7 +422,7 @@
       const pick = (v, id) => (pl ? numOrNull(v, 0) ?? numOf(id) : numOf(id) ?? numOrNull(v, 0));
       const tps = pick(sp?.tps, 'tps'), latestTps = pick(sp?.latestTps, 'latest-rate') ?? tps, ttftSeconds = pick(sp?.ttftSeconds, 'ttft');
       const cacheHitRate = isFin(sp?.cache?.hitRate, 0) ? sp.cache.hitRate : numOrNull(sp?.cacheHitRate, 0);
-      const taskUsage = pl ? (sp?.taskUsage ?? null) : st.taskUsage;
+      const taskUsage = sp?.taskUsage || st.taskUsage || null;
       const groups = Array.isArray(src?.groups) ? src.groups : st.groups, sampledAt = ctx?.sampledAt || sp?.savedAt || null;
       const sig = `${sampledAt || ''}|${usedT ?? ''}|${sp?.rounds ?? ''}|${uf.toFixed(4)}|${tps ?? ''}`;
       const changed = Boolean(st.sig && st.sig !== sig);
@@ -507,15 +525,22 @@
         let wasOpen = anyOpen(), wasOff = isTelOff();
         cardObs = new win.MutationObserver(() => {
           if (rootAttr('data-ag-cs-win-blur') !== '1') winBlur = false;
-          if (isTelOff() || isPaused()) { clrPoll(); wasOff = true; return; }
-          paint();
+          if (isTelOff()) { clrPoll(); wasOff = true; return; }
           const openNow = anyOpen();
+          if (isPaused()) {
+            clrPoll();
+            if (openNow && !wasOpen) paint();
+            wasOpen = openNow;
+            wasOff = true;
+            return;
+          }
+          paint();
           if ((openNow && !wasOpen) || wasOff) void sync();
           wasOpen = openNow; wasOff = false;
           schedulePoll();
         });
         for (const [t, f] of [
-          [card, ['hidden', 'style']], [spdCard, ['hidden', 'style']], [host, ['data-layout', 'data-ag-ui-tier', 'data-t', 'class']],
+          [card, ['hidden']], [spdCard, ['hidden']], [host, ['data-layout', 'data-ag-ui-tier', 'data-t', 'class']],
           [doc.documentElement, ['data-ag-cs-telemetry', 'data-ag-cs-lang', 'data-ag-cs-win-blur', 'data-ag-cs-theme', 'data-ag-cs-model-camp', 'class']],
           [doc.body, ['class']],
         ]) if (t) safe(() => cardObs.observe(t, { attributes: true, attributeFilter: f }));
@@ -605,7 +630,7 @@
       if (isInactive() || !ev) return;
       const eh = isUsable(ev.host) ? ev.host : null, t = ev.event;
       if (t === 'dispose') { if (eh && eh !== host) { if (prefHost === eh) prefHost = null; return; } detach(); if (findHost()) attach(); return; }
-      if (t === 'focus') { if (eh) { prefHost = eh; if (eh !== host && !anyOpen()) { attach(eh); ingest(ev.data || null); } } return; }
+      if (t === 'focus') { if (eh) { prefHost = eh; if (eh !== host && !anyOpen()) { attach(eh); ingest(ev.data || null); } else if (anyOpen()) { if (ev.data) ingest(ev.data); else paint(); } } return; }
       if (t === 'card') { if (eh) { prefHost = eh; if (eh !== host) attach(eh); } if (anyOpen()) { if (ev.data) ingest(ev.data); else paint(); } else resetShift(); schedulePoll(); return; }
       if (t === 'mount' || t === 'render') { if (!eh || !host || eh === host || (!anyOpen() && !prefHost)) { if (eh && !prefHost) prefHost = eh; attach(eh || undefined); ingest(ev.data || null); } }
     };

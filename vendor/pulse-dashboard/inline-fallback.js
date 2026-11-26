@@ -31,7 +31,8 @@
   const FT_TIER_ATTR = 'data-t';
   const BAR_TIER_ATTR = 'data-ag-ui-tier';
   const TIER_STYLE_ATTR = 'data-pt';
-  const TIER_VALS = ['0', '1', '1 2'];
+  const FT_TIER_VALS = ['0', '1', '1 2', '1 2 3', '1 2 3 4', '1 2 3 4 5'];
+  const BAR_TIER_VALS = ['0', '1', '1 2'];
 
   const TIER_CSS = `
 [hidden] { display: none !important; }
@@ -48,8 +49,7 @@
 :host([data-ag-ui-tier~="2"]) .bar > [data-card="context"] > :not(.context-ring) { display: none !important; }
 `;
 
-  // Named `CSS` so cdp.js minifyEmbeddedCssTemplate compacts it cleanly in Ch1 bundles.
-  // Uses only Direction A --ag-ui-* tokens (no gradients, glow, scale animation, or monospace).
+  // Readable Direction A Shadow DOM CSS using --ag-ui-* tokens (no gradients, glow, scale animation, or monospace).
   const CSS = `
 :host, *, ::before, ::after { box-sizing: border-box; }
 :host {
@@ -329,9 +329,10 @@ ${TIER_CSS}
     const pend = new Map(), insts = new Map(), instByHost = new WeakMap(), extTiers = new Map(), snapByCid = new Map(), locSnaps = new WeakMap();
 
     // Two decoupled tier ladders:
-    // - Footer host toolbar (data-t): <640px folds model label, <515px folds permissions / side-question labels
+    // - Footer host toolbar (data-t): preserves main's 5-tier ladder [640, 515, 450, 395, 345]
+    //   (<640 folds model label, <515 folds permissions / side-question labels, <345 tightens footer gap via data-t~="5")
     // - Pulse bar inside Shadow DOM (data-ag-ui-tier): <450px hides speed text, <345px collapses context pill to ring-only
-    const FT_TIER_CUTS = [640, 515], BAR_TIER_CUTS = [450, 345];
+    const FT_TIER_CUTS = [640, 515, 450, 395, 345], BAR_TIER_CUTS = [450, 345];
     const FT_SEL = '.agy-composer-footer,[data-testid="input-box-bottom-toolbar"]';
     const isConn = (doc, el) => {
       if (!el || el.isConnected === false) return false;
@@ -411,8 +412,8 @@ ${TIER_CSS}
       if (!ft || !isFin(w) || w <= 0) return;
       const ftT = computeTier(rec.curFtTier || 0, w, FT_TIER_CUTS);
       const barT = computeTier(rec.curBarTier || 0, w, BAR_TIER_CUTS);
-      const ftTv = TIER_VALS[(rec.curFtTier = ftT)] || '0';
-      const barTv = TIER_VALS[(rec.curBarTier = barT)] || '0';
+      const ftTv = FT_TIER_VALS[(rec.curFtTier = ftT)] || '0';
+      const barTv = BAR_TIER_VALS[(rec.curBarTier = barT)] || '0';
       if (force || ftTv !== rec.lastFtTv || ft.getAttribute?.(FT_TIER_ATTR) !== ftTv) {
         rec.lastFtTv = ftTv;
         if (ft.getAttribute?.(FT_TIER_ATTR) !== ftTv) ft.setAttribute?.(FT_TIER_ATTR, ftTv);
