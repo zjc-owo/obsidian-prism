@@ -434,7 +434,7 @@
     settingsOpen: false,
     settingsTab: 'appearance',
     streaming: false,
-    vialHigh: false,
+    vialHigh: urlParams.get('high') === '1',
     winBlurSim: false,
     diffExpanded: urlParams.get('diff') === '1',
     floatKitOpen: urlParams.get('floatkit') === '1',
@@ -483,7 +483,7 @@
 
   // ── 1. Host Read-Only Shims ───────────────────────────────────────────────
   function buildMetricsSnapshot() {
-    const frac = sim.vialHigh ? 0.86 : 0.46;
+    const frac = sim.vialHigh ? 0.88 : 0.46;
     const used = sim.vialHigh ? Math.round(512000 * frac) : 238100;
     const nowMs = Date.now();
     return {
@@ -510,7 +510,7 @@
           id: 'gemini-pool',
           name: 'Gemini',
           windows: {
-            '5h': { available: true, remaining: sim.vialHigh ? 0.18 : 0.82, resetAt: nowMs + (1 * 3600 + 48 * 60) * 1000 },
+            '5h': { available: true, remaining: sim.vialHigh ? 0.10 : 0.82, resetAt: nowMs + (1 * 3600 + 48 * 60) * 1000 },
             weekly: { available: true, remaining: 0.64, resetAt: nowMs + 4 * 86400 * 1000 },
           },
         },

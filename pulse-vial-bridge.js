@@ -20,43 +20,44 @@
 
   // 8-language fallback strings aligned with i18n-locales.js UI_TABLE (yue -> zh-CN)
   const STR_KEYS = [
-    'ctxTitle', 'ctxAriaTpl', 'quota5hTitle', 'cacheHitTpl', 'resetInTpl',
-    'resetSoon', 'weeklyTpl', 'compactBtn', 'compactInserted', 'compactCopied',
-    'speedTitle', 'speedTpsLabel', 'speedTtftLabel', 'speedModelLabel', 'quotaFallback',
+    'ctxTitle', 'ctxAriaTpl', 'quota5hTitle', 'quotaWeeklyTitle', 'quotaLeftTpl', 'cacheHitTpl',
+    'resetInTpl', 'resetSoon', 'weeklyTpl', 'subagentTpl', 'compactBtn', 'compactInserted',
+    'compactCopied', 'speedTitle', 'speedTpsLabel', 'speedTtftLabel', 'speedModelLabel', 'quotaFallback',
   ];
   const FALLBACK_ROWS = {
-    'zh-CN': ['上下文', '上下文已用 {0}%', '5 小时额度', '缓存命中 {0}%', '{0}后重置', '即将重置', '本周 {0}%', '使用 /compact 压缩上下文', '已填入 /compact', '已复制 /compact', '生成速度', '输出速度', '首字延迟', '当前模型', '模型配额'],
-    'zh-TW': ['上下文', '上下文已用 {0}%', '5 小時額度', '快取命中 {0}%', '{0}後重設', '即將重設', '本週 {0}%', '使用 /compact 壓縮上下文', '已填入 /compact', '已複製 /compact', '生成速度', '輸出速度', '首字延遲', '目前模型', '模型配額'],
-    en: ['Context', 'Context used {0}%', '5-hour quota', 'Cache hit {0}%', 'Resets in {0}', 'Resetting soon', 'Weekly {0}%', 'Compact context (/compact)', 'Inserted /compact', 'Copied /compact', 'Generation speed', 'Speed', 'TTFT', 'Active model', 'Quota'],
-    ja: ['コンテキスト', 'コンテキスト使用率 {0}%', '5時間クォータ', 'キャッシュ命中 {0}%', '{0}後にリセット', 'まもなくリセット', '今週 {0}%', '/compact でコンテキストを圧縮', '/compact を入力済み', '/compact をコピー済み', '生成速度', '速度', '初回応答', '現在のモデル', 'クォータ'],
-    ko: ['컨텍스트', '컨텍스트 사용량 {0}%', '5시간 할당량', '캐시 적중 {0}%', '{0} 후 초기화', '곧 초기화', '이번 주 {0}%', '/compact로 컨텍스트 압축', '/compact 입력됨', '/compact 복사됨', '생성 속도', '속도', '첫 토큰 지연', '현재 모델', '할당량'],
-    es: ['Contexto', 'Contexto usado {0}%', 'Cuota de 5 horas', 'Caché {0}%', 'Reinicio en {0}', 'Pronto', 'Semanal {0}%', 'Compactar contexto (/compact)', '/compact insertado', '/compact copiado', 'Velocidad', 'Velocidad', 'TTFT', 'Modelo activo', 'Cuota'],
-    fr: ['Contexte', 'Contexte utilisé {0}%', 'Quota 5 heures', 'Cache {0} %', 'Reset dans {0}', 'Bientôt', 'Semaine {0} %', 'Compacter le contexte (/compact)', '/compact inséré', '/compact copié', 'Débit', 'Débit', 'TTFT', 'Modèle actif', 'Quota'],
-    de: ['Kontext', 'Kontext belegt {0}%', '5-Stunden-Kontingent', 'Cache-Treffer {0}%', 'Reset in {0}', 'Bald', 'Woche {0}%', 'Kontext komprimieren (/compact)', '/compact eingefügt', '/compact kopiert', 'Geschwindigkeit', 'Rate', 'TTFT', 'Aktives Modell', 'Kontingent'],
+    'zh-CN': ['上下文', '上下文已用 {0}%', '5 小时额度', '周额度', '剩 {0}%', '缓存命中 {0}%', '{0}后重置', '即将重置', '本周剩 {0}%', '主会话 {0} · 子代理({1}) {2}', '使用 /compact 压缩上下文', '已填入 /compact', '已复制 /compact', '生成速度', '输出速度', '首字延迟', '当前模型', '模型配额'],
+    'zh-TW': ['上下文', '上下文已用 {0}%', '5 小時額度', '週額度', '剩 {0}%', '快取命中 {0}%', '{0}後重設', '即將重設', '本週剩 {0}%', '主會話 {0} · 子代理({1}) {2}', '使用 /compact 壓縮上下文', '已填入 /compact', '已複製 /compact', '生成速度', '輸出速度', '首字延遲', '目前模型', '模型配額'],
+    en: ['Context', 'Context used {0}%', '5-hour quota', 'Weekly quota', '{0}% left', 'Cache hit {0}%', 'resets in {0}', 'Resetting soon', 'Weekly {0}% left', 'Main {0} · Subagents({1}) {2}', 'Compact context (/compact)', 'Inserted /compact', 'Copied /compact', 'Generation speed', 'Speed', 'TTFT', 'Active model', 'Quota'],
+    ja: ['コンテキスト', 'コンテキスト使用率 {0}%', '5時間クォータ', '週間クォータ', '残り {0}%', 'キャッシュ命中 {0}%', '{0}後にリセット', 'まもなくリセット', '今週残り {0}%', 'メイン {0} · サブ({1}) {2}', '/compact でコンテキストを圧縮', '/compact を入力済み', '/compact をコピー済み', '生成速度', '速度', '初回応答', '現在のモデル', 'クォータ'],
+    ko: ['컨텍스트', '컨텍스트 사용량 {0}%', '5시간 할당량', '주간 할당량', '남음 {0}%', '캐시 적중 {0}%', '{0} 후 초기화', '곧 초기화', '이번 주 남음 {0}%', '메인 {0} · 서브({1}) {2}', '/compact로 컨텍스트 압축', '/compact 입력됨', '/compact 복사됨', '생성 속도', '속도', '첫 토큰 지연', '현재 모델', '할당량'],
+    es: ['Contexto', 'Contexto usado {0}%', 'Cuota de 5 horas', 'Cuota semanal', '{0}% restante', 'Caché {0}%', 'reinicio en {0}', 'Pronto', 'Semanal {0}% restante', 'Principal {0} · Sub({1}) {2}', 'Compactar contexto (/compact)', '/compact insertado', '/compact copiado', 'Velocidad', 'Velocidad', 'TTFT', 'Modelo activo', 'Cuota'],
+    fr: ['Contexte', 'Contexte utilisé {0}%', 'Quota 5 heures', 'Quota hebdo', '{0} % restant', 'Cache {0} %', 'reset dans {0}', 'Bientôt', 'Semaine {0} % restant', 'Principal {0} · Sous({1}) {2}', 'Compacter le contexte (/compact)', '/compact inséré', '/compact copié', 'Débit', 'Débit', 'TTFT', 'Modèle actif', 'Quota'],
+    de: ['Kontext', 'Kontext belegt {0}%', '5-Stunden-Kontingent', 'Wochenkontingent', '{0}% übrig', 'Cache-Treffer {0}%', 'Reset in {0}', 'Bald', 'Woche {0}% übrig', 'Haupt {0} · Sub({1}) {2}', 'Kontext komprimieren (/compact)', '/compact eingefügt', '/compact kopiert', 'Geschwindigkeit', 'Rate', 'TTFT', 'Aktives Modell', 'Kontingent'],
   };
 
-  // Minimal standalone Direction A CSS fallback; runtime external bars reuse
-  // inline-fallback.js's full DIRECTION_A_CSS to avoid duplicating styles in Ch1.
+  // Minimal standalone Direction A CSS fallback (includes external host override rules).
+  // At runtime, external hosts reuse inline-fallback.js's DIRECTION_A_CSS + EXTERNAL_OVERRIDE_CSS.
   const CSS = `
-:host{--s2:var(--ag-ui-surface-2,#1C1C21);--bd:var(--ag-ui-border,rgba(255,255,255,.08));--hv:var(--ag-ui-hover,rgba(255,255,255,.06));--fg:var(--ag-ui-fg,#EDEDEF);--f2:var(--ag-ui-fg-secondary,#A1A1AA);--fm:var(--ag-ui-fg-muted,#8E8E97);--ac:var(--ag-ui-accent,#6EA0F7);--tr:color-mix(in srgb,var(--fg) 8%,transparent);font-family:var(--ag-ui-font-sans,'Inter','PingFang SC',-apple-system,system-ui,sans-serif)!important;font-variant-numeric:var(--ag-ui-font-num,tabular-nums);color:var(--fg)}
-[hidden],:host([data-layout="blocked"])>.bar,.bar>:is([data-card="cache"],[data-card="five"],[data-card="week"],.dot),.bar .chip>:is(.rounds,.context-label,.sub-badge),.bar .chip~.chip::before,.context-ring::after{display:none!important;content:none!important}
+:host{--s2:var(--ag-ui-surface-2,#1C1C21);--bd:var(--ag-ui-border,rgba(255,255,255,.08));--hv:var(--ag-ui-hover,rgba(255,255,255,.06));--fg:var(--ag-ui-fg,#EDEDEF);--f2:var(--ag-ui-fg-secondary,#A1A1AA);--fm:var(--ag-ui-fg-muted,#8E8E97);--ac:var(--ag-ui-accent,#6EA0F7);--wn:var(--ag-ui-warn,#E2A336);--dg:var(--ag-ui-danger,#E06C65);--tr:color-mix(in srgb,var(--fg) 8%,transparent);font-family:var(--ag-ui-font-sans,'Inter','PingFang SC',-apple-system,system-ui,sans-serif)!important;font-variant-numeric:var(--ag-ui-font-num,tabular-nums);color:var(--fg)}
+[hidden],:host([data-layout="blocked"])>.bar,.bar>:is([data-card="cache"],[data-card="five"],[data-card="week"],.dot),.bar .chip>:is(.rounds,.context-label,.sub-badge,.cat-badge),.bar .chip~.chip::before,.context-ring::after{display:none!important;content:none!important}
 .bar{display:inline-flex;align-items:center;gap:8px}
-.bar .chip[data-card="speed"]{gap:4px;color:var(--fm)!important;background-color:transparent!important;border:0!important;font-size:12px!important}
-.bar .chip[data-card="context"]{height:32px!important;padding:0 10px 0 8px!important;border:0!important;border-radius:16px!important;background-color:var(--hv)!important;color:var(--fg)!important;font-size:13px!important;gap:6px}
+.bar .chip[data-card="speed"]{gap:4px!important;color:var(--fm)!important;background-color:transparent!important;border:0!important;font-size:12px!important;box-shadow:none!important}
+.bar .chip[data-card="context"]{height:32px!important;padding:0 10px 0 8px!important;border:0!important;border-radius:16px!important;background-color:var(--hv)!important;color:var(--fg)!important;font-size:13px!important;gap:6px;box-shadow:none!important}
 .context-ring{width:16px!important;height:16px!important;display:inline-flex!important;background-color:transparent!important;background-image:none!important}
 .context-ring .ag-ring-track{fill:none;stroke:var(--bd);stroke-width:1.75}
 .context-ring .ag-ring-fill{fill:none;stroke:var(--ac);stroke-width:1.75;stroke-linecap:round;transform:rotate(-90deg);transform-origin:8px 8px}
-:host([data-t~="1"]) .bar>[data-card="speed"],:host([data-t~="2"]) .bar>[data-card="context"]>:not(.context-ring){display:none!important}
-:host([data-t~="2"]) .bar>[data-card="context"]{width:32px!important;padding:0!important;gap:0!important}
-#context-card,#speed-card{width:min(320px,calc(100vw - 24px))!important;padding:18px!important;border:1px solid var(--bd)!important;border-radius:var(--ag-ui-r-md,12px)!important;background-color:var(--s2)!important;background-image:none!important;box-shadow:var(--ag-ui-shadow-pop,0 12px 32px rgba(0,0,0,.45))!important;color:var(--fg)!important;transform:translateX(var(--pv-cx,0px))}
+:host([data-ag-ui-tier~="1"]) .bar>[data-card="speed"],:host([data-ag-ui-tier~="2"]) .bar>[data-card="context"]>:not(.context-ring){display:none!important}
+:host([data-ag-ui-tier~="2"]) .bar>[data-card="context"]{width:32px!important;padding:0!important;gap:0!important}
+#context-card,#speed-card{width:min(320px,calc(100vw - 24px))!important;padding:18px!important;border:1px solid var(--bd)!important;border-radius:var(--ag-ui-r-md,12px)!important;background-color:var(--s2)!important;background-image:none!important;backdrop-filter:none!important;box-shadow:var(--ag-ui-shadow-pop,0 12px 32px rgba(0,0,0,.45))!important;color:var(--fg)!important;transform:translateX(var(--pv-cx,0px))!important}
 #context-card:not([hidden]),#speed-card:not([hidden]){display:flex!important;flex-direction:column!important;gap:14px!important}
 #context-card:not([data-ag-ui-ctx-card="1"])>:not([data-ag-cs-pulse-injected="1"]):not(#context-track){display:none!important}
 .ctx-h,.q-h,.q-rh{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .ctx-tg{display:inline-flex;align-items:baseline;gap:6px;font:600 14px/20px inherit}
 .ctx-p{color:var(--ac)}
 .ctx-k,.q-m,#speed-card dt{color:var(--f2)}
-#context-track{width:100%;height:8px!important;border-radius:4px!important;background-color:var(--tr)!important;overflow:hidden}
-#context-fill{display:block;height:100%!important;border-radius:4px!important;background-color:var(--ac)!important}
+#context-track{width:100%!important;height:8px!important;border-radius:4px!important;background-color:var(--tr)!important;overflow:hidden}
+#context-fill{display:block!important;height:100%!important;border-radius:4px!important;background-color:var(--ac)!important}
+.ctx-sub{font-size:12px;line-height:16px;color:var(--fm);font-variant-numeric:tabular-nums}
 .ctx-s{height:1px;background-color:var(--bd)}
 .q-sec,.q-l,.q-i{display:flex;flex-direction:column;gap:12px}
 .q-i{gap:6px}
@@ -64,6 +65,14 @@
 .q-c,.q-w{font-size:12px;color:var(--fm)}
 .q-b{width:100%;height:4px;border-radius:2px;background-color:var(--tr);overflow:hidden}
 .q-f{display:block;height:100%;border-radius:2px;background-color:var(--f2)}
+:host([data-pv-warn="1"]) .context-ring .ag-ring-fill{stroke:var(--wn)!important}
+:host([data-pv-warn="1"]) .bar .chip[data-card="context"] #context-percent,:host([data-pv-warn="1"]) .ctx-p{color:var(--wn)!important}
+:host([data-pv-warn="1"]) #context-fill{background-color:var(--wn)!important}
+:host([data-pv-crit="1"]) .context-ring .ag-ring-fill{stroke:var(--dg)!important}
+:host([data-pv-crit="1"]) .bar .chip[data-card="context"] #context-percent,:host([data-pv-crit="1"]) .ctx-p{color:var(--dg)!important}
+:host([data-pv-crit="1"]) #context-fill{background-color:var(--dg)!important}
+.q-i[data-quota-low="1"] .q-m{color:var(--wn)!important}
+.q-i[data-quota-low="1"] .q-f{background-color:var(--wn)!important}
 .pv-cmp{appearance:none;width:100%;height:32px;border:0;border-radius:var(--ag-ui-r-sm,8px);background-color:transparent;color:var(--f2);font:500 13px/18px inherit;cursor:pointer}
 .pv-cmp:hover{background-color:var(--hv);color:var(--fg)}
 `;
@@ -72,7 +81,7 @@
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const isFin = (v, lo = 0) => typeof v === 'number' && Number.isFinite(v) && v >= lo;
   const numOrNull = (v, lo = 0) => (isFin(v, lo) ? v : null);
-  const fmtTpl = (tpl, val) => String(tpl || '').replace(/\{0\}/g, String(val));
+  const fmtTpl = (tpl, ...vals) => String(tpl || '').replace(/\{(\d+)\}/g, (_, i) => (vals[i] != null ? String(vals[i]) : ''));
 
   const normalizeLang = (raw, win) => {
     let v = String(raw || '').trim();
@@ -198,7 +207,7 @@
     const hostOffs = [], globOffs = [];
     const st = {
       camp: 'gemini', critical: false, warn: false, streaming: false, usedFraction: 0, usedTokens: null,
-      maxTokens: DEFAULT_MAX, model: '', tps: null, latestTps: null, ttftSeconds: null, cacheHitRate: null, sampledAt: null, groups: [], sig: '',
+      maxTokens: DEFAULT_MAX, model: '', tps: null, latestTps: null, ttftSeconds: null, cacheHitRate: null, sampledAt: null, taskUsage: null, groups: [], sig: '',
     };
 
     const CONV_SEL = '[data-testid="conversation-view"]', P_SEL = '[data-ag-prism-pulse-bar],[data-ag-prism-fallback="1"]', E_SEL = '[data-ag-pulse-bar="true"]';
@@ -287,8 +296,9 @@
       const hasCache = isFin(st.cacheHitRate, 0);
       if (!groups.length && !hasCache) { refs.qSec.hidden = true; return false; }
 
+      const hasAny5h = groups.some((g) => readWins(g, uc).some(([k]) => k === '5h'));
       refs.qSec.hidden = false;
-      if (refs.qTitle) { refs.qTitle.hidden = !groups.length; setText(refs.qTitle, strs.quota5hTitle); }
+      if (refs.qTitle) { refs.qTitle.hidden = !groups.length; setText(refs.qTitle, hasAny5h ? strs.quota5hTitle : strs.quotaWeeklyTitle); }
       if (refs.qCache) { refs.qCache.hidden = !hasCache; setText(refs.qCache, hasCache ? fmtTpl(strs.cacheHitTpl, (st.cacheHitRate * 100).toFixed(1)) : ''); }
       while (refs.qList.firstChild) refs.qList.firstChild.remove();
       refs.qList.hidden = !groups.length;
@@ -304,6 +314,7 @@
         const pct = Math.round(clamp(fc.remaining * 100, 0, 100));
         const dur = fc.resetInMs > 0 ? formatResetDuration(fc.resetInMs, strs.lang) : '';
         const resetTxt = dur ? fmtTpl(strs.resetInTpl, dur) : fc.resetAtMs !== null ? strs.resetSoon : '';
+        const pctTxt = pri[0] === 'weekly' ? fmtTpl(strs.weeklyTpl, pct) : fmtTpl(strs.quotaLeftTpl, pct);
         const fill = el('i', 'q-f', { 'data-ag-pulse-quota-fill': pri[0] });
         fill.style.width = `${pct}%`;
         const wFc = w5 && ww ? readForecast(ww[1], 'weekly', uc, now) : null;
@@ -311,9 +322,10 @@
         const label = typeof uc?.quotaGroupLabel === 'function' ? uc.quotaGroupLabel(g, strs.lang)
           : /argon|wtu/i.test(hay) ? 'Gemini (Argon)' : /claude|anthropic|gpt|openai/i.test(hay) ? 'Claude / GPT' : /gemini|google/i.test(hay) ? 'Gemini' : String(g.name || g.id || '').trim() || strs.quotaFallback;
         const attrs = { 'data-ag-pulse-qgroup': g.id || g.name || String(i), 'data-window': pri[0] };
+        if (pct <= 15) attrs['data-quota-low'] = '1';
         if (activeG && g === activeG) attrs['data-active-group'] = '1';
         refs.qList.appendChild(el('div', 'q-i', attrs, [
-          el('div', 'q-rh', null, [el('span', 'q-n', { text: label }), el('span', 'q-m', { text: resetTxt ? `${pct}% \u00b7 ${resetTxt}` : `${pct}%` })]),
+          el('div', 'q-rh', null, [el('span', 'q-n', { text: label }), el('span', 'q-m', { text: resetTxt ? `${pctTxt} \u00b7 ${resetTxt}` : pctTxt })]),
           el('div', 'q-b', null, [fill]),
           wFc ? el('div', 'q-w', { 'data-ag-pulse-weekly': '1', text: fmtTpl(strs.weeklyTpl, Math.round(clamp(wFc.remaining * 100, 0, 100))) }) : null,
         ]));
@@ -334,27 +346,46 @@
       setText(byId(sr, 'context-percent'), `${pct}%`);
 
       const barTps = st.tps ?? st.latestTps, cardTps = st.latestTps ?? st.tps;
-      const tpsEl = byId(sr, 'tps'), unitEl = sr.querySelector?.('[data-card="speed"] .speed-unit');
+      const tpsEl = byId(sr, 'tps');
+      const unitEl = sr.querySelector?.('[data-card="speed"] .speed-unit') || sr.querySelector?.('[data-card="speed"] > span:not(.rounds)');
       if (tpsEl) { const has = isFin(barTps, 1e-6); setText(tpsEl, has ? barTps.toFixed(1) : DASH); if (unitEl) unitEl.hidden = !has; }
 
-      setText(refs.ctxTitle, strs.ctxTitle);
-      setText(refs.ctxPct, `${pct}%`);
-      setText(refs.ctxTokens, `${st.usedTokens !== null ? formatTokens(st.usedTokens) : `${pct}%`} / ${formatTokens(st.maxTokens || DEFAULT_MAX)}`);
-      const fillEl = byId(sr, 'context-fill');
-      if (fillEl?.style) fillEl.style.width = `${(frac * 100).toFixed(1)}%`;
+      if (ctxOpen()) {
+        setText(refs.ctxTitle, strs.ctxTitle);
+        setText(refs.ctxPct, `${pct}%`);
+        setText(refs.ctxTokens, `${st.usedTokens !== null ? formatTokens(st.usedTokens) : `${pct}%`} / ${formatTokens(st.maxTokens || DEFAULT_MAX)}`);
+        const fillEl = byId(sr, 'context-fill');
+        if (fillEl?.style) fillEl.style.width = `${(frac * 100).toFixed(1)}%`;
 
-      const hasQuotas = renderQuotas(strs), showCmp = frac >= 0.8;
-      if (refs.cmpBtn) { refs.cmpBtn.hidden = !showCmp; setAttrs(refs.cmpBtn, { title: COMPACT_CMD }); if (!compactTm) setText(refs.cmpBtn, strs.compactBtn); }
-      if (refs.ctxSep) refs.ctxSep.hidden = !hasQuotas && !showCmp;
+        const tu = st.taskUsage, sN = Number(tu?.subagents || 0);
+        if (refs.ctxSub) {
+          if (sN > 0) {
+            const tt = (x) => (isFin(Number(x?.totalTokens), 0) ? Number(x.totalTokens) : 0);
+            const own = tt(tu?.own), del = tu?.delegated ? tt(tu.delegated) : Math.max(0, tt(tu?.total) - own);
+            refs.ctxSub.hidden = false;
+            setText(refs.ctxSub, fmtTpl(strs.subagentTpl, formatTokens(own), sN, formatTokens(del)));
+          } else {
+            refs.ctxSub.hidden = true;
+            setText(refs.ctxSub, '');
+          }
+        }
 
-      if (refs.spdCard) {
+        const hasQuotas = renderQuotas(strs), showCmp = frac >= 0.8;
+        if (refs.cmpBtn) { refs.cmpBtn.hidden = !showCmp; setAttrs(refs.cmpBtn, { title: COMPACT_CMD }); if (!compactTm) setText(refs.cmpBtn, strs.compactBtn); }
+        if (refs.ctxSep) refs.ctxSep.hidden = !hasQuotas && !showCmp;
+        clampCard(refs.ctxCard);
+      }
+
+      if (refs.spdCard && isCardOpen(host, refs.spdCard)) {
         setText(refs.spdTitle, strs.speedTitle); setText(refs.spdTpsLbl, strs.speedTpsLabel);
         setText(refs.spdTtftLbl, strs.speedTtftLabel); setText(refs.spdModelLbl, strs.speedModelLabel);
         setText(byId(sr, 'latest-rate'), isFin(cardTps, 1e-6) ? `${cardTps.toFixed(1)} tok/s` : DASH);
         setText(byId(sr, 'ttft'), isFin(st.ttftSeconds, 0) ? `${st.ttftSeconds.toFixed(st.ttftSeconds < 10 ? 2 : 1)}s` : DASH);
         setText(refs.spdModelVal, st.model || DASH);
+        clampCard(refs.spdCard);
       }
-      clampCard(refs.ctxCard); clampCard(refs.spdCard);
+
+      lastDomSig = domSig();
     }
 
     function ingest(pl) {
@@ -373,6 +404,7 @@
       const pick = (v, id) => (pl ? numOrNull(v, 0) ?? numOf(id) : numOf(id) ?? numOrNull(v, 0));
       const tps = pick(sp?.tps, 'tps'), latestTps = pick(sp?.latestTps, 'latest-rate') ?? tps, ttftSeconds = pick(sp?.ttftSeconds, 'ttft');
       const cacheHitRate = isFin(sp?.cache?.hitRate, 0) ? sp.cache.hitRate : numOrNull(sp?.cacheHitRate, 0);
+      const taskUsage = pl ? (sp?.taskUsage ?? null) : st.taskUsage;
       const groups = Array.isArray(src?.groups) ? src.groups : st.groups, sampledAt = ctx?.sampledAt || sp?.savedAt || null;
       const sig = `${sampledAt || ''}|${usedT ?? ''}|${sp?.rounds ?? ''}|${uf.toFixed(4)}|${tps ?? ''}`;
       const changed = Boolean(st.sig && st.sig !== sig);
@@ -383,7 +415,7 @@
       Object.assign(st, {
         usedFraction: uf, usedTokens: usedT, maxTokens: maxT, model, camp: detectCamp(model),
         critical: uf >= 0.85, warn: st.warn ? uf > 0.78 : uf >= 0.8,
-        tps, latestTps, ttftSeconds, cacheHitRate, sampledAt, groups,
+        tps, latestTps, ttftSeconds, cacheHitRate, sampledAt, taskUsage, groups,
         streaming: Boolean((latestTps > 0 && ((Number.isFinite(ts) && Math.abs(Date.now() - ts) <= 12000) || changed)) || stopBtn),
       });
       paint();
@@ -415,33 +447,40 @@
       host = h; sr = rootShadow;
       const spdCard = byId(sr, 'speed-card');
       const isNativeCard = card.getAttribute?.('data-ag-ui-ctx-card') === '1';
-      if (!isNativeCard || !sr.querySelector?.('style[data-ag-ui-shadow="1"]')) {
-        const cssText = (win.__agPrismTelemetry?.DIRECTION_A_CSS || G.__agPrismTelemetry?.DIRECTION_A_CSS || CSS);
-        sr.appendChild(makeEl(doc, 'style', '', { [STYLE_ATTR]: '1', text: cssText }));
+      const tel = win.__agPrismTelemetry || G.__agPrismTelemetry || null;
+      if (!isNativeCard) {
+        const extCss = tel?.DIRECTION_A_CSS && tel?.EXTERNAL_OVERRIDE_CSS
+          ? `${tel.DIRECTION_A_CSS}\n${tel.EXTERNAL_OVERRIDE_CSS}`
+          : CSS;
+        sr.appendChild(makeEl(doc, 'style', '', { [STYLE_ATTR]: '1', text: extCss }));
+      } else if (!sr.querySelector?.('style[data-ag-ui-shadow="1"]')) {
+        sr.appendChild(makeEl(doc, 'style', '', { [STYLE_ATTR]: '1', text: tel?.DIRECTION_A_CSS || CSS }));
       }
 
       if (!isNativeCard) {
-        const head = makeEl(doc, 'div', 'ctx-h', { [INJ_ATTR]: '1' }, [
+        const head = makeEl(doc, 'div', 'ctx-h notranslate', { ...NO_TR_ATTRS, [INJ_ATTR]: '1' }, [
           makeEl(doc, 'div', 'ctx-tg', null, [makeEl(doc, 'span', 'ctx-t'), makeEl(doc, 'span', 'ctx-p', { 'data-ag-pulse-ctx-pct': '1' })]),
           makeEl(doc, 'span', 'ctx-k', { 'data-ag-pulse-capacity': '1' }),
         ]);
         const trk = byId(sr, 'context-track');
         card.insertBefore(head, trk && trk.parentNode === card ? trk : card.firstChild || null);
-        card.appendChild(makeEl(doc, 'div', 'ctx-s', { [INJ_ATTR]: '1', hidden: true }));
-        card.appendChild(makeEl(doc, 'section', 'q-sec', { [INJ_ATTR]: '1', 'data-ag-pulse-quotas': '1', hidden: true }, [
+        const subRow = makeEl(doc, 'div', 'ctx-sub notranslate', { ...NO_TR_ATTRS, [INJ_ATTR]: '1', 'data-ag-pulse-subagents': '1', hidden: true });
+        if (trk && trk.parentNode === card) card.insertBefore(subRow, trk.nextSibling || null);
+        else card.appendChild(subRow);
+        card.appendChild(makeEl(doc, 'div', 'ctx-s notranslate', { ...NO_TR_ATTRS, [INJ_ATTR]: '1', hidden: true }));
+        card.appendChild(makeEl(doc, 'section', 'q-sec notranslate', { ...NO_TR_ATTRS, [INJ_ATTR]: '1', 'data-ag-pulse-quotas': '1', hidden: true }, [
           makeEl(doc, 'div', 'q-h', null, [makeEl(doc, 'span', 'q-t'), makeEl(doc, 'span', 'q-c', { 'data-ag-pulse-cache': '1', hidden: true })]),
           makeEl(doc, 'div', 'q-l', { 'data-ag-pulse-qrows': '1' }),
         ]));
-        const cmp = makeEl(doc, 'button', 'pv-cmp notranslate', { type: 'button', [INJ_ATTR]: '1', 'data-ag-pulse-compact': '1', hidden: true });
-        setAttrs(cmp, NO_TR_ATTRS);
+        const cmp = makeEl(doc, 'button', 'pv-cmp notranslate', { ...NO_TR_ATTRS, type: 'button', [INJ_ATTR]: '1', 'data-ag-pulse-compact': '1', hidden: true });
         card.appendChild(cmp);
       }
 
       const q = (s) => card.querySelector?.(s) || null;
       refs = {
         ctxCard: card, spdCard, ctxTitle: q('.ctx-t'), ctxPct: q('.ctx-p') || byId(sr, 'context-summary'),
-        ctxTokens: q('.ctx-k') || byId(sr, 'context-tokens'), ctxSep: q('.ctx-s'), qSec: q('.q-sec'),
-        qTitle: q('.q-t'), qCache: q('.q-c'), qList: q('.q-l'), cmpBtn: q('.pv-cmp'),
+        ctxTokens: q('.ctx-k') || byId(sr, 'context-tokens'), ctxSub: q('.ctx-sub'), ctxSep: q('.ctx-s'),
+        qSec: q('.q-sec'), qTitle: q('.q-t'), qCache: q('.q-c'), qList: q('.q-l'), cmpBtn: q('.pv-cmp'),
       };
 
       if (spdCard) {
@@ -452,15 +491,17 @@
           spdModelLbl: qs('[data-fb-i18n="speedModelLabel"]'), spdModelVal: byId(sr, 'speed-model'),
         });
         if (!refs.spdModelVal && qs('dl')) {
-          refs.spdModelLbl = makeEl(doc, 'dt', '', { [INJ_ATTR]: '1' });
-          refs.spdModelVal = makeEl(doc, 'dd', '', { id: 'speed-model', [INJ_ATTR]: '1', text: DASH });
+          refs.spdModelLbl = makeEl(doc, 'dt', 'notranslate', { ...NO_TR_ATTRS, [INJ_ATTR]: '1' });
+          refs.spdModelVal = makeEl(doc, 'dd', 'notranslate', { ...NO_TR_ATTRS, id: 'speed-model', [INJ_ATTR]: '1', text: DASH });
           qs('dl').appendChild(refs.spdModelLbl); qs('dl').appendChild(refs.spdModelVal);
         }
       }
 
       on(refs.cmpBtn, 'click', (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); runCompact(); }, false, hostOffs);
       on(sr.querySelector?.('[data-card="context"]'), 'click', () => { void sync(); }, false, hostOffs);
+      on(sr.querySelector?.('[data-card="speed"]'), 'click', () => { paint(); }, false, hostOffs);
       on(card, 'toggle', () => { if (ctxOpen()) { paint(); void sync(); } else resetShift(); schedulePoll(); }, false, hostOffs);
+      on(spdCard, 'toggle', () => { if (isCardOpen(host, spdCard)) paint(); else resetShift(); schedulePoll(); }, false, hostOffs);
 
       if (typeof win.MutationObserver === 'function') {
         let wasOpen = anyOpen(), wasOff = isTelOff();
@@ -474,7 +515,7 @@
           schedulePoll();
         });
         for (const [t, f] of [
-          [card, ['hidden', 'style']], [spdCard, ['hidden', 'style']], [host, ['data-layout', 'data-t', 'class']],
+          [card, ['hidden', 'style']], [spdCard, ['hidden', 'style']], [host, ['data-layout', 'data-ag-ui-tier', 'data-t', 'class']],
           [doc.documentElement, ['data-ag-cs-telemetry', 'data-ag-cs-lang', 'data-ag-cs-win-blur', 'data-ag-cs-theme', 'data-ag-cs-model-camp', 'class']],
           [doc.body, ['class']],
         ]) if (t) safe(() => cardObs.observe(t, { attributes: true, attributeFilter: f }));

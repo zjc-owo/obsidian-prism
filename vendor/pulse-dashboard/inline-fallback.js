@@ -28,23 +28,24 @@
   const RING_C = 2 * Math.PI * RING_R;
   const DASH = '\u2014';
 
-  const TIER_ATTR = 'data-t';
+  const FT_TIER_ATTR = 'data-t';
+  const BAR_TIER_ATTR = 'data-ag-ui-tier';
   const TIER_STYLE_ATTR = 'data-pt';
   const TIER_VALS = ['0', '1', '1 2'];
 
   const TIER_CSS = `
 [hidden] { display: none !important; }
 .bar > :is([data-card="cache"], [data-card="five"], [data-card="week"], .dot),
-.bar .chip > :is(.rounds, .context-label, .sub-badge) { display: none !important; }
-:host([data-t~="1"]) .bar > [data-card="speed"] { display: none !important; }
-:host([data-t~="2"]) .bar > [data-card="context"] {
+.bar .chip > :is(.rounds, .context-label, .sub-badge, .cat-badge) { display: none !important; }
+:host([data-ag-ui-tier~="1"]) .bar > [data-card="speed"] { display: none !important; }
+:host([data-ag-ui-tier~="2"]) .bar > [data-card="context"] {
   width: 32px !important;
   min-width: 32px !important;
   padding: 0 !important;
   gap: 0 !important;
   justify-content: center !important;
 }
-:host([data-t~="2"]) .bar > [data-card="context"] > :not(.context-ring) { display: none !important; }
+:host([data-ag-ui-tier~="2"]) .bar > [data-card="context"] > :not(.context-ring) { display: none !important; }
 `;
 
   // Named `CSS` so cdp.js minifyEmbeddedCssTemplate compacts it cleanly in Ch1 bundles.
@@ -60,6 +61,8 @@
   --f2: var(--ag-ui-fg-secondary, #A1A1AA);
   --fm: var(--ag-ui-fg-muted, #8E8E97);
   --ac: var(--ag-ui-accent, #6EA0F7);
+  --wn: var(--ag-ui-warn, #E2A336);
+  --dg: var(--ag-ui-danger, #E06C65);
   --tr: color-mix(in srgb, var(--fg) 8%, transparent);
   display: inline-flex;
   align-items: center;
@@ -143,6 +146,7 @@
   background-color: var(--ac); background-image: none; box-shadow: none;
   transition: width 160ms ease;
 }
+.ctx-sub { font-size: 12px; line-height: 16px; color: var(--fm); font-variant-numeric: tabular-nums; }
 .ctx-s { height: 1px; width: 100%; background-color: var(--bd); flex: 0 0 auto; }
 .q-sec, .q-l { display: flex; flex-direction: column; gap: 12px; }
 .q-t { font-size: 14px; font-weight: 600; line-height: 20px; color: var(--fg); }
@@ -154,6 +158,16 @@
 .q-m { color: var(--f2); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
 .q-b { position: relative; width: 100%; height: 4px; border-radius: 2px; background-color: var(--tr); overflow: hidden; }
 .q-f { display: block; height: 100%; border-radius: 2px; background-color: var(--f2); }
+:host([data-pv-warn="1"]) .context-ring .ag-ring-fill { stroke: var(--wn); }
+:host([data-pv-warn="1"]) .bar .chip[data-card="context"] #context-percent,
+:host([data-pv-warn="1"]) .ctx-p { color: var(--wn); }
+:host([data-pv-warn="1"]) .track > i { background-color: var(--wn); }
+:host([data-pv-crit="1"]) .context-ring .ag-ring-fill { stroke: var(--dg); }
+:host([data-pv-crit="1"]) .bar .chip[data-card="context"] #context-percent,
+:host([data-pv-crit="1"]) .ctx-p { color: var(--dg); }
+:host([data-pv-crit="1"]) .track > i { background-color: var(--dg); }
+.q-i[data-quota-low="1"] .q-m { color: var(--wn); }
+.q-i[data-quota-low="1"] .q-f { background-color: var(--wn); }
 .pv-cmp {
   appearance: none; display: inline-flex; align-items: center; justify-content: center;
   width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: var(--ag-ui-r-sm, 8px);
@@ -169,6 +183,26 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; margin: 0; f
 dt { color: var(--f2); font-weight: 400; }
 dd { margin: 0; text-align: right; color: var(--fg); font-weight: 500; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 ${TIER_CSS}
+`;
+
+  // Appended by pulse-vial-bridge when attaching to an external Pulse Dashboard host
+  // (e.g. inline-widget.cjs) so native context-hero / quota-details yield without duplicating UI.
+  const EXTERNAL_OVERRIDE_CSS = `
+#context-card:not([data-ag-ui-ctx-card="1"]) > :not([data-ag-cs-pulse-injected="1"]):not(#context-track) { display: none !important; }
+.bar .chip[data-card="speed"] { gap: 4px !important; height: 28px !important; padding: 0 6px !important; border: 0 !important; background-color: transparent !important; color: var(--fm) !important; font-size: 12px !important; box-shadow: none !important; }
+.bar .chip[data-card="context"] { gap: 6px !important; height: 32px !important; min-height: 32px !important; padding: 0 10px 0 8px !important; border: 0 !important; border-radius: 16px !important; background-color: var(--hv) !important; color: var(--fg) !important; font-size: 13px !important; box-shadow: none !important; }
+#context-card, #speed-card { width: min(320px, calc(100vw - 24px)) !important; padding: 18px !important; border: 1px solid var(--bd) !important; border-radius: var(--ag-ui-r-md, 12px) !important; background-color: var(--s2) !important; background-image: none !important; backdrop-filter: none !important; box-shadow: var(--ag-ui-shadow-pop, 0 12px 32px rgba(0, 0, 0, .45)) !important; color: var(--fg) !important; transform: translateX(var(--pv-cx, 0px)) !important; }
+#context-card:not([hidden]), #speed-card:not([hidden]) { display: flex !important; flex-direction: column !important; gap: 14px !important; }
+#context-track { width: 100% !important; height: 8px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 4px !important; background-color: var(--tr) !important; background-image: none !important; box-shadow: none !important; overflow: hidden !important; }
+#context-fill { display: block !important; height: 100% !important; border-radius: 4px !important; background-color: var(--ac) !important; background-image: none !important; box-shadow: none !important; }
+:host([data-pv-warn="1"]) .context-ring .ag-ring-fill { stroke: var(--wn) !important; }
+:host([data-pv-warn="1"]) .bar .chip[data-card="context"] #context-percent, :host([data-pv-warn="1"]) .ctx-p { color: var(--wn) !important; }
+:host([data-pv-warn="1"]) #context-fill { background-color: var(--wn) !important; }
+:host([data-pv-crit="1"]) .context-ring .ag-ring-fill { stroke: var(--dg) !important; }
+:host([data-pv-crit="1"]) .bar .chip[data-card="context"] #context-percent, :host([data-pv-crit="1"]) .ctx-p { color: var(--dg) !important; }
+:host([data-pv-crit="1"]) #context-fill { background-color: var(--dg) !important; }
+.q-i[data-quota-low="1"] .q-m { color: var(--wn) !important; }
+.q-i[data-quota-low="1"] .q-f { background-color: var(--wn) !important; }
 `;
 
   const isFin = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -294,8 +328,11 @@ ${TIER_CSS}
     let expLang = '', activeHost = null, winBlur = false, pollSusp = false, blurOff = null, blurObs = null, extGuardHeld = false;
     const pend = new Map(), insts = new Map(), instByHost = new WeakMap(), extTiers = new Map(), snapByCid = new Map(), locSnaps = new WeakMap();
 
-    // Simple 2-tier narrow collapse: Tier 1 hides speed, Tier 2 collapses context pill to ring-only
-    const TIER_CUTS = [450, 345], FT_SEL = '.agy-composer-footer,[data-testid="input-box-bottom-toolbar"]';
+    // Two decoupled tier ladders:
+    // - Footer host toolbar (data-t): <640px folds model label, <515px folds permissions / side-question labels
+    // - Pulse bar inside Shadow DOM (data-ag-ui-tier): <450px hides speed text, <345px collapses context pill to ring-only
+    const FT_TIER_CUTS = [640, 515], BAR_TIER_CUTS = [450, 345];
+    const FT_SEL = '.agy-composer-footer,[data-testid="input-box-bottom-toolbar"]';
     const isConn = (doc, el) => {
       if (!el || el.isConnected === false) return false;
       if (el.isConnected === true) return true;
@@ -359,33 +396,58 @@ ${TIER_CSS}
       }
     };
 
+    const computeTier = (cur, w, cuts) => {
+      let t = cur;
+      while (t < cuts.length && w < cuts[t]) t++;
+      while (t > 0 && w >= cuts[t - 1] + 12) t--;
+      return t;
+    };
+
     const applyTierRec = (rec, force = false) => {
       const doc = gD(), ft = mode !== 'off' && rec.anc && isConn(doc, rec.anc) ? rec.anc : null;
       const w = rec.hasPendW ? rec.pendW : ft?.getBoundingClientRect?.().width;
       rec.pendW = 0;
       rec.hasPendW = false;
       if (!ft || !isFin(w) || w <= 0) return;
-      let t = rec.curTier;
-      while (t < TIER_CUTS.length && w < TIER_CUTS[t]) t++;
-      while (t > 0 && w >= TIER_CUTS[t - 1] + 12) t--;
-      const tv = TIER_VALS[(rec.curTier = t)] || '0';
-      if (!force && tv === rec.lastTv && ft.getAttribute?.(TIER_ATTR) === tv) return;
-      rec.lastTv = tv;
-      if (ft.getAttribute?.(TIER_ATTR) !== tv) ft.setAttribute?.(TIER_ATTR, tv);
+      const ftT = computeTier(rec.curFtTier || 0, w, FT_TIER_CUTS);
+      const barT = computeTier(rec.curBarTier || 0, w, BAR_TIER_CUTS);
+      const ftTv = TIER_VALS[(rec.curFtTier = ftT)] || '0';
+      const barTv = TIER_VALS[(rec.curBarTier = barT)] || '0';
+      if (force || ftTv !== rec.lastFtTv || ft.getAttribute?.(FT_TIER_ATTR) !== ftTv) {
+        rec.lastFtTv = ftTv;
+        if (ft.getAttribute?.(FT_TIER_ATTR) !== ftTv) ft.setAttribute?.(FT_TIER_ATTR, ftTv);
+      }
       if (rec.host) {
-        if (rec.host.getAttribute?.(HID_ATTR) !== '1' && rec.host.getAttribute?.(TIER_ATTR) !== tv) rec.host.setAttribute?.(TIER_ATTR, tv);
+        if (rec.host.getAttribute?.(HID_ATTR) !== '1' && (force || barTv !== rec.lastBarTv || rec.host.getAttribute?.(BAR_TIER_ATTR) !== barTv)) {
+          rec.lastBarTv = barTv;
+          if (rec.host.getAttribute?.(BAR_TIER_ATTR) !== barTv) rec.host.setAttribute?.(BAR_TIER_ATTR, barTv);
+        }
         return;
       }
       const exts = findExtBars(doc);
       const localExts = exts.filter((b) => b && (ft.contains?.(b) || b.parentElement === ft));
       const targets = localExts.length ? localExts : extTiers.size <= 1 ? exts : [];
+      rec.lastBarTv = barTv;
       for (const b of targets) {
         if (!b || b.getAttribute?.(HID_ATTR) === '1') continue;
-        if (b.getAttribute?.(TIER_ATTR) !== tv) b.setAttribute?.(TIER_ATTR, tv);
+        if (b.getAttribute?.(BAR_TIER_ATTR) !== barTv) b.setAttribute?.(BAR_TIER_ATTR, barTv);
         if (b.shadowRoot && !b.shadowRoot.querySelector?.(`style[${TIER_STYLE_ATTR}="1"]`)) {
           try { const st = doc.createElement('style'); st.setAttribute(TIER_STYLE_ATTR, '1'); st.textContent = TIER_CSS; b.shadowRoot.appendChild(st); } catch {}
         }
       }
+    };
+
+    const cancelTierFrame = (rec) => {
+      if (!rec) return;
+      const w = gW();
+      if (rec.rafId != null) { try { w?.cancelAnimationFrame?.(rec.rafId); } catch {} rec.rafId = null; }
+      if (rec.tmId != null) { clearTimeout(rec.tmId); rec.tmId = null; }
+    };
+
+    const flushTierRec = (rec) => {
+      rec.rafId = null;
+      rec.tmId = null;
+      if (mode !== 'off') applyTierRec(rec, false);
     };
 
     const schedTierRec = (rec, entries) => {
@@ -399,7 +461,20 @@ ${TIER_CSS}
       } else {
         rec.hasPendW = false;
       }
-      if (mode !== 'off') applyTierRec(rec, false);
+      if (mode === 'off') return;
+      const w = gW();
+      if (w && isFn(w.requestAnimationFrame)) {
+        if (rec.rafId == null) rec.rafId = w.requestAnimationFrame(() => flushTierRec(rec));
+        return;
+      }
+      if (!entries) {
+        if (rec.tmId == null) {
+          rec.tmId = setTimeout(() => flushTierRec(rec), 0);
+          rec.tmId?.unref?.();
+        }
+        return;
+      }
+      applyTierRec(rec, false);
     };
 
     const ensWinResize = () => {
@@ -424,13 +499,18 @@ ${TIER_CSS}
         } catch {}
       }
       ensWinResize();
-      if (!rec.lastTv || !rec.ro) applyTierRec(rec, true);
+      if (!rec.lastFtTv || !rec.lastBarTv || !rec.ro) applyTierRec(rec, true);
     };
 
     const detachTierRec = (rec) => {
       if (!rec) return;
-      try { rec.ro?.disconnect?.(); rec.anc?.removeAttribute?.(TIER_ATTR); } catch {}
-      rec.ro = null; rec.curTier = 0; rec.pendW = 0; rec.hasPendW = false; rec.lastTv = '';
+      cancelTierFrame(rec);
+      try {
+        rec.ro?.disconnect?.();
+        rec.anc?.removeAttribute?.(FT_TIER_ATTR);
+        rec.host?.removeAttribute?.(BAR_TIER_ATTR);
+      } catch {}
+      rec.ro = null; rec.curFtTier = 0; rec.curBarTier = 0; rec.pendW = 0; rec.hasPendW = false; rec.lastFtTv = ''; rec.lastBarTv = '';
     };
 
     const clrExtTiers = () => {
@@ -444,7 +524,11 @@ ${TIER_CSS}
       try { winResOff?.(); } catch {}
       winResOff = null;
       for (const b of gD()?.querySelectorAll?.(`#${PRISM_BAR_ID},[${PRISM_BAR_ATTR}],#${BAR_ID},[id^="${BAR_ID}"],[data-ag-pulse-bar]`) || []) {
-        try { b.removeAttribute?.(TIER_ATTR); b.shadowRoot?.querySelector?.(`style[${TIER_STYLE_ATTR}="1"]`)?.remove?.(); } catch {}
+        try {
+          b.removeAttribute?.(BAR_TIER_ATTR);
+          b.removeAttribute?.(FT_TIER_ATTR);
+          b.shadowRoot?.querySelector?.(`style[${TIER_STYLE_ATTR}="1"]`)?.remove?.();
+        } catch {}
       }
     };
 
@@ -464,7 +548,7 @@ ${TIER_CSS}
       for (const ft of fts) {
         let et = extTiers.get(ft);
         if (!et) {
-          et = { anc: ft, host: null, ro: null, curTier: 0, pendW: 0, hasPendW: false, lastTv: '' };
+          et = { anc: ft, host: null, ro: null, curFtTier: 0, curBarTier: 0, pendW: 0, hasPendW: false, lastFtTv: '', lastBarTv: '', rafId: null, tmId: null };
           extTiers.set(ft, et);
         }
         attachTierRec(et);
@@ -1014,7 +1098,7 @@ ${TIER_CSS}
       const t0 = gStr();
       const sChip = E('button', { type: 'button', cls: 'chip', 'data-card': 'speed', 'aria-expanded': 'false' }, [
         E('span', { id: 'tps', text: DASH }),
-        E('span', { cls: 'speed-unit', hidden: true, text: ' tok/s' }),
+        E('span', { cls: 'speed-unit', hidden: true, text: 'tok/s' }),
       ]);
       const xChip = E('button', {
         type: 'button',
@@ -1062,6 +1146,7 @@ ${TIER_CSS}
           E('span', { cls: 'ctx-k', id: 'context-tokens', 'data-ag-pulse-capacity': '1', text: `${DASH} / 512k` }),
         ]),
         E('div', { cls: 'track', id: 'context-track' }, [E('i', { id: 'context-fill' })]),
+        E('div', { cls: 'ctx-sub', 'data-ag-pulse-subagents': '1', hidden: true }),
         E('div', { cls: 'ctx-s', 'data-ag-pulse-sep': '1', hidden: true }),
         E('section', { cls: 'q-sec', 'data-ag-pulse-quotas': '1', hidden: true }, [
           E('div', { cls: 'q-h' }, [
@@ -1079,7 +1164,7 @@ ${TIER_CSS}
 
       const it = {
         anc, host, sr, sChip, xChip, sCard, xCard,
-        ro: null, curTier: 0, pendW: 0, hasPendW: false, lastTv: '', cid: null, snap: null,
+        ro: null, curFtTier: 0, curBarTier: 0, pendW: 0, hasPendW: false, lastFtTv: '', lastBarTv: '', rafId: null, tmId: null, cid: null, snap: null,
       };
 
       const markAct = () => { activeHost = host; };
@@ -1486,6 +1571,10 @@ ${TIER_CSS}
       FALLBACK_ATTR,
       METRICS_BINDING,
       DIRECTION_A_CSS: CSS,
+      EXTERNAL_OVERRIDE_CSS,
+      FB_KEYS,
+      FB_ROWS,
+      resolveFbStrings,
       sync,
       destroy,
       refresh,
