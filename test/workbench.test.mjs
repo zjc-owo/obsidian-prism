@@ -35,7 +35,6 @@ test('workbench server serves HTML, styles, shared core scripts, and safely vali
       '/shared/motion-engine.js',
       '/shared/animated-icons.js',
       '/shared/dual-mascot-rig.js',
-      '/shared/vial-core.js',
       '/shared/effort-core.js',
       '/shared/effort-slider-client.js',
     ]) {

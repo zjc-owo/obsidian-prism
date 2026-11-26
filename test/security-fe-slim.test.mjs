@@ -94,61 +94,9 @@ test('GLSL minifyGlsl preserves preprocessor directives, interfaces, structs, sw
   assert.equal(minSyn.includes('totalEnergy'), false, 'Local main variable should be shortened');
   assert.ok(checkBalancedDelimiters(minSyn), 'Delimiters must remain balanced');
 
-  // 2) Active WebGL2 shader pair in repository (vial-core.js; crystal-prism-core.js retired in Direction A Batch 2)
-  const shaderSpecs = [
-    {
-      file: 'vial-core.js',
-      expectedCount: 2,
-      mustKeepPerShader: [
-        ['a_pos', 'v_uv', 'gl_Position', 'main'],
-        [
-          'v_uv',
-          'outColor',
-          'u_res',
-          'u_time',
-          'u_dark',
-          'u_fill',
-          'u_tilt',
-          'u_tint',
-          'u_camp',
-          'u_accent',
-          'u_critical',
-          'u_pendant',
-          'u_wetL',
-          'u_wetR',
-          'u_hoverSlice',
-          'u_wave',
-          'u_drops',
-          'u_bubbles',
-          'u_bubShape',
-          'u_raySlope',
-          'u_ratios',
-          'main',
-        ],
-      ],
-    },
-  ];
-
-  let totalRawBytes = 0;
-  let totalMinBytes = 0;
-  for (const spec of shaderSpecs) {
-    const templates = extractGlslTemplates(spec.file);
-    assert.equal(templates.length, spec.expectedCount, `Expected ${spec.expectedCount} shaders in ${spec.file}`);
-    templates.forEach((rawGlsl, idx) => {
-      const minified = cdp.minifyGlsl(rawGlsl);
-      totalRawBytes += Buffer.byteLength(rawGlsl, 'utf8');
-      totalMinBytes += Buffer.byteLength(minified, 'utf8');
-      assert.ok(minified.startsWith('#version 300 es\n'), `${spec.file}[${idx}] must start with #version 300 es`);
-      assert.ok(checkBalancedDelimiters(minified), `${spec.file}[${idx}] delimiters must be balanced`);
-      assert.equal(/voidmain\b/.test(minified), false, `${spec.file}[${idx}] must not glue void and main`);
-      for (const sym of spec.mustKeepPerShader[idx]) {
-        const symRe = new RegExp(`\\b${sym}\\b`);
-        assert.ok(symRe.test(minified), `${spec.file}[${idx}] must preserve interface symbol "${sym}"`);
-      }
-    });
-  }
-  // Threshold lowered from 12000 -> 6000 after crystal-prism-core.js (3 shaders) was retired in Direction A Batch 2, leaving vial-core.js (2 shaders)
-  assert.ok(totalRawBytes - totalMinBytes > 6000, `Expected significant GLSL size reduction, got ${totalRawBytes} -> ${totalMinBytes}`);
+  // 2) Active WebGL2 shaders in repository: 0 remaining after crystal-prism-core.js (Batch 2) and vial-core.js (Batch 3) retirement
+  assert.equal(fs.existsSync(path.join(ROOT, 'vial-core.js')), false, 'vial-core.js must be retired and removed in Direction A Batch 3');
+  assert.equal(cdp.RUNTIME_PARTS.includes('vial-core.js'), false, 'vial-core.js must be removed from RUNTIME_PARTS');
 });
 
 test('CSS minifyCss safely shortens 6-digit hex colors in declarations while preserving ID selectors, 8-digit hex, strings, and url()', () => {
@@ -777,6 +725,8 @@ test('Main bundle budget <= 704,000 B (< 690 KiB / 706,560 B CI hard limit), sid
   assert.ok(bytes < 690 * 1024, `Bundle must stay strictly < 706,560 B (690 KiB), got ${bytes} B`);
   assert.ok(bytes <= 704000, `Bundle target <= 704,000 B (headroom >= 2,560 B), got ${bytes} B`);
 
+  assert.ok(bytes < 450000, `Default Ch1 bundle must stay < 450,000 B after retiring vial-core.js in Batch 3, got ${bytes} B`);
+
   const cssRaw = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   assert.equal(cssRaw.includes('data-ag-cs-route'), false, 'Dead selector data-ag-cs-route must be removed from style.css');
 
@@ -849,8 +799,8 @@ test('Main bundle budget <= 704,000 B (< 690 KiB / 706,560 B CI hard limit), sid
   // Host migrated to can-hover: prefix and classless Material SVGs, so legacy .group-hover\:hidden / lucide-* selectors
   // no longer match on live Antigravity builds; rules now target JS-tagged data-ag-ui-row-check / data-ag-ui-row-chevron.
   assert.ok(
-    injectedCss.includes('html[data-ces-slider-ready="1"] [data-ag-ui-effort-group-row="1"]>[data-ag-ui-row-check="1"],html[data-ces-slider-ready="1"] [data-ces-orch-row="1"]>[data-ag-ui-row-check="1"]{display:flex!important}'),
-    'Compiled style.css must keep JS-tagged effort-group/L2 row check visible (display:flex!important) while slider-ready=1 (replaces dead .group-hover\\:hidden under host can-hover: classes)'
+    injectedCss.includes('html[data-ces-slider-ready="1"] [data-ag-ui-model-row="1"]>[data-ag-ui-row-check="1"],html[data-ces-slider-ready="1"] [data-ces-orch-row="1"]>[data-ag-ui-row-check="1"]{display:flex!important}'),
+    'Compiled style.css must keep JS-tagged model row check visible (display:flex!important) across all model rows while slider-ready=1'
   );
   assert.ok(
     injectedCss.includes('html[data-ces-slider-ready="1"] [data-ag-ui-effort-group-row="1"]>[data-ag-ui-row-chevron="1"],html[data-ces-slider-ready="1"] [data-ces-orch-row="1"]>[data-ag-ui-row-chevron="1"]{display:none!important}'),

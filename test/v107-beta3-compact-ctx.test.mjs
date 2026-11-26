@@ -20,7 +20,6 @@ import { MetricsStore } from '../vendor/pulse-dashboard/sidecars/panel/store.mjs
 
 const require = createRequire(import.meta.url);
 const pulseVialBridge = require('../pulse-vial-bridge.js');
-const vialCore = require('../vial-core.js');
 
 const CID = '77777777-8888-4999-8aaa-bbbbbbbbbbbb';
 
@@ -869,7 +868,6 @@ test('Issue #36 E2E: PeekContextState invalidates settled proxy cache after /com
       document: mockDoc,
       innerWidth: 1280,
       location: { pathname: `/c/${CID}` },
-      __agVialCore: vialCore,
       agPulseHost: { __prismFallback: true, getMetrics: async () => currentSnap },
       requestAnimationFrame: () => 1,
       cancelAnimationFrame() {},
@@ -880,7 +878,6 @@ test('Issue #36 E2E: PeekContextState invalidates settled proxy cache after /com
     bridge = pulseVialBridge.mountPulseVialBridge({
       win: mockWin,
       doc: mockDoc,
-      vialCore,
       autoPoll: false,
       allowMultiple: true,
     });
@@ -896,13 +893,13 @@ test('Issue #36 E2E: PeekContextState invalidates settled proxy cache after /com
     currentSnap = snapAfter;
     const d2 = await bridge.sync();
     assert.equal(d2.critical, false, 'Critical red alert must clear automatically after /compact');
-    assert.equal(d2.usedTokens, 24500, 'Vial bridge usedTokens must update automatically after /compact');
-    assert.ok(d2.usedFraction < 0.06, 'Vial fill fraction must drop immediately after /compact');
+    assert.equal(d2.usedTokens, 24500, 'Context bridge usedTokens must update automatically after /compact');
+    assert.ok(d2.usedFraction < 0.06, 'Context fill fraction must drop immediately after /compact');
     assert.equal(barHost.getAttribute('data-pv-crit'), '0');
     assert.equal(barHost.getAttribute('data-pv-warn'), null, 'Warning attribute must clear after /compact');
     assert.equal(barHost.style.getPropertyValue('--pv-pct'), '4.8%');
     assert.equal(compactBtn.hidden, true, '/compact shortcut button must auto-hide after compaction drops below 80%');
-    assert.equal(sr.querySelector('[data-ag-pulse-vial-pct]').textContent, '5%');
+    assert.equal(sr.querySelector('[data-ag-pulse-ctx-pct]').textContent, '5%');
     assert.equal(sr.querySelector('[data-ag-pulse-capacity]').textContent, '24.5k / 512k');
   } finally {
     bridge?.destroy?.();

@@ -1015,12 +1015,16 @@ test('perf guard 20: Host Turbo alert.css dedup+restore, async img, hidden sidec
   const enhancerMod = require(path.join(ROOT, 'host-workbench-enhancer.js'));
   const rig = require(path.join(ROOT, 'dual-mascot-rig.js'));
 
-  // 1) Hard size budget: default bundle < 690 KiB (706,560 B) / <= 704,000 B & pulse-vial-bridge.js < 31,000 B
+  // 1) Hard size budget: default Ch1 < 450,000 B (tightened after retiring vial-core.js) & readable pulse-vial-bridge.js <= 40,000 B
   const defaultExpr = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG);
   const bundleBytes = Buffer.byteLength(defaultExpr, 'utf8');
   assert.ok(bundleBytes < 690 * 1024, `Default bundle must stay < 690 KiB (706560 B), got ${bundleBytes} B`);
+  assert.ok(bundleBytes < 450000, `Default Ch1 bundle must stay < 450,000 B after retiring vial-core.js in Batch 3, got ${bundleBytes} B`);
   const pvBytes = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
-  assert.ok(pvBytes < 31000, `pulse-vial-bridge.js must stay < 31000 B, got ${pvBytes} B`);
+  assert.ok(
+    pvBytes <= 40000,
+    `pulse-vial-bridge.js must stay <= 40,000 B (raised from 31,000 B for readable uncompressed rewrite while Ch1 dropped < 450,000 B after retiring vial-core.js), got ${pvBytes} B`
+  );
 
   // 2) CSS guards (T2/T3/T4/T5): hidden dot animation:none, valid blur pause (no pseudo-elements inside :is()), iframe contain:strict, safe pre/table contain
   const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');

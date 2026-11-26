@@ -815,8 +815,12 @@ test('Scenario 5 (多触发器分屏 + 自定义模型 + 双 Observer 防互激 
   const bytes = Buffer.byteLength(expr, 'utf8');
   assert.ok(bytes < 690 * 1024, `Default bundle must be strictly < 706,560 B (690 KiB), got ${bytes}`);
   assert.ok(bytes <= 704000, `Default bundle must stay <= 704,000 B, got ${bytes}`);
+  assert.ok(bytes < 450000, `Default Ch1 bundle must stay < 450,000 B after retiring vial-core.js in Batch 3, got ${bytes}`);
   const pulseBytes = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
-  assert.ok(pulseBytes < 31000, `pulse-vial-bridge.js must stay < 31,000 B, got ${pulseBytes}`);
+  assert.ok(
+    pulseBytes <= 40000,
+    `pulse-vial-bridge.js must stay <= 40,000 B (raised from 31,000 B for readable uncompressed rewrite while Ch1 dropped < 450,000 B after retiring vial-core.js), got ${pulseBytes}`
+  );
   assert.ok(cdp.REMOVE_EXPRESSION.includes("'data-ces-slider-ready'"));
 
   ctl.destroy();

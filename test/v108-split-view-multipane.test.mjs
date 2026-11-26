@@ -326,19 +326,22 @@ test('Issue #62 CSS & Budget Gate: tiling-splitter transparent hitbox + ::before
   assert.equal(css.includes('-webkit-mask:var(--_m0)'), false, '0 Chromium CSSOM -webkit-mask:var(--_m0) trap');
   assert.equal(css.includes('background:var(--_x0)'), false, '0 Chromium CSSOM background:var(--_x0) trap');
 
-  // pulse-vial-bridge.js strict < 31,000 B & 0 innerHTML
+  // pulse-vial-bridge.js readable rewrite <= 40,000 B (Ch1 total dropped < 450,000 B after retiring vial-core.js) & 0 innerHTML
   const pvbPath = path.join(ROOT, 'pulse-vial-bridge.js');
   const pvbBuf = fs.readFileSync(pvbPath);
   const pvbTxt = pvbBuf.toString('utf8');
-  assert.ok(pvbBuf.length < 31000, `pulse-vial-bridge.js must stay < 31,000 B, got ${pvbBuf.length}`);
+  assert.ok(
+    pvbBuf.length <= 40000,
+    `pulse-vial-bridge.js must stay <= 40,000 B (raised from 31,000 B for readable uncompressed rewrite while Ch1 dropped < 450,000 B after retiring vial-core.js), got ${pvbBuf.length}`
+  );
   assert.equal(pvbTxt.includes('\r'), false);
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(pvbTxt), false);
 
-  // Channel 1 9-lang budget < 549,500 B
+  // Channel 1 9-lang budget < 450,000 B after retiring vial-core.js in Batch 3
   for (const lang of ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
     const expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: lang }, { bundleCachePath: '' });
     const bytes = Buffer.byteLength(expr, 'utf8');
-    assert.ok(bytes < 549500, `Channel 1 (${lang}) must stay < 549,500 B, got ${bytes}`);
+    assert.ok(bytes < 450000, `Channel 1 (${lang}) must stay < 450,000 B after retiring vial-core.js in Batch 3, got ${bytes}`);
   }
 });
 
@@ -399,85 +402,61 @@ test('Issue #62 Multi-Pane Telemetry & Single-Vial Follow: independent bars/RO/c
   assert.equal(tel.getState().mountedCount, 2);
   assert.equal(bars.filter((b) => b.id === 'ag-prism-pulse-bar').length, 1, 'Exactly ONE primary bar may hold #ag-prism-pulse-bar');
   assert.ok(bars.every((b) => b.getAttribute('data-ag-prism-pulse-bar') === 'true' && b.getAttribute('data-ag-prism-fallback') === '1'));
-  // Symmetric bar appearance: both bars carry identical SHADOW_CSS compact rules & dot guards
+  // Symmetric bar appearance: both bars carry identical Direction A shadow CSS & 2-tier fold rules
   const bar1Css = bars[0].shadowRoot.querySelector('style')?.textContent || '';
   const bar2Css = bars[1].shadowRoot.querySelector('style')?.textContent || '';
-  assert.equal(bar1Css, bar2Css, 'Both split telemetry bars must share identical SHADOW_CSS for 100% symmetric styling');
-  assert.ok(bar1Css.includes('.rounds'), 'SHADOW_CSS must uniformly hide secondary .rounds across all panes');
-  assert.ok(bar1Css.includes('.bar>[data-card="cache"]::before'), 'TIER_CSS must suppress dangling separator dot when cache chip folds');
+  assert.equal(bar1Css, bar2Css, 'Both split telemetry bars must share identical shadow CSS for 100% symmetric styling');
+  assert.ok(bar1Css.includes(':host([data-t~="1"]) .bar > [data-card="speed"]'), 'TIER_CSS must fold speed text in Tier 1 across all panes');
+  assert.ok(bar1Css.includes(':host([data-t~="2"]) .bar > [data-card="context"]'), 'TIER_CSS must fold context pill to ring-only in Tier 2');
   assert.equal(tel.getBarForView(p1.cv), bars[0]);
   assert.equal(tel.getBarForView(p2.cv), bars[1]);
   assert.ok(requestedCids.includes(CID1) && requestedCids.includes(CID2), 'Each pane must request metrics for its own cascade-id');
   assert.equal(bars[0].shadowRoot.getElementById('context-percent').textContent, '84%');
   assert.equal(bars[1].shadowRoot.getElementById('context-percent').textContent, '36%');
 
-  // Subagent badge must NOT prepend redundant leading dot (no double-dot gap)
-  sb.__agPrismMetricsCall = (payloadStr) => {
-    const { id } = JSON.parse(payloadStr);
-    sb.__agPrismMetricsResolve(id, {
-      connection: 'connected',
-      groups: [{ id: 'g1', name: 'Gemini', windows: { '5h': { remaining: 0.78 } } }],
-      speed: { tps: 50, taskUsage: { subagents: 2 }, context: { usedFraction: 0.4, maxTokens: 512000, model: 'Gemini 4 Carbon' } },
-    });
-  };
-  await tel.refresh();
-  const subBadgeTxt = bars[0].shadowRoot.getElementById('subagent-badge').textContent;
-  assert.equal(subBadgeTxt.startsWith('·'), false, `subagent-badge must not have leading dot (got ${JSON.stringify(subBadgeTxt)})`);
-  assert.equal(subBadgeTxt, '2代理');
+  // Direction A bottom bar contains ONLY speed and context chips (no cache/subagent-badge clutter)
+  assert.equal(bars[0].shadowRoot.getElementById('subagent-badge'), null, 'Direction A bar removes legacy subagent-badge from composer footer');
+  assert.equal(bars[0].shadowRoot.querySelector('[data-card="cache"]'), null, 'Direction A bar removes legacy cache chip from composer footer');
 
   // Independent ResizeObserver folding with 0 getBoundingClientRect calls
   p1.footer._rectReads = 0;
   p2.footer._rectReads = 0;
   for (const ro of roList) {
     for (const target of ro.targets) {
-      ro.cb([{ target, contentRect: { width: target === p1.footer ? 820 : 350 } }]);
+      ro.cb([{ target, contentRect: { width: target === p1.footer ? 820 : 340 } }]);
     }
   }
   assert.equal(p1.footer._rectReads, 0, 'RO callback with contentRect.width must perform 0 sync rect reads');
   assert.equal(p2.footer._rectReads, 0);
   assert.notEqual(bars[0].getAttribute('data-t'), bars[1].getAttribute('data-t'), 'Each split pane bar must fold independently');
 
-  // Single vial bridge dynamically follows active/open-card pane with at most 1 GPU vial active
-  let vialMounts = 0;
-  let vialDisposes = 0;
+  // Single context bridge dynamically follows active/open-card pane with 0 WebGL/rAF allocations
   const pvbMod = require(path.join(ROOT, 'pulse-vial-bridge.js'));
   const pvb = pvbMod.mountPulseVialBridge({
     win: sb,
     doc: env.doc,
     autoPoll: false,
-    vialCore: {
-      mountPhysicalWaterVial() {
-        vialMounts += 1;
-        return {
-          step() {}, impulse() {}, wake() {},
-          isSettled: () => true,
-          getDebugState: () => ({ waveEnergy: 0, fallingCount: 0 }),
-          dispose() { vialDisposes += 1; },
-        };
-      },
-    },
   });
   await pvb.sync();
   assert.equal(pvb.getActiveHost(), bars[0]);
+  assert.equal(pvb.getDebugState().rafActive, false, 'Direction A bridge runs 0 rAF loops');
 
   const card2 = bars[1].shadowRoot.getElementById('context-card');
   card2.hidden = false;
   pvb.setActiveHost(p2.cv);
   await pvb.sync();
-  assert.equal(pvb.getActiveHost(), bars[1], 'Vial bridge must dynamically re-attach to Pane 2 bar');
-  assert.equal(vialMounts - vialDisposes, 1, 'Exactly 1 active vial resource after re-attach');
+  assert.equal(pvb.getActiveHost(), bars[1], 'Context bridge must dynamically re-attach to Pane 2 bar');
 
-  // Switch open card back to Pane 1 -> old vial disposed, still strictly 1 active
+  // Switch open card back to Pane 1 -> cleanly re-attaches without leaking injected nodes
   card2.hidden = true;
   const card1 = bars[0].shadowRoot.getElementById('context-card');
   card1.hidden = false;
   pvb.setActiveHost(bars[0]);
   await pvb.sync();
   assert.equal(pvb.getActiveHost(), bars[0]);
-  assert.equal(vialMounts - vialDisposes, 1, 'Never allocate >1 concurrent vial WebGL/2D instance');
 
   pvb.destroy();
-  assert.equal(vialMounts - vialDisposes, 0, 'destroy() must release all vial resources');
+  assert.equal(pvb.getActiveHost(), null, 'destroy() must detach active host cleanly');
 
   // Remove Pane 2 -> bar 2 & its RO cleanly torn down
   p2.pane.remove();
@@ -595,9 +574,9 @@ test('Issue #62 ui-runtime Multi-Pane Wiring: all visible prism-box, single masc
   vm.runInNewContext(bootSrc, sb);
   const api = sb.__agPrism;
 
-  // 1) All visible main split cards receive data-ag-cs-prism-box="1", while subagent card stays excluded
-  assert.equal(p1.card.getAttribute('data-ag-cs-prism-box'), '1', 'Pane 1 card must have data-ag-cs-prism-box="1"');
-  assert.equal(p2.card.getAttribute('data-ag-cs-prism-box'), '1', 'Pane 2 card must ALSO have data-ag-cs-prism-box="1"');
+  // 1) Dead data-ag-cs-prism-box attribute is retired across all split cards (no dead stamping)
+  assert.equal(p1.card.hasAttribute('data-ag-cs-prism-box'), false, 'Retired dead data-ag-cs-prism-box must not be stamped on Pane 1');
+  assert.equal(p2.card.hasAttribute('data-ag-cs-prism-box'), false, 'Retired dead data-ag-cs-prism-box must not be stamped on Pane 2');
   assert.equal(sub.card.hasAttribute('data-ag-cs-prism-box'), false, 'Subagent card must remain excluded');
 
   // 2) Single mascot starts on Pane 1, never duplicated

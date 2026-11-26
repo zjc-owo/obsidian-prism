@@ -960,7 +960,7 @@ test('Issue #1 & perf guard: dual mascots (cat + clawd) track side-panel push/dr
     globalThis.ResizeObserver = prevRO;
   }
 
-  // 5) Verify inline-fallback 5-tier 0-reflow ResizeObserver behavior
+  // 5) Verify inline-fallback Direction A 2-tier 0-reflow ResizeObserver behavior
   const fbMod = require('../vendor/pulse-dashboard/inline-fallback.js');
   let ftRoCb = null, rectCalls = 0, ftRoDisc = false;
   class PulseRO {
@@ -1007,15 +1007,16 @@ test('Issue #1 & perf guard: dual mascots (cat + clawd) track side-panel push/dr
   ctl.sync({ telemetryModule: 'auto', language: 'zh-CN' });
   assert.equal(ftAttrs.get('data-t'), '0');
   const callsAfterInit = rectCalls;
-  ftRoCb([{ contentRect: { width: 610 } }]);
+  ftRoCb([{ contentRect: { width: 420 } }]);
   assert.equal(ftAttrs.get('data-t'), '1');
   ftRoCb([{ contentRect: { width: 340 } }]);
-  assert.equal(ftAttrs.get('data-t'), '1 2 3 4 5');
-  assert.equal(barAttrs.get('data-t'), '1 2 3 4 5');
+  assert.equal(ftAttrs.get('data-t'), '1 2');
+  assert.equal(barAttrs.get('data-t'), '1 2');
   assert.equal(rectCalls, callsAfterInit, 'ResizeObserver path must use contentRect.width with 0 getBoundingClientRect reflows');
-  assert.equal(/(?<![a-z-])width:0!important/.test(injectedTierCss), false, 'TIER_CSS must not use non-interpolable width:0!important');
-  assert.equal(injectedTierCss.includes('flex:0 0 0!important'), false, 'TIER_CSS must not use non-interpolable flex:0 0 0!important');
-  assert.ok(injectedTierCss.includes('transform:scale(1.27)'), 'Tier 5 context-ring must scale via GPU transform');
+  assert.equal(/(?<![a-z-])width\s*:\s*0\s*!important/.test(injectedTierCss), false, 'TIER_CSS must not use non-interpolable width:0!important');
+  assert.equal(injectedTierCss.includes('transform:scale('), false, 'Direction A TIER_CSS must not use scale animations');
+  assert.ok(injectedTierCss.includes(':host([data-t~="1"]) .bar > [data-card="speed"]'), 'Tier 1 must hide speed text');
+  assert.ok(injectedTierCss.includes(':host([data-t~="2"]) .bar > [data-card="context"]'), 'Tier 2 must collapse context pill to ring-only');
   ctl.destroy();
   assert.equal(ftRoDisc, true, 'destroy() must disconnect pulse ResizeObserver');
 });
@@ -1248,10 +1249,10 @@ test('Red-team regressions: wide rebound (reducedMotion=false), narrower restore
     };
     const ctl = fbMod.createTelemetryController({ window: pWin, document: pDoc });
     ctl.sync({ telemetryModule: 'auto', language: 'zh-CN' });
-    assert.ok(injectedTierCss.includes(':where(.bar>.chip>*:not(.context-ring):not(svg))'), 'TIER_CSS must downgrade chip children with :where() (0,0,0 specificity)');
-    assert.ok(injectedTierCss.includes('[hidden]{display:none!important}'), 'TIER_CSS must reinforce [hidden]{display:none!important}');
-    assert.equal(injectedTierCss.includes('display:inline-flex'), false, 'TIER_CSS must not inject display:inline-flex onto external widget children');
+    assert.ok(injectedTierCss.includes('[hidden] { display: none !important; }'), 'TIER_CSS must reinforce [hidden] { display: none !important; }');
+    assert.equal(injectedTierCss.includes('display:inline-flex') || injectedTierCss.includes('display: inline-flex'), false, 'TIER_CSS must not inject display:inline-flex onto external widget children');
     assert.equal(injectedTierCss.includes(':host([data-t~="4"]) .card'), false, 'TIER_CSS must not override external fixed .card positioning');
+    assert.equal(/transform\s*:\s*scale\(/.test(injectedTierCss), false, 'Direction A TIER_CSS must not include scale animations');
     ctl.destroy();
   }
 
@@ -1343,7 +1344,7 @@ test('Red-team regressions: wide rebound (reducedMotion=false), narrower restore
     assert.ok(disconnectedCount >= 1, 'Session switch rebuilding footer must disconnect stale ResizeObserver');
     assert.equal(observedEls[observedEls.length - 1], newFt, 'Session switch must rebind ResizeObserver to rebuilt footer');
     assert.equal(newBar.hasStyle(), true, 'Rebuilt external bar must receive style[data-pt="1"]');
-    assert.equal(newFt.getAttribute('data-t'), '1 2 3 4 5', 'Rebuilt narrow footer must immediately compute tier 5');
+    assert.equal(newFt.getAttribute('data-t'), '1 2', 'Rebuilt narrow footer must immediately compute Direction A tier 2');
     ctl.destroy();
   }
 });

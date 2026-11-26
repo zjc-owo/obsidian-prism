@@ -410,16 +410,19 @@ test('Battle 2 Channel 1 Slimming (< 550 KB across all 9 language modes), SYNC_R
     assert.equal(cdp.SYNC_ROOT_FILES.includes(mod), true, `${mod} MUST remain in SYNC_ROOT_FILES for installer/updater`);
   }
 
-  // Channel 1 strict < 550,000 B across all 9 language settings
+  // Channel 1 strict < 450,000 B across all 9 language settings after retiring vial-core.js
   for (const lang of ['auto', ...SUPPORTED_8]) {
     const expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: lang });
     const bytes = Buffer.byteLength(expr, 'utf8');
-    assert.ok(bytes < 550_000, `Channel 1 (${lang}) exceeded 550,000 B budget: ${bytes} B`);
+    assert.ok(bytes < 450_000, `Channel 1 (${lang}) exceeded 450,000 B Batch 3 budget (post-vial-core retirement): ${bytes} B`);
   }
 
-  // pulse-vial-bridge.js strict < 31,000 B
+  // pulse-vial-bridge.js readable rewrite <= 40,000 B (Ch1 total dropped < 450,000 B after retiring vial-core.js)
   const pvbSize = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
-  assert.ok(pvbSize < 31_000, `pulse-vial-bridge.js exceeded 31,000 B budget: ${pvbSize} B`);
+  assert.ok(
+    pvbSize <= 40_000,
+    `pulse-vial-bridge.js exceeded 40,000 B budget (raised from 31,000 B for readable uncompressed rewrite while Ch1 dropped < 450,000 B after retiring vial-core.js): ${pvbSize} B`
+  );
 
   // Mascot Channel 10: 0 B when off, non-empty when on
   assert.equal(cdp.shouldEnableMascot({ mascot: 'off' }), false);

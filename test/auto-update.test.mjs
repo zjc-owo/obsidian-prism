@@ -749,9 +749,14 @@ test('settings-panel & 5-language i18n render autoUpdate(off default), update co
   const bytes = Buffer.byteLength(expr, 'utf8');
   assert.ok(bytes < 690 * 1024, `Bundle must stay < 706,560 B (690 KiB), got ${bytes} B`);
   assert.ok(bytes <= 704000, `Bundle must stay <= 704,000 B, got ${bytes} B`);
+  assert.ok(bytes < 450000, `Default Ch1 bundle must stay < 450,000 B after retiring vial-core.js in Batch 3, got ${bytes} B`);
   const ghApiRe = new RegExp(['api', 'github', 'com'].join('\\.'), 'i');
   assert.equal(ghApiRe.test(expr), false, 'Renderer bundle must NEVER reference api.github.com');
-  assert.ok(fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size < 31000);
+  const pvbSize = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
+  assert.ok(
+    pvbSize <= 40000,
+    `pulse-vial-bridge.js must stay <= 40,000 B (raised from 31,000 B for readable uncompressed rewrite while Ch1 dropped < 450,000 B after retiring vial-core.js), got ${pvbSize} B`
+  );
 
   // Mock DOM mount test for Windows hot-reload flow and macOS manual link flow
   const prevDoc = globalThis.document;

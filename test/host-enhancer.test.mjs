@@ -1959,7 +1959,7 @@ test('Wave D20: ui-runtime mounts bottom prism-reflect on interaction-takeover-c
     mainMo.cb([{ type: 'childList', target: rtcWrap, addedNodes: [takeoverWrap], removedNodes: [] }]);
     flushRaf();
 
-    assert.equal(takeoverCard.getAttribute('data-ag-cs-prism-box'), '1', 'Takeover card popup must mount data-ag-cs-prism-box="1"');
+    assert.equal(takeoverCard.hasAttribute('data-ag-cs-prism-box'), false, 'Retired dead attribute data-ag-cs-prism-box must NOT be stamped');
     assert.equal(takeoverCard.getAttribute('data-ag-cs-prism-reflect'), 'bottom', 'Takeover card popup must mount data-ag-cs-prism-reflect="bottom"');
     assert.equal(subTakeover.hasAttribute('data-ag-cs-prism-box'), false, 'Subagent takeover card must still be excluded');
 

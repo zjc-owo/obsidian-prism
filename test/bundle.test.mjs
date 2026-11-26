@@ -409,7 +409,7 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.ok(home.querySelector('.ag-cs-home-panel'));
     assert.equal(home.querySelector('.ag-cs-orbital-backdrop'), null, 'Home Studio must not inject hairline .ag-cs-orbital-backdrop');
     assert.ok(card.querySelector('.ag-cs-crab'));
-    assert.equal(card.getAttribute('data-ag-cs-prism-box'), '1');
+    assert.equal(card.hasAttribute('data-ag-cs-prism-box'), false, 'Retired dead attribute data-ag-cs-prism-box must not be stamped');
     const glyph = modelBtn.querySelector('.ag-cs-model-glyph');
     assert.ok(glyph, 'Expected official brand model glyph on model-selector-trigger');
     assert.equal(modelBtn.firstChild, glyph);
@@ -1512,13 +1512,15 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
     }
     assert.equal(html.getAttribute('data-ag-cs-sidebar-collapsed'), '1');
 
-    // 6. Pulse status bar shadowRoot bridged cleanly with vial rail & toggle button
+    // 6. Pulse status bar shadowRoot bridged cleanly with Direction A context card (vial-core retired in Batch 3)
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(sandbox.window.__agClaudeStyle.getState().hasPulseBridge, true);
-    assert.equal(pulseHost.getAttribute('data-pv-mode'), 'vial');
-    assert.equal(ctxCard.getAttribute('data-ag-pulse-vial-mode'), 'vial');
-    assert.ok(shadowRoot.querySelector('[data-ag-pulse-vial-toggle="1"]'));
-    assert.ok(shadowRoot.querySelector('canvas[data-vial-canvas="true"]'));
+    assert.equal(pulseHost.hasAttribute('data-pv-mode'), false);
+    assert.equal(ctxCard.hasAttribute('data-ag-pulse-vial-mode'), false);
+    assert.equal(shadowRoot.querySelector('[data-ag-pulse-vial-toggle="1"]'), null);
+    assert.equal(shadowRoot.querySelector('canvas[data-vial-canvas="true"]'), null);
+    assert.ok(shadowRoot.querySelector('[data-ag-cs-pulse-style="1"]'));
+    assert.ok(shadowRoot.querySelector('[data-ag-pulse-quotas="1"]'));
 
     // 7. Full teardown via REMOVE_EXPRESSION restores host & cleans all v3.5.1 / v3.6 nodes
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
@@ -1533,7 +1535,8 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
     assert.equal(thinkTrig.querySelector('.ag-cs-thinking-spark'), null);
     assert.equal(pulseHost.hasAttribute('data-pv-mode'), false);
     assert.equal(ctxCard.hasAttribute('data-ag-pulse-vial-mode'), false);
-    assert.equal(shadowRoot.querySelector('[data-ag-pulse-vial-toggle="1"]'), null);
+    assert.equal(shadowRoot.querySelector('[data-ag-cs-pulse-style="1"]'), null);
+    assert.equal(shadowRoot.querySelector('[data-ag-pulse-quotas="1"]'), null);
   } finally {
     for (const id of timers) clearTimeout(id);
   }

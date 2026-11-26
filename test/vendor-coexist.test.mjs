@@ -485,7 +485,7 @@ test('vendor/pulse-dashboard/inline-fallback.js politely yields to external Puls
     'context-tokens',
     'context-track',
     'context-fill',
-    'context-model',
+    'speed-model',
     'tps',
     'ttft',
     'latest-rate',
@@ -2156,10 +2156,9 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
 
 test('inline-fallback & slider-coexist v2.34 perf: win-blur poll suspension + immediate focus resume, single findExtBars per batch, TIER_CSS subagent badge width & streaming ignore selectors', async () => {
   const fbSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'pulse-dashboard', 'inline-fallback.js'), 'utf8');
-  assert.ok(fbSrc.includes('.bar>[data-card="cache"]{max-width:240px}'), 'TIER_CSS must give cache chip 240px max-width so multi-subagent badge never clips');
-  assert.ok(fbSrc.includes('max-width:132px'), 'TIER_CSS must widen default chip max-width to 132px');
-  assert.ok(fbSrc.includes('max-width:108px;flex-shrink:0'), 'TIER_CSS must prevent inner flex items from shrinking/clipping when expanded');
-  assert.ok(fbSrc.includes('max-width:0!important;flex-shrink:1!important'), 'Collapsed tiers must restore flex-shrink:1!important');
+  assert.ok(fbSrc.includes('[data-card="cache"], [data-card="five"], [data-card="week"], .dot'), 'Direction A TIER_CSS must hide legacy cache/five/week/dot bottom-bar chips');
+  assert.ok(fbSrc.includes(':host([data-t~="1"]) .bar > [data-card="speed"]'), 'Direction A TIER_CSS must fold speed chip at Tier 1');
+  assert.ok(fbSrc.includes(':host([data-t~="2"]) .bar > [data-card="context"] > :not(.context-ring)'), 'Direction A TIER_CSS must fold context pill to ring-only at Tier 2');
 
   const env = createLightweightDom();
   const winListeners = new Map();
@@ -2722,24 +2721,24 @@ test('Smoked Obsidian Wave 1: style.css hygiene (0 :has, ASCII, LF, no BOM, home
   for (const lang of ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
     const expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: lang }, { bundleCachePath: '' });
     const bytes = Buffer.byteLength(expr, 'utf8');
-    assert.ok(bytes < 549500, `Channel 1 (${lang}) must be strictly < 549,500 B, got ${bytes}`);
-    if (lang === 'auto') {
-      assert.ok(bytes < 547500, `Channel 1 (auto) must keep >= 2 KB headroom under 549,500 B (< 547,500 B), got ${bytes}`);
-    }
+    assert.ok(bytes < 450000, `Channel 1 (${lang}) must be strictly < 450,000 B after retiring vial-core.js in Batch 3, got ${bytes}`);
   }
 });
 
-test('Issue #81: inline-fallback TIER_CSS uses --pt-c instead of --c so external Dashboard card background is never overridden', async () => {
+test('Issue #81: inline-fallback TIER_CSS never declares --c so external Dashboard card background is never overridden', async () => {
   const fbPath = path.join(ROOT_DIR, 'vendor', 'pulse-dashboard', 'inline-fallback.js');
   const bridgePath = path.join(ROOT_DIR, 'pulse-vial-bridge.js');
   const fbSrc = fs.readFileSync(fbPath, 'utf8');
   const bridgeBytes = fs.statSync(bridgePath).size;
 
-  assert.ok(bridgeBytes < 31000, `pulse-vial-bridge.js must stay < 31,000 B (got ${bridgeBytes})`);
+  assert.ok(
+    bridgeBytes <= 40000,
+    `pulse-vial-bridge.js must stay <= 40,000 B (raised from 31,000 B for readable uncompressed rewrite while Ch1 dropped < 450,000 B after retiring vial-core.js; got ${bridgeBytes})`
+  );
   assert.equal(/--c\s*:/.test(fbSrc), false, 'inline-fallback.js must not declare --c: CSS custom property');
   assert.equal(/var\(\s*--c\s*[,)]/.test(fbSrc), false, 'inline-fallback.js must not reference var(--c)');
-  assert.ok(fbSrc.includes('--pt-c:var(--pv-tint,var(--pulse-ring,#3186ff))'), 'TIER_CSS must declare isolated --pt-c');
-  assert.ok(fbSrc.includes('color-mix(in srgb,var(--pt-c) '), 'TIER_CSS tier-5 highlight must reference var(--pt-c)');
+  assert.ok(fbSrc.includes('var(--ag-ui-surface-2,'), 'Direction A inline-fallback CSS must use --ag-ui-surface-2');
+  assert.ok(fbSrc.includes(':host([data-t~="2"]) .bar > [data-card="context"]'), 'Direction A TIER_CSS must fold context pill to ring-only at Tier 2');
 
   // Runtime check: external #ag-pulse-status-bar receives style[data-pt="1"] without --c collision
   const telemetryMod = require(fbPath);
@@ -2767,8 +2766,9 @@ test('Issue #81: inline-fallback TIER_CSS uses --pt-c instead of --c so external
     const ptStyle = extStyles.find((s) => s.getAttribute('data-pt') === '1');
     assert.ok(ptStyle, 'external bar shadowRoot must receive style[data-pt="1"]');
     assert.equal(/--c\s*:/.test(ptStyle.textContent), false, 'injected style[data-pt="1"] must not define --c:');
-    assert.ok(ptStyle.textContent.includes('--pt-c:'), 'injected style[data-pt="1"] must define --pt-c:');
-    assert.ok(ptStyle.textContent.includes('var(--pt-c)'), 'injected style[data-pt="1"] must reference var(--pt-c)');
+    assert.equal(/var\(\s*--c\s*[,)]/.test(ptStyle.textContent), false, 'injected style[data-pt="1"] must not reference var(--c)');
+    assert.ok(ptStyle.textContent.includes(':host([data-t~="1"]) .bar > [data-card="speed"]'), 'injected style[data-pt="1"] must contain Direction A Tier 1 rule');
+    assert.ok(ptStyle.textContent.includes(':host([data-t~="2"]) .bar > [data-card="context"]'), 'injected style[data-pt="1"] must contain Direction A Tier 2 rule');
   } finally {
     ctl.destroy();
   }

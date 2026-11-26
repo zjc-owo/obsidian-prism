@@ -55,9 +55,12 @@ test('style.css Direction A --ag-ui-* tokens cover dark/light dual selectors, ho
   assert.equal(cvMatches.length, 3, 'style.css must retain exactly 3 content-visibility:auto rules');
 
   const ch1Bytes = Buffer.byteLength(cdp.buildInjectExpression(cdp.DEFAULT_CONFIG), 'utf8');
-  assert.ok(ch1Bytes < 547_500, `Default Ch1 must stay < 547,500 B, got ${ch1Bytes}`);
+  assert.ok(ch1Bytes < 450_000, `Default Ch1 must stay < 450,000 B after retiring vial-core.js in Batch 3, got ${ch1Bytes}`);
   const pvbBytes = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
-  assert.ok(pvbBytes < 31000, `pulse-vial-bridge.js must stay < 31,000 B, got ${pvbBytes}`);
+  assert.ok(
+    pvbBytes <= 40_000,
+    `pulse-vial-bridge.js must stay <= 40,000 B (raised from 31,000 B for readable uncompressed rewrite while Ch1 dropped < 450,000 B after retiring vial-core.js), got ${pvbBytes}`
+  );
 
   let braceDepth = 0;
   for (const ch of css) {
