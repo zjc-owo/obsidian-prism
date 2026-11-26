@@ -1638,6 +1638,121 @@
     omniReload: ['刷新', '重新整理', 'Reload', '再読み込み', '새로고침', 'Recargar', 'Recharger', 'Neu laden'],
     omniBack: ['后退', '返回', 'Back', '戻る', '뒤로', 'Atrás', 'Précédent', 'Zurück'],
     omniForward: ['前进', '前進', 'Forward', '進む', '앞으로', 'Adelante', 'Suivant', 'Vor'],
+
+    // ── Direction A: Composer Bottom Bar & Context / Speed Popovers ──────────
+    composerCtxTitle: ['上下文', '上下文', 'Context', 'コンテキスト', '컨텍스트', 'Contexto', 'Contexte', 'Kontext'],
+    composerCtxAriaTpl: [
+      '上下文已用 {0}%',
+      '上下文已用 {0}%',
+      'Context used {0}%',
+      'コンテキスト使用率 {0}%',
+      '컨텍스트 사용량 {0}%',
+      'Contexto usado {0}%',
+      'Contexte utilisé {0}%',
+      'Kontext belegt {0}%',
+    ],
+    composerQuota5hTitle: [
+      '5 小时额度',
+      '5 小時額度',
+      '5-hour quota',
+      '5時間クォータ',
+      '5시간 할당량',
+      'Cuota de 5 horas',
+      'Quota 5 heures',
+      '5-Stunden-Kontingent',
+    ],
+    composerCacheHitTpl: [
+      '缓存命中 {0}%',
+      '快取命中 {0}%',
+      'Cache hit {0}%',
+      'キャッシュ命中 {0}%',
+      '캐시 적중 {0}%',
+      'Caché {0}%',
+      'Cache {0} %',
+      'Cache-Treffer {0}%',
+    ],
+    composerResetInTpl: [
+      '{0}后重置',
+      '{0}後重設',
+      'Resets in {0}',
+      '{0}後にリセット',
+      '{0} 후 초기화',
+      'Reinicio en {0}',
+      'Reset dans {0}',
+      'Reset in {0}',
+    ],
+    composerResetSoon: [
+      '即将重置',
+      '即將重設',
+      'Resetting soon',
+      'まもなくリセット',
+      '곧 초기화',
+      'Pronto',
+      'Bientôt',
+      'Bald',
+    ],
+    composerWeeklyTpl: [
+      '本周 {0}%',
+      '本週 {0}%',
+      'Weekly {0}%',
+      '今週 {0}%',
+      '이번 주 {0}%',
+      'Semanal {0}%',
+      'Semaine {0} %',
+      'Woche {0}%',
+    ],
+    composerCompactBtn: [
+      '使用 /compact 压缩上下文',
+      '使用 /compact 壓縮上下文',
+      'Compact context (/compact)',
+      '/compact でコンテキストを圧縮',
+      '/compact로 컨텍스트 압축',
+      'Compactar contexto (/compact)',
+      'Compacter le contexte (/compact)',
+      'Kontext komprimieren (/compact)',
+    ],
+    composerCompactInserted: [
+      '已填入 /compact',
+      '已填入 /compact',
+      'Inserted /compact',
+      '/compact を入力済み',
+      '/compact 입력됨',
+      '/compact insertado',
+      '/compact inséré',
+      '/compact eingefügt',
+    ],
+    composerCompactCopied: [
+      '已复制 /compact',
+      '已複製 /compact',
+      'Copied /compact',
+      '/compact をコピー済み',
+      '/compact 복사됨',
+      '/compact copiado',
+      '/compact copié',
+      '/compact kopiert',
+    ],
+    composerSpeedTitle: [
+      '生成速度',
+      '生成速度',
+      'Generation speed',
+      '生成速度',
+      '생성 속도',
+      'Velocidad',
+      'Débit',
+      'Geschwindigkeit',
+    ],
+    composerSpeedTpsLabel: ['输出速度', '輸出速度', 'Speed', '速度', '속도', 'Velocidad', 'Débit', 'Rate'],
+    composerSpeedTtftLabel: ['首字延迟', '首字延遲', 'TTFT', '初回応答', '첫 토큰 지연', 'TTFT', 'TTFT', 'TTFT'],
+    composerSpeedModelLabel: [
+      '当前模型',
+      '目前模型',
+      'Active model',
+      '現在のモデル',
+      '현재 모델',
+      'Modelo activo',
+      'Modèle actif',
+      'Aktives Modell',
+    ],
   };
 
   // Static UI keys required by non-settings runtime modules (Channel 1 slim slice)
@@ -1729,42 +1844,43 @@
   ]);
 
   function getUiStrings(lang) {
+    const norm = resolveLangId(lang);
     const out = {};
     for (const key in UI_TABLE) {
-      out[key] = pick(lang, UI_TABLE[key]);
+      out[key] = pick(norm, UI_TABLE[key]);
     }
     out.optViewImmersive = out.optThoughtImmersive;
     out.optViewBilingual = out.optThoughtBilingual;
     out.swarmSplitSub = (mainPct, subPct) =>
-      lang === 'zh-CN'
+      norm === 'zh-CN'
         ? `主会话 ${mainPct}% · 子代理 ${subPct}%`
-        : lang === 'zh-TW'
+        : norm === 'zh-TW'
         ? `主工作階段 ${mainPct}% · 子代理 ${subPct}%`
-        : lang === 'ja'
+        : norm === 'ja'
         ? `メイン ${mainPct}% · 子 ${subPct}%`
-        : lang === 'ko'
+        : norm === 'ko'
         ? `메인 ${mainPct}% · 서브 ${subPct}%`
-        : lang === 'es'
+        : norm === 'es'
         ? `Principal ${mainPct}% · Sub ${subPct}%`
-        : lang === 'fr'
+        : norm === 'fr'
         ? `Principal ${mainPct} % · Sous-agents ${subPct} %`
-        : lang === 'de'
+        : norm === 'de'
         ? `Haupt ${mainPct} % · Sub ${subPct} %`
         : `Main ${mainPct}% · Swarm ${subPct}%`;
     out.showMoreN = (n) =>
-      lang === 'zh-CN'
+      norm === 'zh-CN'
         ? `再显示 ${n} 个`
-        : lang === 'zh-TW'
+        : norm === 'zh-TW'
         ? `再顯示 ${n} 個`
-        : lang === 'ja'
+        : norm === 'ja'
         ? `さらに ${n} 件表示`
-        : lang === 'ko'
+        : norm === 'ko'
         ? `${n}개 더 보기`
-        : lang === 'es'
+        : norm === 'es'
         ? `Mostrar ${n} más`
-        : lang === 'fr'
+        : norm === 'fr'
         ? `Afficher ${n} de plus`
-        : lang === 'de'
+        : norm === 'de'
         ? `${n} weitere anzeigen`
         : `Show ${n} more`;
     return out;
