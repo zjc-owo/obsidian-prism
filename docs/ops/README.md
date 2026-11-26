@@ -44,12 +44,26 @@ Defined in [style.css](../../style.css) (after the root palette block, before bu
 
 ## Redesign Batch Roadmap
 
-- **Batch 1 (Current — Foundation)**: Remove Periodic Model Picker (Ch8) and ambient background shader/canvas effects, reclaim ~95 KB of Ch1 headroom, introduce the `--ag-ui-*` token layer, and sync `data-ag-cs-model-camp` in [ui-runtime.js](../../ui-runtime.js). Note: `ambientIntensity` is retained for now because kept modules (`model-glyph-crystal.js`, `crystal-prism-core.js`, running-shell rules in [style.css](../../style.css)) still read it until later batches.
-- **Batch 2**: Model selector menu & 5-level reasoning effort controls.
+- **Batch 1 (Done — Foundation)**: Removed Periodic Model Picker (Ch8) and ambient background shader/canvas effects, reclaimed ~95 KB of Ch1 headroom, introduced the `--ag-ui-*` token layer, and synced `data-ag-cs-model-camp` / `[data-ag-ui-camp]` in [ui-runtime.js](../../ui-runtime.js).
+- **Batch 2 (Done — Model Menu & 5-Level Reasoning Effort)**: Extracted the host-bridge layer (`_rdAgFiber`, `_commitAgOpt`, `effortMemory`, capture-phase panel interception) into [vendor/effort-slider/effort-core.js](../../vendor/effort-slider/effort-core.js); replaced the slider, inline `<style>` tags, and WebGL crystal bar ([crystal-prism-core.js](../../crystal-prism-core.js) deleted) with a neutral Direction A model list and 5-level segmented control in [style.css](../../style.css); replaced the composer crystal glyph with a 6px `--ag-ui-accent` dot; retired `ambientIntensity`.
 - **Batch 3**: Composer bottom bar & context usage popover.
 - **Batch 4**: Side-by-side thought translation card.
 - **Batch 5**: Home studio dashboard.
 - **Batch 6**: Single mascot cleanup & anti-occlusion geometry.
+
+### Batch 2: 5-Level Reasoning Effort Mapping
+
+The host exposes `off / minimal / low / medium / high / xhigh / max` plus `auto / fixed` depending on model:
+
+- **Auto (`自动`)** -> `auto`; disabled when the model does not support `auto`.
+- **Low (`低`)** -> `low`; falls back to `minimal` only when `low` is unsupported.
+- **Medium (`中`)** -> `medium`.
+- **High (`高`)** -> `high`.
+- **Max (`极高`)** -> highest tier above `high` supported by the model (`max` preferred, then `xhigh`).
+- Unsupported segments render disabled (`disabled` + `aria-disabled="true"`) with a localized "Not supported by this model" tooltip (`该模型不支持`). `off` never appears as a segment.
+- `fixed`-only models disable all 5 segments and display localized `Fixed` (`固定`) on the right.
+- If the host is currently on a tier outside the 5 mapped slots (e.g. `off`, or `minimal` when `low` is also supported), the right-hand label displays the host tier faithfully and no segment is highlighted.
+- Orchestrator planners (`orchestrator-picker-effort` / `orchestratorPlanners`) share the exact same 5-level segmented control. Switching a tier takes effect immediately without closing the menu and persists via `localStorage['ag.prism.effortMemory.v1']`.
 
 ## Local Verification & Workbench Preview
 
@@ -58,28 +72,28 @@ Defined in [style.css](../../style.css) (after the root palette block, before bu
 npm run test:gates
 npm run test:fast
 
-# Direction A token & model-camp contract tests
-node --test test/direction-a-tokens.test.mjs
+# Direction A token, model-camp, and model-menu contract tests
+node --test test/direction-a-tokens.test.mjs test/direction-a-model-menu.test.mjs
 
 # Full test suite (note: v107-beta2-thought-proxy SOCKS5 test may fail under local proxy env)
 npm test
 
-# Local UI workbench preview (open http://127.0.0.1:4319/replica.html)
+# Local UI workbench preview (open http://127.0.0.1:4319/replica.html or /model-menu-mock.html)
 npm run workbench
 ```
 
 ## Runtime Focus and Upgrade
 
 - Pointer movement over a visible unfocused window clears `data-ag-cs-win-blur` immediately so sidebar activity can animate. While the window stays unfocused, movement re-arms the 1.2 s blur timer at most once per 400 ms. The mascot rig checks document focus (`document.hasFocus()` when available, falling back to `data-ag-cs-win-blur` otherwise) and native focus events independently, keeps its heartbeat paused while dozing in an unfocused window (including on hover), and reconciles its focus latch when focus or visibility returns. Hidden documents ignore pointer wakeups.
-- Legacy Ch8 and background effects are cleaned up during injection, including the first injection in each document, during uninstall, and when revoking the old Ch8 registration. Injection installs a document-local check for same-hash refreshes. The check runs cleanup when it detects a retired global, DOM node or attribute, including when the old script registration ID is already missing. The old main runtime's `destroy()` releases its closed-over controllers before orphan cleanup. Orphan canvases shrink to zero before WebGL context release.
-- A same-hash config refresh carries the document-local check call. The UTF-8 payload budget is under 4,096 B for a small config and under 6,600 B for the full default config with the largest runtime locale slice and a maximum safe integer ack epoch (6,600 B is kept as the Batch 1 ratchet; raise it deliberately when later batches add new config keys or locale strings). The fixtures measured 2,631 B and 6,234 B respectively, with Japanese and the English fallback producing the largest payload in auto mode.
+- Legacy Ch8, background effects, crystal bar (`crystal-prism-core.js`), inline effort slider styles, and `data-ag-cs-ambient` are cleaned up during injection, including the first injection in each document, during uninstall, and when revoking the old Ch8 registration. Injection installs a document-local check for same-hash refreshes. The check runs cleanup when it detects a retired global, DOM node or attribute, including when the old script registration ID is already missing. The old main runtime's `destroy()` releases its closed-over controllers before orphan cleanup. Orphan canvases shrink to zero before WebGL context release.
+- A same-hash config refresh carries the document-local check call. The UTF-8 payload budget is under 4,096 B for a small config and under 6,600 B for the full default config with the largest runtime locale slice and a maximum safe integer ack epoch (6,600 B is kept as the Batch 1/2 ratchet; raise it deliberately when later batches add new config keys or locale strings). After Batch 2, the fixtures measured 2,633 B and 6,461 B respectively, with Japanese and the English fallback producing the largest payload in auto mode.
 
 ## Known Tradeoffs
 
-- **Crystal bar near-field hover glow (`setCrystalPointerClient`)**: Not restored; the Orchestrator crystal bar idles cleanly at 0fps with zero errors and will be replaced as a whole in Batch 2.
+- **Crystal bar & near-field hover glow (`crystal-prism-core.js`, `setCrystalPointerClient`)**: Retired in Batch 2; the Orchestrator crystal bar and WebGL shader were deleted and replaced by the neutral 5-level segmented control.
 - **Mascot composer rim light (`setRimLight`)**: Not restored (Direction A removes glow); `dual-mascot-rig` stays in a zero-rim-light state with zero errors until Batch 6 mascot cleanup.
 - **Native macOS / Windows installers (`installer/macos/Common/CdpClient.swift`, `installer/common/CdpClient.cs`)**: Left untouched even though they still normalize retired keys; JS config reconciliation silently drops retired keys so residual entries are harmless.
-- **`ambientIntensity`**: Retained for now because kept modules still read it; revisit removal in Batch 2/3 when the crystal bar and running-shell chrome are rewritten.
+- **`ambientIntensity`**: Retired in Batch 2 (removed from `DEFAULT_CONFIG`, settings UI, `ui-runtime.js`, and `style.css`; legacy configs silently drop it via `reconcileConfigAliases` and `LEGACY_RETIRED_CLEANUP` clears `data-ag-cs-ambient`).
 - **`host-i18n` performance timing assertion**: Occasional flake under parallel test execution is pre-existing and left untouched.
 
 ## Safety Guardrails

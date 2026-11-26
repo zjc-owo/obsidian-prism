@@ -335,7 +335,6 @@ test('v1.0.1 i18n keys cover all 8 languages for scene presets, 6 new config key
     'setCornerStyleTitle',
     'setCodeFontTitle',
     'setCodeLigaturesTitle',
-    'setAmbientIntensityTitle',
     'setThoughtViewTitle',
     'cfgExportBtn',
     'cfgImportBtn',
@@ -405,10 +404,11 @@ test('v1.0.1 i18n keys cover all 8 languages for scene presets, 6 new config key
 });
 
 test('settings-panel schema, scene presets, strict apiKey-stripping JSON export, and allowlist-validated JSON import', () => {
-  // Verify all 34 active global config keys match exact contract
+  // Verify all 33 active global config keys match exact contract (ambientIntensity retired in Batch 2)
   const { PRISM_SETTINGS_SCHEMA, SCENE_PRESETS, buildSanitizedConfigExport, validateImportedConfigJson, getDefaultSettingsPatch } =
     settingsPanel;
-  assert.equal(Object.keys(PRISM_SETTINGS_SCHEMA).length, 34);
+  assert.equal(Object.keys(PRISM_SETTINGS_SCHEMA).length, 33);
+  assert.equal(PRISM_SETTINGS_SCHEMA.ambientIntensity, undefined);
   assert.equal(PRISM_SETTINGS_SCHEMA.homeRipple, undefined);
   assert.equal(PRISM_SETTINGS_SCHEMA.convRipple, undefined);
   assert.equal(PRISM_SETTINGS_SCHEMA.darkAura, undefined);
@@ -428,7 +428,6 @@ test('settings-panel schema, scene presets, strict apiKey-stripping JSON export,
   assert.deepEqual(PRISM_SETTINGS_SCHEMA.cornerStyle.allowed, ['sharp', 'balanced', 'soft']);
   assert.deepEqual(PRISM_SETTINGS_SCHEMA.codeFont.allowed, ['default', 'jetbrains', 'cascadia', 'sfmono']);
   assert.deepEqual(PRISM_SETTINGS_SCHEMA.codeLigatures.allowed, [true, false]);
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.ambientIntensity.allowed, ['0', '35', '70', '100']);
   assert.deepEqual(PRISM_SETTINGS_SCHEMA.thoughtView.allowed, ['immersive', 'bilingual']);
   assert.deepEqual(PRISM_SETTINGS_SCHEMA.omniModule.allowed, ['on', 'off']);
   assert.equal(PRISM_SETTINGS_SCHEMA.omniModule.default, 'on');
@@ -524,7 +523,7 @@ test('settings-panel schema, scene presets, strict apiKey-stripping JSON export,
   assert.equal(validateImportedConfigJson('not-json').ok, false);
   assert.equal(validateImportedConfigJson('{"unknownOnly": 1}').ok, false);
   const defaultPatch = getDefaultSettingsPatch();
-  assert.equal(Object.keys(defaultPatch).length, 34);
+  assert.equal(Object.keys(defaultPatch).length, 33);
   assert.equal(defaultPatch.autoArchiveOnExit, false);
   assert.equal(defaultPatch.effortMemory, 'on');
   assert.equal(defaultPatch.sidebarNavFold, 'off');

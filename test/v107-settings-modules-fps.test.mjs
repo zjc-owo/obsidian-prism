@@ -320,8 +320,8 @@ function createMiniDom() {
   return { doc, html, head, body, makeEl };
 }
 
-// ── 1. model-glyph-crystal.js: #2a effortSliderModule='off' + #8b palette='host' ──
-test('model-glyph-crystal (#2a & #8b): effortSliderModule="off" blocks/cleans orchestrator-effort-bar & crystal loop, and light palette="host" avoids alabaster warm tint', () => {
+// ── 1. model-glyph-crystal.js: Direction A Batch 2 retires crystal bar & panel row glyphs (0 rAF) ──
+test('model-glyph-crystal (Direction A): never mounts orchestrator-effort-bar or panel row glyphs, cleans legacy nodes, schedules 0 rAF', () => {
   const src = fs.readFileSync(path.join(ROOT, 'model-glyph-crystal.js'), 'utf8');
   const clock = makeFakeClock(1000);
   const { doc, html, body, makeEl } = createMiniDom();
@@ -332,11 +332,13 @@ test('model-glyph-crystal (#2a & #8b): effortSliderModule="off" blocks/cleans or
   orchRow.setAttribute('role', 'menuitem');
   orchRow.setAttribute('data-selected', 'true');
   orchRow.textContent = 'Orchestrator';
-  const geminiRow = makeEl('button');
-  geminiRow.setAttribute('role', 'menuitem');
-  geminiRow.textContent = 'Gemini 4 Carbon (High)';
+  const legacyGlyph = makeEl('span');
+  legacyGlyph.className = 'ag-cs-panel-row-glyph';
+  orchRow.appendChild(legacyGlyph);
+  const legacyBar = makeEl('div');
+  legacyBar.setAttribute('data-testid', 'orchestrator-effort-bar');
   panel.appendChild(orchRow);
-  panel.appendChild(geminiRow);
+  panel.appendChild(legacyBar);
   body.appendChild(panel);
 
   const sb = {
@@ -350,104 +352,35 @@ test('model-glyph-crystal (#2a & #8b): effortSliderModule="off" blocks/cleans or
   sb.globalThis = sb;
   vm.runInNewContext(src, sb);
 
-  let mountCount = 0;
-  let disposeCount = 0;
-  let stepCount = 0;
-  let capturedGetState = null;
-  let isDark = false;
-  let cfgMode = 'auto';
-
   const ctl = sb.__agPrismModelGlyphCrystal.createModelGlyphCrystalController({
     animatedIcons: null,
-    crystalPrismCore: {
-      mountCrystalPrismBar(_cv, opts) {
-        mountCount += 1;
-        capturedGetState = opts.getState;
-        return {
-          setReduceMotion() {},
-          setPointerClient() {},
-          wake() {},
-          step() { stepCount += 1; },
-          isIdle: () => false,
-          dispose() { disposeCount += 1; },
-        };
-      },
-    },
+    crystalPrismCore: null,
     isDestroyed: () => false,
     isComposerRestyleEnabled: () => true,
     isZh: () => true,
-    isDarkTheme: () => isDark,
+    isDarkTheme: () => false,
     motionReduced: () => false,
     getMinFrameGapMs: () => 0,
     canMountRealCanvas: () => true,
     getLastPointerPos: () => ({ x: 50, y: 50 }),
     setAttrIfChanged: (el, k, v) => el.setAttribute(k, v),
-    getCfg: () => ({ effortSliderModule: cfgMode }),
+    getCfg: () => ({ effortSliderModule: 'auto' }),
   });
 
-  // 1a) Starting with html[data-ag-cs-effort-slider="off"] -> never mounts orchestrator-effort-bar, keeps model glyphs
-  html.setAttribute('data-ag-cs-effort-slider', 'off');
-  ctl.syncModelSelectorPanel({ isOrchestrator: true, brand: 'antigravity', tier: 'auto' });
-  clock.flushRafs(16);
-  assert.equal(panel.querySelector('[data-testid="orchestrator-effort-bar"]'), null, 'off attr must block orchestrator-effort-bar mount');
-  assert.equal(mountCount, 0, 'off attr must mount 0 crystal instances');
-  assert.equal(ctl.getActiveCrystalTrack(), null);
-  assert.ok(panel.querySelectorAll('.ag-cs-panel-row-glyph').length >= 1, 'Model row brand glyphs must remain mounted');
-
-  // 1b) getCfg().effortSliderModule === 'off' also blocks mount even when html attr is absent
-  html.removeAttribute('data-ag-cs-effort-slider');
-  cfgMode = 'off';
-  ctl.syncModelSelectorPanel({ isOrchestrator: true, brand: 'antigravity', tier: 'auto' });
-  clock.flushRafs(16);
-  assert.equal(panel.querySelector('[data-testid="orchestrator-effort-bar"]'), null, 'getCfg().effortSliderModule="off" must block mount');
-  assert.equal(mountCount, 0);
-
-  // 1c) Enable -> mounts bar & crystal loop; verify #8b palette="host" vs "obsidian" vs "warm" in light mode
-  cfgMode = 'auto';
   html.setAttribute('data-ag-cs-effort-slider', 'auto');
-  html.setAttribute('data-ag-cs-accent', 'follow');
-  html.setAttribute('data-ag-cs-light-preset', 'alabaster');
   ctl.syncModelSelectorPanel({ isOrchestrator: true, brand: 'antigravity', tier: 'auto' });
   clock.flushRafs(16);
-  assert.ok(panel.querySelector('[data-testid="orchestrator-effort-bar"]'), 'auto mode must mount orchestrator-effort-bar');
-  assert.equal(mountCount, 1);
-  assert.ok(ctl.getActiveCrystalTrack(), 'Active crystal track must be exposed while Orchestrator bar is mounted');
-  assert.equal(clock.rafs.size, 1, 'Crystal animation loop must be active while non-idle');
-
-  isDark = false;
-  html.setAttribute('data-ag-cs-palette', 'obsidian');
-  assert.equal(capturedGetState().accentTone, 'warm', 'Light obsidian + alabaster must use warm crystal accent');
-  html.setAttribute('data-ag-cs-palette', 'host');
-  assert.equal(capturedGetState().accentTone, 'default', 'Light host + alabaster must stay default (never warm alabaster)');
-  html.setAttribute('data-ag-cs-palette', 'warm');
-  assert.equal(capturedGetState().accentTone, 'warm', 'Light warm palette must keep warm crystal accent');
-  html.setAttribute('data-ag-cs-accent', 'cobalt');
-  assert.equal(capturedGetState().accentTone, 'cobalt', 'Explicit accentTone must override palette');
-
-  // 1d) Live switch auto -> off -> immediately removes existing bar, disposes crystal instance, cancels rAF
-  const stepsBeforeOff = stepCount;
-  html.setAttribute('data-ag-cs-effort-slider', 'off');
-  ctl.syncModelSelectorPanel({ isOrchestrator: true, brand: 'antigravity', tier: 'auto' });
-  assert.equal(panel.querySelector('[data-testid="orchestrator-effort-bar"]'), null, 'Live off must remove existing orchestrator-effort-bar immediately');
-  assert.equal(panel.hasAttribute('data-ag-cs-orch-active'), false);
-  assert.equal(disposeCount, 1, 'Live off must dispose crystal instance immediately');
-  assert.equal(clock.rafs.size, 0, 'Live off must cancel pending crystal rAF');
-  assert.equal(ctl.getActiveCrystalTrack(), null);
+  assert.equal(panel.querySelector('[data-testid="orchestrator-effort-bar"]'), null, 'legacy orchestrator-effort-bar must be removed and never mounted');
+  assert.equal(panel.querySelectorAll('.ag-cs-panel-row-glyph').length, 0, 'legacy panel row brand glyphs must be removed');
+  assert.equal(ctl.getActiveCrystalTrack(), null, 'crystal track must always be null');
+  assert.equal(clock.rafs.size, 0, 'Direction A model-glyph-crystal must schedule 0 rAFs');
   ctl.setCrystalPointerClient(80, 80);
-  clock.flushRafs(16);
-  assert.equal(stepCount, stepsBeforeOff, 'Pointer updates after off must not step disposed crystal instance');
-
-  // 1e) Re-enable off -> on restores bar & mounts fresh crystal instance
-  html.setAttribute('data-ag-cs-effort-slider', 'on');
-  ctl.syncModelSelectorPanel({ isOrchestrator: true, brand: 'antigravity', tier: 'auto' });
-  clock.flushRafs(16);
-  assert.ok(panel.querySelector('[data-testid="orchestrator-effort-bar"]'));
-  assert.equal(mountCount, 2);
+  assert.equal(clock.rafs.size, 0);
   ctl.teardownCrystalMount();
 });
 
-// ── 2. vendor/effort-slider/slider-coexist.js: #2b 'on' vs 'auto' + 'off' hide CSS ──
-test('slider-coexist (#2b): "auto" yields to external slider, "on" forcefully mounts built-in over external, and "off" injects orchestrator-effort-bar hide rule', () => {
+// ── 2. vendor/effort-slider/slider-coexist.js: #2b 'on' vs 'auto' + zero inline style injection ──
+test('slider-coexist (#2b): "auto" yields to external slider, "on" forcefully mounts built-in over external without injecting inline <style>, and "off" stops cleanly', () => {
   const sliderMod = require(path.join(ROOT, 'vendor', 'effort-slider', 'slider-coexist.js'));
   const { doc, head, body, makeEl } = createMiniDom();
 
@@ -492,28 +425,25 @@ test('slider-coexist (#2b): "auto" yields to external slider, "on" forcefully mo
   assert.equal(extRescanCalls, 1, 'auto mode should rescan external instance');
   assert.equal(observers.length, 0, 'auto yield must create 0 built-in MutationObservers');
 
-  // 2b) mode='on' takes authoritative control, stops external instance, mounts built-in
+  // 2b) mode='on' takes authoritative control, stops external instance, mounts built-in, removes legacy inline <style>
   const stOn = ctl.sync({ effortSliderModule: 'on' });
   assert.equal(stOn.mode, 'on');
-  assert.equal(stOn.mountedPrism, true, 'mode="on" must mount built-in slider even when external slider exists');
+  assert.equal(stOn.mountedPrism, true, 'mode="on" must mount built-in effort UI even when external slider exists');
   assert.equal(stOn.yieldedToExternal, false, 'mode="on" must report yieldedToExternal=false');
   assert.equal(extStopCalls, 1, 'mode="on" must stop replaced external instance');
   assert.equal(win.__agCodexEffortSliderInstance.__prismOwned, true);
-  assert.equal(doc.getElementById('ag-codex-effort-slider-styles')?.getAttribute('data-ag-prism-slider'), '1');
+  assert.equal(doc.getElementById('ag-codex-effort-slider-styles'), null, 'Direction A must remove legacy #ag-codex-effort-slider-styles and inject 0 inline styles');
   assert.ok(observers.length >= 1);
 
-  // 2c) mode='off' stops built-in and injects hide CSS covering orchestrator-effort-bar
+  // 2c) mode='off' stops built-in without injecting #ag-prism-effort-slider-hide (handled declaratively in style.css)
   const stOff = ctl.sync({ effortSliderModule: 'off' });
   assert.equal(stOff.mode, 'off');
   assert.equal(stOff.mountedPrism, false);
   assert.equal(stOff.yieldedToExternal, false);
   assert.equal(win.__agCodexEffortSliderInstance, undefined);
-  const hideStyle = doc.getElementById('ag-prism-effort-slider-hide');
-  assert.ok(hideStyle, 'mode="off" must inject #ag-prism-effort-slider-hide');
-  assert.ok(
-    hideStyle.textContent.includes('[data-testid="orchestrator-effort-bar"]{display:none!important}'),
-    'HIDE_CSS_TEXT must include [data-testid="orchestrator-effort-bar"]{display:none!important} fallback'
-  );
+  assert.equal(doc.getElementById('ag-prism-effort-slider-hide'), null, 'mode="off" must not inject legacy #ag-prism-effort-slider-hide');
+  const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  assert.ok(styleCss.includes('html[data-ag-cs-effort-slider="off"] .ces-ag-section'), 'style.css must handle effort-slider="off" hiding declaratively');
   ctl.destroy();
   assert.equal(doc.getElementById('ag-prism-effort-slider-hide'), null);
 });

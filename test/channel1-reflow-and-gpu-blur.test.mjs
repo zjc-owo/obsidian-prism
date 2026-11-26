@@ -11,6 +11,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
 test('upstream-client skips checkVisibility() on single trigger and filters sidebar/hover-card mutations in memoryOnly mode', () => {
+  const coreSrc = fs.readFileSync(path.join(ROOT, 'vendor/effort-slider/effort-core.js'), 'utf8');
   const upSrc = fs.readFileSync(path.join(ROOT, 'vendor/effort-slider/upstream-client.js'), 'utf8');
   let moCb = null;
   let queries = 0;
@@ -36,6 +37,7 @@ test('upstream-client skips checkVisibility() on single trigger and filters side
     Set, Map, WeakMap, Array, Object, Math, Number, String, Boolean, Date, Promise, RegExp, JSON,
   };
   sb.window = sb; sb.globalThis = sb;
+  vm.runInNewContext(coreSrc, sb);
   vm.runInNewContext(upSrc, sb);
 
   assert.equal(sb.AntigravityCodexEffortSlider.findAntigravityTrigger(fakeDoc), singleTrig);
@@ -50,24 +52,11 @@ test('upstream-client skips checkVisibility() on single trigger and filters side
   obs.stop();
 });
 
-test('crystal-prism-core and sidebar-client enforce ForcedReflow and heavy GPU blur guards', () => {
+test('sidebar-client enforces ForcedReflow and heavy GPU blur guards and crystal-prism-core is retired', () => {
   const sbClient = fs.readFileSync(path.join(ROOT, 'vendor/sidebar-studio/sidebar-client.js'), 'utf8');
   assert.equal(sbClient.includes('feGaussianBlur'), false, 'sidebar-client.js must not ship 11-filter feGaussianBlur brand SVG');
   assert.equal(sbClient.includes('blur(96px)'), false, 'sidebar-client.js must not use blur(96px) aura orbs');
-
-  const crystalCore = require(path.join(ROOT, 'crystal-prism-core.js'));
-  let rectCalls = 0;
-  const mockCv = {
-    width: 240, height: 28,
-    getBoundingClientRect() { rectCalls++; return { left: 100, top: 200, width: 240, height: 28 }; },
-    getContext: (t) => (t === '2d' ? { save() {}, restore() {}, clearRect() {}, beginPath() {}, roundRect() {}, clip() {}, fillRect() {}, stroke() {}, moveTo() {}, lineTo() {}, arc() {}, setTransform() {}, createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }) } : null),
-    addEventListener() {}, removeEventListener() {},
-  };
-  const bar = crystalCore.mountCrystalPrismBar(mockCv, { force2D: true, getState: () => ({ isDark: true }) });
-  const baseRectCalls = rectCalls;
-  for (let i = 0; i < 20; i++) bar.setPointerClient(120 + i * 2, 210);
-  assert.equal(rectCalls, baseRectCalls, 'mountCrystalPrismBar.setPointerClient must reuse cached rect across rapid pointer moves');
-  bar.dispose();
+  assert.equal(fs.existsSync(path.join(ROOT, 'crystal-prism-core.js')), false, 'crystal-prism-core.js must be retired');
 });
 
 test('style.css enforces GPU compositor offloading, dual daylight presets (Crystal & Alabaster), and core specificity guards', () => {

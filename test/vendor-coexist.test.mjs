@@ -657,34 +657,19 @@ test('vendor/effort-slider/slider-coexist.js yields 100% to external __agCodexEf
   await new Promise((r) => setTimeout(r, 150));
   assert.ok(ctlSolo.getState().perfStats.executedScans <= 2);
 
-  // #242 guard: Claude Opus 5.5 / Sonnet 5.5 preserves authentic Claude spectrum, fast detent motion under motion="ultra",
-  // and localized 5-language context-menu settings panel
+  // Direction A Batch 2: localized effort strings + 5-level neutral segmented control (zero violet glow / zero settings popup)
   const upstreamLib = require(path.join(ROOT_DIR, 'vendor', 'effort-slider', 'upstream-client.js'));
-  envSolo.doc.documentElement.setAttribute('data-ag-cs-motion', 'ultra');
-  envSolo.doc.documentElement.setAttribute('data-ag-cs-palette', 'warm');
-  envSolo.doc.documentElement.setAttribute('data-ag-cs-accent', 'follow');
   envSolo.doc.documentElement.setAttribute('data-ag-cs-lang', 'en');
-  assert.equal(upstreamLib.motionMode(envSolo.win, null, envSolo.doc), 'fast', 'motion="ultra" must preserve crisp fast detent mode');
-  const closeSet = upstreamLib.openSettingsPanel({ document: envSolo.doc, window: envSolo.win, x: 100, y: 100 });
-  const setDialog = envSolo.doc.querySelector('.ces-set');
-  assert.ok(setDialog, 'Right-click settings panel must remain available');
-  assert.equal(setDialog.getAttribute('aria-label'), 'Effort Slider');
-  closeSet();
-  assert.match(
-    upstreamLib.fillBackgroundFor(1, 0, 0.5, true),
-    /rgba\(142,\s*118,\s*192,\s*0\.25\).*#704ea2/i,
-    'Claude slider must retain authentic Claude violet spectrum even under warm palette'
-  );
-  assert.equal(upstreamLib.valueColorFor('High', 2, 3, true, false, true, 'follow'), '#c4b5fd');
+  const enStrs = upstreamLib.resolveEffortStrings(envSolo.doc, envSolo.win);
+  assert.equal(enStrs.title, 'Reasoning effort');
+  assert.equal(enStrs.max, 'Max');
 
-  // #253 guard: WebIDL host methods (requestAnimationFrame / getComputedStyle) throw Illegal invocation if `this !== win`
-  // (previously caused by Object.create(win) in slider-coexist.js, wiping out Claude pixel matrix, ticks, and High violet border!).
+  // #253 guard: slider-coexist must pass raw window directly without Object.create(win) wrapper
   const envStrict = createLightweightDom();
   envStrict.doc.documentElement.setAttribute('data-ag-cs-theme', 'dark');
-  let ditherPixelsPainted = 0;
-  const fillStylesUsed = new Set();
   const rafQueue = [];
   let rafSeq = 0;
+  let strictCanvasCount = 0;
   const strictWin = {
     document: envStrict.doc,
     location: envStrict.win.location,
@@ -712,30 +697,13 @@ test('vendor/effort-slider/slider-coexist.js yields 100% to external __agCodexEf
   };
   const origStrictCreateEl = envStrict.doc.createElement;
   envStrict.doc.createElement = (tag) => {
+    if (String(tag).toLowerCase() === 'canvas') strictCanvasCount += 1;
     const node = origStrictCreateEl(tag);
     node.classList = {
       add(c) { if (!node.className.split(/\s+/).includes(c)) node.className = (node.className + ' ' + c).trim(); },
       remove(c) { node.className = node.className.split(/\s+/).filter((x) => x && x !== c).join(' '); },
       contains(c) { return node.className.split(/\s+/).includes(c); },
     };
-    if (String(tag).toLowerCase() === 'canvas') {
-      node.width = 280;
-      node.height = 28;
-      let curStyle = '';
-      node.getContext = () => ({
-        get fillStyle() { return curStyle; },
-        set fillStyle(v) { curStyle = String(v); fillStylesUsed.add(curStyle); },
-        clearRect() {},
-        createLinearGradient: () => ({ addColorStop() {} }),
-        fillRect(_x, _y, w, h) { if (w < 20 && h < 20) ditherPixelsPainted += 1; },
-        beginPath() {},
-        moveTo() { ditherPixelsPainted += 1; },
-        lineTo() {},
-        quadraticCurveTo() {},
-        closePath() {},
-        fill() {},
-      });
-    }
     return node;
   };
   let capturedInstallOpts = null;
@@ -772,20 +740,11 @@ test('vendor/effort-slider/slider-coexist.js yields 100% to external __agCodexEf
       selectEffort() {},
     },
   });
-  for (let frame = 1; frame <= 2; frame++) {
-    const batch = rafQueue.splice(0, rafQueue.length);
-    for (const item of batch) item.cb(performance.now() + frame * 1800);
-  }
-  assert.ok(ditherPixelsPainted > 100, `Expected Claude pixel dither matrix cells painted (>100 cells), got ${ditherPixelsPainted}`);
-  assert.ok(fillStylesUsed.has('rgb(208,192,246)') && fillStylesUsed.has('rgb(220, 204, 255)'), 'Must paint authentic Claude base violet & pulse highlight cells');
-  assert.equal(claudeContainer.querySelectorAll('.ces-tick').length, 3, 'Must render all 3 level ticks in Claude mode');
-  assert.equal(claudeRow.getAttribute('data-ces-max'), 'true', 'Claude High must activate data-ces-max="true" violet glow border');
-  const styleElStrict = envStrict.doc.getElementById('ag-codex-effort-slider-styles');
-  assert.match(styleElStrict.textContent, /\.ces-fill\s*\{[^}]*overflow:\s*hidden/, '.ces-fill must clip HiDPI Claude canvas cleanly via overflow:hidden');
-  assert.doesNotMatch(styleElStrict.textContent, /\.ces-claude-canvas\s*\{[^}]*object-fit:\s*none/, '.ces-claude-canvas must not use object-fit:none which breaks HiDPI backing store scaling');
-  const strictFillEl = claudeContainer.querySelector('.ces-fill');
-  const strictCanvasEl = claudeContainer.querySelector('.ces-claude-canvas');
-  assert.equal(strictCanvasEl.parentNode, strictFillEl, '.ces-claude-canvas must be mounted inside .ces-fill');
+  assert.equal(strictCanvasCount, 0, 'Direction A must create 0 dither canvases');
+  assert.equal(rafQueue.length, 0, 'Direction A must schedule 0 rAFs');
+  assert.equal(claudeContainer.querySelectorAll('.ces-seg-btn').length, 5, 'Must render 5 segmented effort buttons in Claude mode');
+  assert.equal(claudeRow.hasAttribute('data-ces-max'), false, 'Direction A must not stamp legacy data-ces-max glow attr');
+  assert.equal(envStrict.doc.getElementById('ag-codex-effort-slider-styles'), null, 'Direction A injects 0 inline <style> tags');
   mountedClaude.unmount();
   ctlStrict.destroy();
 

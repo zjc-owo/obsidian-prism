@@ -428,13 +428,13 @@ test('installer manifest validators match inject.js, cdp.js, and config.example.
   assert.deepEqual(VALIDATORS.cornerStyle, ['sharp', 'balanced', 'soft']);
   assert.deepEqual(VALIDATORS.codeFont, ['default', 'jetbrains', 'cascadia', 'sfmono']);
   assert.equal(VALIDATORS.codeLigatures, 'boolean');
-  assert.deepEqual(VALIDATORS.ambientIntensity, ['0', '35', '70', '100']);
+  assert.equal(VALIDATORS.ambientIntensity, undefined);
   assert.deepEqual(VALIDATORS.thoughtView, ['immersive', 'bilingual']);
   assert.equal(exampleCfg.accentTone, 'follow');
   assert.equal(exampleCfg.cornerStyle, 'balanced');
   assert.equal(exampleCfg.codeFont, 'default');
   assert.equal(exampleCfg.codeLigatures, false);
-  assert.equal(exampleCfg.ambientIntensity, '100');
+  assert.equal(exampleCfg.ambientIntensity, undefined);
   assert.equal(exampleCfg.thoughtView, 'immersive');
   assert.ok(cdp.RUNTIME_PARTS.includes('host-workbench-enhancer.js'));
   assert.ok(cdp.SYNC_ROOT_FILES.includes('host-workbench-enhancer.js'));

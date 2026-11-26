@@ -412,27 +412,11 @@ test('Issue #58 Bugs 3 & 5: focus outline suppression on conversation-view/autos
   assert.equal(orchExclMatches.length, 4, 'all 4 menu-item overlay rules must exclude [data-testid="orchestrator-picker-row"] on frame 0');
 });
 
-test('Issue #58 Bug 4: crystal-prism-core anti-aliasing (aaPx >= 1/dpr), inset rimLine avoiding rimD<1px halo, and single-layer canvas clipping', () => {
-  const cpSrc = fs.readFileSync(path.join(ROOT, 'crystal-prism-core.js'), 'utf8');
+test('Issue #58 Bug 4 (Direction A Batch 2): crystal-prism-core.js and .ag-cs-orch-canvas are fully retired', () => {
+  assert.equal(fs.existsSync(path.join(ROOT, 'crystal-prism-core.js')), false, 'crystal-prism-core.js must be deleted in Direction A Batch 2');
   const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
-
-  // Verify aaPx numerator >= 1.0 / dpr
-  const aaMatch = cpSrc.match(/float\s+aaPx\s*=\s*[^;]*?(\d+(?:\.\d+)?)\s*\/\s*dpr/);
-  assert.ok(aaMatch && Number(aaMatch[1]) >= 1.0, `Expected WebGL2 aaPx >= 1.0 / dpr, got ${aaMatch?.[0]}`);
-
-  // Verify smoothstep capsule edge alphaMask and inset rimLine avoiding rimD < 1.0px semi-transparent AA band
-  assert.ok(cpSrc.includes('1.0 - smoothstep(-edgeAa, edgeAa, sdf'), 'alphaMask must use smoothstep anti-aliasing');
-  assert.match(cpSrc, /float\s+rimLine\s*=\s*smoothstep\(\s*1\.0\s*,/, 'rimLine must fade in starting at rimD >= 1.0px to prevent white edge halo');
-  assert.equal(cpSrc.includes('float rimLine = 1.0 - smoothstep(0.9, 1.9, rimD);'), false, 'old rimLine peaking at rimD=0 must be removed');
-
-  // Verify 2D fallback border stroke is inset >= 1.0px away from clip() boundary
-  const fbStrokeMatch = cpSrc.match(/ctx\.roundRect\(\s*(\d+(?:\.\d+)?)\s*,\s*\1\s*,\s*cssW\s*-\s*(\d+(?:\.\d+)?)/);
-  assert.ok(fbStrokeMatch && Number(fbStrokeMatch[1]) >= 1.0, `2D fallback rim stroke must be inset >= 1.0px, got ${fbStrokeMatch?.[0]}`);
-
-  // Verify style.css eliminates double border-radius clipping & 1px inset seam on .ag-cs-orch-canvas
-  const canvasLine = css.split('\n').find((l) => l.startsWith('.ag-cs-orch-canvas,')) || '';
-  assert.ok(canvasLine.includes('inset:0;width:100%;height:100%;'), '.ag-cs-orch-canvas must fill track cleanly without 1px seam');
-  assert.equal(canvasLine.includes('border-radius:999px'), false, '.ag-cs-orch-canvas must not apply redundant second border-radius:999px over track clip');
+  assert.equal(css.includes('.ag-cs-orch-canvas'), false, 'retired .ag-cs-orch-canvas must not appear in style.css');
+  assert.equal(css.includes('.ag-cs-orch-track'), false, 'retired .ag-cs-orch-track must not appear in style.css');
 });
 
 test('Channel 10 hot-reload: updating window.__agDualMascotRig and calling sync() disposes old msRig, clears stale DOM, and mounts new rig', () => {
@@ -550,7 +534,7 @@ test('Gate checks: Channel 1 stays < 549,500 B across all 9 languages and edited
   assert.equal((css.match(/:has\(/g) || []).length, 0, 'style.css must contain 0 :has()');
   assert.equal(/[^\x00-\x7F]/.test(css), false, 'style.css must contain 0 non-ASCII characters');
 
-  for (const rel of ['style.css', 'ui-runtime.js', 'crystal-prism-core.js', 'test/v108-issue57-58.test.mjs']) {
+  for (const rel of ['style.css', 'ui-runtime.js', 'vendor/effort-slider/effort-core.js', 'vendor/effort-slider/upstream-client.js', 'test/v108-issue57-58.test.mjs']) {
     const buf = fs.readFileSync(path.join(ROOT, rel));
     assert.equal(buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf, false, `${rel} must not contain UTF-8 BOM`);
     assert.equal(buf.includes(0x0d), false, `${rel} must use LF line endings (0 CRLF)`);

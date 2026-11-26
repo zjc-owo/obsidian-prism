@@ -318,41 +318,23 @@ test('Wave 3 P1-1a & P2-3 dual-mascot-rig: detached host pauses heartbeat/theate
   }
 });
 
-test('Wave 3 P2-2 vendor/effort-slider/upstream-client: paintDither caches gradient after sweep, stepClaudeCanvas caches getContext("2d") and pauses on data-ag-cs-win-blur="1"', () => {
+test('Wave 3 P2-2 vendor/effort-slider/upstream-client (Direction A): 5-level segmented UI uses 0 canvas and 0 rAF loops', () => {
+  const coreSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'effort-core.js'), 'utf8');
   const src = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
   const clock = makeFakeClock(1000);
   const rootAttrs = new Map();
-
-  let getContextCalls = 0;
-  let gradCalls = 0;
-  let fillRectCalls = 0;
-
-  const makeMockCtx = () => ({
-    globalAlpha: 1,
-    fillStyle: '',
-    clearRect() {},
-    fillRect() { fillRectCalls += 1; },
-    beginPath() {},
-    moveTo() {},
-    quadraticCurveTo() {},
-    lineTo() {},
-    closePath() {},
-    fill() {},
-    createLinearGradient() {
-      gradCalls += 1;
-      return { addColorStop() {} };
-    },
-  });
+  let canvasCreations = 0;
 
   const makeEl = (tag) => {
+    if (String(tag).toLowerCase() === 'canvas') canvasCreations += 1;
     const attrs = new Map();
     const classes = new Set();
     const kids = [];
-    const ctx = tag === 'canvas' ? makeMockCtx() : null;
     const el = {
       nodeType: 1,
       tagName: tag.toUpperCase(),
       className: '',
+      textContent: '',
       dataset: {},
       classList: {
         add: (...cs) => cs.forEach((c) => classes.add(c)),
@@ -368,8 +350,6 @@ test('Wave 3 P2-2 vendor/effort-slider/upstream-client: paintDither caches gradi
       children: kids,
       childNodes: kids,
       parentNode: null,
-      width: tag === 'canvas' ? 280 : undefined,
-      height: tag === 'canvas' ? 28 : undefined,
       style: {
         display: '',
         setProperty(k, v) { this[k] = String(v); },
@@ -383,12 +363,7 @@ test('Wave 3 P2-2 vendor/effort-slider/upstream-client: paintDither caches gradi
       removeChild(c) { const i = kids.indexOf(c); if (i >= 0) kids.splice(i, 1); c.parentNode = null; return c; },
       addEventListener() {},
       removeEventListener() {},
-      getBoundingClientRect: () => ({ left: 0, top: 0, width: 280, height: 28 }),
-      getContext(type) {
-        if (type !== '2d') return null;
-        getContextCalls += 1;
-        return ctx;
-      },
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 280, height: 34 }),
     };
     return el;
   };
@@ -438,36 +413,13 @@ test('Wave 3 P2-2 vendor/effort-slider/upstream-client: paintDither caches gradi
     Math, Number, String, Boolean, Array, Object, Map, Set, WeakMap, WeakSet, JSON,
   };
   sb.globalThis = sb;
+  vm.runInNewContext(coreSrc, sb);
   vm.runInNewContext(src, sb);
 
   const api = sb.AntigravityCodexEffortSlider;
-  assert.ok(api && typeof api.paintDither === 'function');
+  assert.ok(api && typeof api.mountCodexEffortSlider === 'function');
+  assert.equal(src.includes('createElement("canvas")'), false, 'Direction A upstream-client must not create dither canvas');
 
-  // 1. paintDither gradient cache: during sweep (progress < 1) builds gradient each frame; once progress >= 1 caches by `${w}|${dark}`
-  const ctxA = makeMockCtx();
-  const ctxB = makeMockCtx();
-  gradCalls = 0;
-  api.paintDither(ctxA, 220, 28, true, 0.3, 0.1, 1);
-  api.paintDither(ctxA, 220, 28, true, 0.6, 0.2, 1);
-  assert.equal(gradCalls, 2, 'During intro sweep (progress < 1), gradient updates per frame');
-
-  // Sweep complete (progress >= 1): 15 frames at same (w, dark) -> only 1 gradient created!
-  for (let i = 0; i < 15; i++) {
-    api.paintDither(ctxA, 220, 28, true, 1, 0.5 + i * 0.05, 1);
-  }
-  assert.equal(gradCalls, 3, 'Post-sweep frames with same (w, dark) must hit cached LinearGradient');
-
-  // Changing dark or width or ctx invalidates cleanly
-  api.paintDither(ctxA, 220, 28, false, 1, 1.5, 1);
-  assert.equal(gradCalls, 4, 'Changing dark flag must rebuild cached LinearGradient');
-  api.paintDither(ctxA, 260, 28, false, 1, 1.6, 1);
-  assert.equal(gradCalls, 5, 'Changing width must rebuild cached LinearGradient');
-  api.paintDither(ctxB, 260, 28, false, 1, 1.7, 1);
-  assert.equal(gradCalls, 6, 'Distinct canvas context must keep independent gradient cache');
-
-  // 2. stepClaudeCanvas caches getContext('2d') and halts on data-ag-cs-win-blur="1"
-  getContextCalls = 0;
-  fillRectCalls = 0;
   const container = makeEl('div');
   const seat = {
     effortLevels: ['low', 'medium', 'high'],
@@ -480,21 +432,9 @@ test('Wave 3 P2-2 vendor/effort-slider/upstream-client: paintDither caches gradi
   };
 
   const mounted = api.mountCodexEffortSlider({ container, seat, document: doc, window: win });
-  assert.ok(clock.rafs.size >= 1, 'Claude high effort must start canvas rAF');
-
-  for (let i = 0; i < 6; i++) {
-    clock.flushRafs(20);
-  }
-  assert.equal(getContextCalls, 1, 'stepClaudeCanvas must cache getContext("2d") instead of querying every frame');
-  assert.ok(fillRectCalls >= 6, 'Claude dither canvas must render across active frames');
-
-  // Set data-ag-cs-win-blur="1" -> next rAF stops loop immediately with zero redraws
-  const fillsBeforeBlur = fillRectCalls;
-  rootAttrs.set('data-ag-cs-win-blur', '1');
-  clock.flushRafs(20);
-  assert.equal(fillRectCalls, fillsBeforeBlur, 'stepClaudeCanvas must skip painting on data-ag-cs-win-blur="1"');
-  assert.equal(clock.rafs.size, 0, 'stepClaudeCanvas must halt rAF loop on data-ag-cs-win-blur="1"');
-
+  assert.equal(canvasCreations, 0, 'Direction A segmented effort control must create 0 canvas elements');
+  assert.equal(clock.rafs.size, 0, 'Direction A segmented effort control must schedule 0 rAF loops');
+  assert.equal(container.children[0].children.length, 5, 'Direction A segmented effort control must render 5 buttons');
   mounted.unmount();
 });
 

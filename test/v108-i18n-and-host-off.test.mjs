@@ -1127,12 +1127,13 @@ test('Pre-release hardening: Ch1->Ch9 brand-mark slimming, Mascot cleanup select
     'wallpaper-client CSS must suppress native plugin-theme-home-wallpaper only while Prism wallpaper is active'
   );
   const upSliderSrc = fs.readFileSync(path.join(ROOT, 'vendor/effort-slider/upstream-client.js'), 'utf8');
+  const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   assert.ok(
-    upSliderSrc.includes("html[data-ces-slider-ready='1'] [role='menu']:has([data-testid='orchestrator-picker-effort']):not(:has([data-testid='model-selector-panel']))"),
-    'effort-slider SLIDER_CSS must suppress v2.35.1 orchestrator-picker-effort submenu while excluding model-selector-panel'
+    styleCss.includes('html[data-ces-slider-ready="1"] [data-ag-cs-orch-l3="1"]'),
+    'style.css must suppress v2.35.1 orchestrator-picker-effort L3 submenu via data-ag-cs-orch-l3 without :has()'
   );
   assert.ok(
-    upSliderSrc.includes('m.matches(\'[data-testid="orchestrator-picker-effort"]\')'),
+    upSliderSrc.includes('orchestrator-picker-effort') && upSliderSrc.includes('m.matches(_S_OE)'),
     'effort-slider _isL3/_sySubs must detect v2.35.1 orchestrator-picker-effort nodes'
   );
 });

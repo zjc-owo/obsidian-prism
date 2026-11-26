@@ -536,7 +536,7 @@ test('Task 2, 3, 4 & Invariants: Q&A selected contrast (.bg-secondary.border-bor
     css.includes('html[data-ag-cs-style][data-ag-cs-accent="mono"] :is(.ag-cs-settings-brand-svg,.ag-cs-settings-brand-mark svg){filter:grayscale(1);}'),
     'Mono accent grayscale rule for .ag-cs-settings-brand-svg and .ag-cs-settings-brand-mark svg must be preserved'
   );
-  assert.ok(css.includes('.ag-cs-glyph-orbit') && css.includes('ag-cs-orbit-spin'), 'Active glyph/spinner orbit styles must remain intact');
+  assert.ok(css.includes('ag-cs-orbit-spin'), 'Active spinner orbit animation must remain intact');
 
   // ── Verify flattenMainStyleSheet expands both Task 2 and Task 3 rules cleanly ──
   const fnMatch = ui.match(/function flattenMainStyleSheet\(\)[\s\S]*?\n  \}/);

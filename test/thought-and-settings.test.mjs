@@ -362,14 +362,14 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     let sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
     assert.ok(sec, 'Settings section must mount into Appearance dialog');
 
-    // 1. Verify all 33 setting rows mount cleanly, external zh-plugin no-translate markers are stamped, and updateChannel mounts in About
+    // 1. Verify all 32 setting rows mount cleanly (ambientIntensity retired in Batch 2), external zh-plugin no-translate markers are stamped, and updateChannel mounts in About
     assert.equal(sec.getAttribute('translate'), 'no');
     assert.equal(sec.getAttribute('data-no-translate'), 'true');
     assert.equal(sec.getAttribute('data-ag-localization-skip'), 'true');
     assert.equal(sec.getAttribute('data-agy-no-translate'), 'true');
     assert.equal(sec.getAttribute('data-antigravity-zh-skip'), '1');
     const allRows = sec.querySelectorAll('[data-ag-cs-row]');
-    assert.equal(allRows.length, 33, 'Must render all 33 setting rows');
+    assert.equal(allRows.length, 32, 'Must render all 32 setting rows');
     const interactionGrp = sec.querySelector('[data-ag-cs-group="interaction"]');
     const interactionRowKeys = interactionGrp.querySelectorAll('[data-ag-cs-row]').map((r) => r.getAttribute('data-ag-cs-row'));
     assert.ok(interactionRowKeys.includes('sidebarNavFold'), 'interaction group must include sidebarNavFold');
@@ -434,13 +434,13 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     assert.equal(sec.querySelector('button[data-ag-cs-preset="ultra"]').getAttribute('data-active'), '1');
     assert.equal(sec.querySelector('button[data-ag-cs-preset="focus"]').getAttribute('data-active'), '0');
 
-    // 4. Async Export JSON awaits __agPrismThought.getConfig() Promise, normalizes 'tech' -> 'technical', strips secrets, and includes 34 keys
+    // 4. Async Export JSON awaits __agPrismThought.getConfig() Promise, normalizes 'tech' -> 'technical', strips secrets, and includes 33 keys
     const exportBtn = sec.querySelector('button[data-ag-cs-cfg-action="export"]');
     exportBtn.click();
     await new Promise((r) => setTimeout(r, 25));
     assert.equal(clipboardWrites.length, 1);
     const exportedObj = JSON.parse(clipboardWrites[0]);
-    assert.equal(Object.keys(exportedObj.settings).length, 34);
+    assert.equal(Object.keys(exportedObj.settings).length, 33);
     assert.equal(exportedObj.settings.autoArchiveOnExit, false);
     assert.equal(exportedObj.settings.effortMemory, 'on');
     assert.equal(exportedObj.settings.sidebarNavFold, 'off');
@@ -525,7 +525,7 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
   }
 });
 
-test('UX-A2 Effort Slider full Prism integration: data-ag-cs-motion="off", data-ag-cs-accent="mono|amber|iris|cobalt", .ces-set suppression, and English "Fixed" single-level label', () => {
+test('UX-A2 Direction A 5-level Effort integration: neutral segmented control, English "Fixed" single-level label, zero inline style injection, and style.css off-mode hiding', () => {
   const sliderCoexist = require('../vendor/effort-slider/slider-coexist.js');
   const upstream = require('../vendor/effort-slider/upstream-client.js');
 
@@ -544,6 +544,7 @@ test('UX-A2 Effort Slider full Prism integration: data-ag-cs-motion="off", data-
       tagName: tag.toUpperCase(),
       className: '',
       innerHTML: '',
+      textContent: '',
       style,
       children,
       classList: {
@@ -579,33 +580,19 @@ test('UX-A2 Effort Slider full Prism integration: data-ag-cs-motion="off", data-
   globalThis.document = mockDoc;
 
   try {
-    // 1. motionMode preserves crisp 'fast' detent feel by default under motion="ultra" (#242) and switches to 'quick' when 'off'
-    assert.equal(upstream.motionMode({ document: mockDoc }, null, mockDoc), 'fast');
-    rootAttrs['data-ag-cs-motion'] = 'off';
-    assert.equal(upstream.motionMode({ document: mockDoc }, null, mockDoc), 'quick');
-
-    // 2. valueColorFor & fillColorFor obey html[data-ag-cs-accent]
-    rootAttrs['data-ag-cs-accent'] = 'mono';
-    assert.equal(upstream.valueColorFor('High', 2, 3, true, false, false), '', 'Mono accent must suppress colored effort label');
-    assert.equal(upstream.fillColorFor(1, 0, 0.5, false), '#d4d4d8', 'Mono accent must use silver-zinc fill');
-
-    rootAttrs['data-ag-cs-accent'] = 'amber';
-    assert.equal(upstream.valueColorFor('High', 2, 3, true, false, false), '#f59e0b');
-    rootAttrs['data-ag-cs-accent'] = 'iris';
-    assert.equal(upstream.valueColorFor('High', 2, 3, true, false, false), '#a78bfa');
-    rootAttrs['data-ag-cs-accent'] = 'cobalt';
-    assert.equal(upstream.valueColorFor('High', 2, 3, true, false, false), '#38bdf8');
-
-    // 3. Single-level model resolves "Fixed" in English instead of hardcoded Chinese "固定"
+    // 1. Single-level model resolves "Fixed" in English instead of hardcoded Chinese "固定"
     const singleProf = upstream.resolveModelEffortProfile(
       { selectedModel: { label: 'Gemini 4 Flash' }, effortIndex: new Map(), modelOptions: [{ label: 'Gemini 4 Flash' }] },
       { label: 'Gemini 4 Flash' },
-      new Map()
+      new Map(),
+      null,
+      mockDoc,
+      { document: mockDoc }
     );
     assert.equal(singleProf.locked, true);
     assert.equal(singleProf.currentLabel, 'Fixed');
 
-    // 4. Mounted slider with motion="off" forces data-energy="0" (0fps stars/sweep)
+    // 2. Mounted Direction A 5-level segmented control renders 5 neutral buttons with zero inline color/energy glow
     const box = makeNode('div');
     const mounted = upstream.mountCodexEffortSlider({
       container: box,
@@ -613,10 +600,14 @@ test('UX-A2 Effort Slider full Prism integration: data-ag-cs-motion="off", data-
       window: { document: mockDoc },
       seat: { getLevels: () => ['low', 'medium', 'high'], getIndex: () => 2, setIndex() {} },
     });
-    assert.equal(box.children[0].getAttribute('data-energy'), '0', 'motion="off" must disable starfield/sweep energy');
+    const root = box.children[0];
+    assert.ok(String(root.className || '').includes('ces-seg-group'));
+    assert.equal(root.children.length, 5, 'Direction A segmented control must render exactly 5 buttons');
+    assert.equal(root.getAttribute('data-ces-active-slot'), 'high');
+    assert.equal(root.hasAttribute('data-energy'), false, 'Direction A control must not emit legacy starfield data-energy');
     mounted.unmount();
 
-    // 5. slider-coexist HIDE_CSS_TEXT covers real .ces-set class
+    // 3. slider-coexist off-mode injects 0 inline <style> tags; hiding is handled declaratively in style.css
     const styles = new Map();
     const coexistDoc = {
       ...mockDoc,
@@ -625,7 +616,10 @@ test('UX-A2 Effort Slider full Prism integration: data-ag-cs-motion="off", data-
     };
     const ctl = sliderCoexist.createEffortSliderController({ window: { document: coexistDoc }, document: coexistDoc });
     ctl.sync({ effortSliderModule: 'off' });
-    assert.ok(styles.get('ag-prism-effort-slider-hide')?.textContent.includes('.ces-set'));
+    assert.equal(styles.get('ag-prism-effort-slider-hide'), undefined, 'off mode must not inject legacy #ag-prism-effort-slider-hide');
+    assert.equal(styles.get('ag-codex-effort-slider-styles'), undefined, 'off mode must not inject legacy #ag-codex-effort-slider-styles');
+    const css = require('node:fs').readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+    assert.ok(css.includes('html[data-ag-cs-effort-slider="off"] .ces-ag-section'), 'style.css must hide .ces-ag-section under effort-slider="off"');
     ctl.destroy();
   } finally {
     if (prevDoc === undefined) delete globalThis.document;
@@ -691,11 +685,11 @@ test('settings-panel lazy foldBody deferral on collapsed mount, memoized syncRoo
     assert.equal(foldBody.children.length, 0);
     assert.equal(matchCalls, 0);
 
-    // First click on foldHead lazily constructs all 33 rows and 6 groups
+    // First click on foldHead lazily constructs all 32 rows and 6 groups
     foldHead.click();
     assert.equal(sec.getAttribute('data-open'), '1');
     assert.equal(sec.getAttribute('data-body-built'), '1');
-    assert.equal(sec.querySelectorAll('[data-ag-cs-row]').length, 33);
+    assert.equal(sec.querySelectorAll('[data-ag-cs-row]').length, 32);
     assert.equal(sec.querySelectorAll('.ag-cs-settings-group').length, 6);
     assert.equal(sec.querySelector('button[data-ag-cs-repo-sync]')?.getAttribute('data-tone'), 'secondary');
     assert.equal(sec.querySelector('button[data-ag-cs-update-check]')?.getAttribute('data-tone'), null);

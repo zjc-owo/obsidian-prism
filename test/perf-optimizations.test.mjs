@@ -537,6 +537,7 @@ test('perf guard 13: thought-client skips checkVisibility on unchanged translate
   assert.ok(idxReady > 0 && idxHidden > 0 && idxReady < idxHidden, 'scanNow must short-circuit translated unchanged panels BEFORE isHiddenByAncestor (checkVisibility)');
 
   // Verify upstream-client Antigravity MutationObserver ignores autoscroll-viewport & non-selector characterData
+  const coreSrc = fs.readFileSync(path.join(ROOT, 'vendor/effort-slider/effort-core.js'), 'utf8');
   const upSrc = fs.readFileSync(path.join(ROOT, 'vendor/effort-slider/upstream-client.js'), 'utf8');
   let moCb = null;
   let queryCalls = 0;
@@ -567,6 +568,7 @@ test('perf guard 13: thought-client skips checkVisibility on unchanged translate
   };
   sb.window = sb;
   sb.globalThis = sb;
+  vm.runInNewContext(coreSrc, sb);
   vm.runInNewContext(upSrc, sb);
   const obs = sb.AntigravityCodexEffortSlider.installAntigravityObserver({ document: fakeDoc, window: sb, MutationObserver: sb.MutationObserver });
   const baselineQueries = queryCalls;
@@ -663,6 +665,7 @@ test('perf guard 15: stream-choreography guards convEntrySeq reentrancy and upst
   assert.equal(frame2Ran, 0, 'frame2Fn must never fire if fn() synchronously cancels deferred hydration');
 
   // 3) upstream-client MutationObserver allows fallback button[aria-label^="Select model"] characterData & attributes
+  const coreSrc2 = fs.readFileSync(path.join(ROOT, 'vendor/effort-slider/effort-core.js'), 'utf8');
   const upSrc = fs.readFileSync(path.join(ROOT, 'vendor/effort-slider/upstream-client.js'), 'utf8');
   let moCb = null;
   let obsOpts = null;
@@ -686,6 +689,7 @@ test('perf guard 15: stream-choreography guards convEntrySeq reentrancy and upst
     Set, Map, Array, Object, Math, Number, String, Boolean, Date, RegExp, JSON,
   };
   sbUp.window = sbUp; sbUp.globalThis = sbUp;
+  vm.runInNewContext(coreSrc2, sbUp);
   vm.runInNewContext(upSrc, sbUp);
   const obs = sbUp.AntigravityCodexEffortSlider.installAntigravityObserver({ document: docUp, window: sbUp, MutationObserver: sbUp.MutationObserver });
   assert.equal(obsOpts.attributes, true, 'must observe whitelisted menu state attributes');

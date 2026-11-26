@@ -709,7 +709,7 @@ test('5) sidebar-client.js marks owned top-level roots (dock, chat-pane, chat-ho
   }
 });
 
-test('6) upstream-client.js has zero buildParticles dead code while effort-slider core functions operate normally', () => {
+test('6) upstream-client.js has zero buildParticles dead code while effort-core & 5-level segmented control operate normally', () => {
   const upstreamPath = path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js');
   const upstreamSrc = fs.readFileSync(upstreamPath, 'utf8');
   assert.equal(/\bbuildParticles\b/.test(upstreamSrc), false, 'upstream-client.js must not contain buildParticles dead code');
@@ -720,7 +720,13 @@ test('6) upstream-client.js has zero buildParticles dead code while effort-slide
     { label: 'Gemini 4 Neon (High)' },
   ]);
   assert.ok(idxMap instanceof Map && idxMap.size > 0, 'normalizeEffortIndex must build effort map');
-  assert.ok(upstreamLib.fillColorFor(0.8).startsWith('#'));
+  const mapped = upstreamLib.mapEffortProfileTo5Slots({
+    levels: [{ effort: 'low', label: 'Low' }, { effort: 'high', label: 'High' }],
+    currentEffort: 'high',
+    locked: false,
+  });
+  assert.equal(mapped.slots.length, 5);
+  assert.equal(mapped.activeSlotId, 'high');
 
   const env = createDomEnv();
   const container = env.createElement('div');
@@ -744,9 +750,10 @@ test('6) upstream-client.js has zero buildParticles dead code while effort-slide
     },
   });
   try {
-    const stars = container.querySelectorAll('.ces-star');
-    assert.equal(stars.length, 22, '22 golden-ratio PARTICLES must still render properly');
-    assert.ok(container.querySelector('.ces-root'), 'slider root must mount cleanly');
+    const segBtns = container.querySelectorAll('.ces-seg-btn');
+    assert.equal(segBtns.length, 5, 'Direction A segmented control must render exactly 5 buttons');
+    assert.equal(container.querySelectorAll('.ces-star').length, 0, 'Legacy starfield particles must be removed');
+    assert.ok(container.querySelector('.ces-root'), 'segmented root must mount cleanly');
   } finally {
     mounted.unmount();
   }

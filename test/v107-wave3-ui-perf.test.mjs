@@ -1205,58 +1205,17 @@ test('Wave 3 home-studio-panel P2-3: quota telemetry refreshes perform 0 panel r
   assert.ok(panel.querySelector('.ag-cs-quota-card'), 'Quotas tab must render quota cards');
 });
 
-// ── 6. model-glyph-crystal: P2-4 stepCrystalLoop 先读后写 + 缓存 knob/宽度 ─
-test('Wave 3 model-glyph-crystal P2-4: stepCrystalLoop reads fillRatio before writing --knob-px/--knob-py and caches knob ref & track width', () => {
+// ── 6. model-glyph-crystal (Direction A): crystal rAF loop & knob layout reads retired ─
+test('Wave 3 model-glyph-crystal (Direction A): crystal bar loop retired with 0 rAF and 0 layout reads on sync/pointer move', () => {
   const src = fs.readFileSync(path.join(ROOT, 'model-glyph-crystal.js'), 'utf8');
-  const html = makeDomNode('html', { 'data-ag-cs-ambient': '1' });
+  const html = makeDomNode('html');
   const body = makeDomNode('body');
   html.appendChild(body);
 
   const panel = makeDomNode('div', { 'data-testid': 'model-selector-panel', 'data-ces-orch-tunable': 'true' });
   const orchRow = makeDomNode('div', { role: 'menuitem', 'data-testid': 'model-selector-orchestrator', 'data-ces-model-selected': 'true' });
   orchRow.textContent = 'Orchestrator';
-  const cesSec = makeDomNode('div', { class: 'ces-ag-section' });
-  const effRow = makeDomNode('div', { class: 'ces-ag-effort-row' });
-  const trk = makeDomNode('div', { class: 'ces-track' });
-  const knob = makeDomNode('div', { class: 'ces-knob' }, { left: 100, top: 100, width: 20, height: 20, right: 120, bottom: 120 });
-
-  const ops = [];
-  let clientWidthReads = 0;
-  let knobQsCalls = 0;
-  Object.defineProperty(trk, 'clientWidth', {
-    get() {
-      clientWidthReads += 1;
-      ops.push('read:trk.clientWidth');
-      return 220;
-    },
-  });
-  Object.defineProperty(knob, 'offsetLeft', {
-    get() {
-      ops.push('read:knob.offsetLeft');
-      return 110;
-    },
-  });
-  const origTrkQs = trk.querySelector.bind(trk);
-  trk.querySelector = (sel) => {
-    if (sel === '.ces-knob') knobQsCalls += 1;
-    return origTrkQs(sel);
-  };
-  const origKnobRect = knob.getBoundingClientRect.bind(knob);
-  knob.getBoundingClientRect = () => {
-    ops.push('read:knob.rect');
-    return origKnobRect();
-  };
-  const origKnobSetProp = knob.style.setProperty.bind(knob.style);
-  knob.style.setProperty = (k, v) => {
-    ops.push(`write:${k}`);
-    return origKnobSetProp(k, v);
-  };
-
-  trk.appendChild(knob);
-  effRow.appendChild(trk);
-  cesSec.appendChild(effRow);
   panel.appendChild(orchRow);
-  panel.appendChild(cesSec);
   body.appendChild(panel);
 
   let fakeNow = 1000;
@@ -1280,28 +1239,9 @@ test('Wave 3 model-glyph-crystal P2-4: stepCrystalLoop reads fillRatio before wr
   sb.globalThis = sb;
   vm.runInNewContext(src, sb);
 
-  let stepFillRatios = [];
-  let savedGetState = null;
   const ctl = sb.__agPrismModelGlyphCrystal.createModelGlyphCrystalController({
     animatedIcons: null,
-    crystalPrismCore: {
-      mountCrystalPrismBar(_cv, opts) {
-        savedGetState = opts.getState;
-        return {
-          setReduceMotion() {},
-          setPointerClient() {},
-          wake() {},
-          step() {
-            ops.push('step:begin');
-            const st = savedGetState();
-            stepFillRatios.push(st.fillRatio);
-            ops.push('step:end');
-          },
-          isIdle: () => false,
-          dispose() {},
-        };
-      },
-    },
+    crystalPrismCore: null,
     isDestroyed: () => false,
     isComposerRestyleEnabled: () => true,
     isZh: () => true,
@@ -1313,40 +1253,11 @@ test('Wave 3 model-glyph-crystal P2-4: stepCrystalLoop reads fillRatio before wr
     setAttrIfChanged: (el, k, v) => el.setAttribute(k, v),
   });
 
-  // Mount via first rAF
   ctl.syncModelSelectorPanel({ brand: 'antigravity', tier: 'auto', isOrchestrator: true, camp: 'gemini' });
-  assert.equal(rafs.length, 1);
-  ops.length = 0;
-  rafs.shift()(fakeNow);
-
-  // Verify initial kickCrystal also reads before writing
-  const firstWriteKick = ops.findIndex((x) => x.startsWith('write:'));
-  const lastLayoutReadKick = Math.max(
-    ops.lastIndexOf('read:trk.clientWidth'),
-    ops.lastIndexOf('read:knob.offsetLeft'),
-    ops.lastIndexOf('read:knob.rect')
-  );
-  assert.ok(firstWriteKick > lastLayoutReadKick && firstWriteKick >= 0, `kickCrystal must read before writing, ops=${JSON.stringify(ops)}`);
-  assert.equal(stepFillRatios[0], 0.5);
-
-  // Run 2nd frame via stepCrystalLoop
-  ops.length = 0;
-  const widthReadsBeforeFrame2 = clientWidthReads;
-  const knobQsBeforeFrame2 = knobQsCalls;
-  fakeNow += 16;
-  rafs.shift()(fakeNow);
-
-  const firstWriteF2 = ops.findIndex((x) => x.startsWith('write:'));
-  const lastLayoutReadF2 = Math.max(
-    ops.lastIndexOf('read:trk.clientWidth'),
-    ops.lastIndexOf('read:knob.offsetLeft'),
-    ops.lastIndexOf('read:knob.rect')
-  );
-  assert.ok(firstWriteF2 > lastLayoutReadF2 && firstWriteF2 >= 0, `P2-4: stepCrystalLoop must read fillRatio/rect before writing CSS vars, ops=${JSON.stringify(ops)}`);
-  assert.equal(clientWidthReads, widthReadsBeforeFrame2, 'P2-4: track width must be cached across frames');
-  assert.equal(knobQsCalls, knobQsBeforeFrame2, 'P2-4: knob element ref must be cached across frames');
-  assert.equal(stepFillRatios[stepFillRatios.length - 1], 0.5);
-
+  ctl.setCrystalPointerClient(115, 115);
+  assert.equal(rafs.length, 0, 'Direction A model-glyph-crystal must schedule 0 rAFs');
+  assert.equal(ctl.getActiveCrystalTrack(), null);
+  assert.equal(src.includes('mountCrystalPrismBar'), false, 'model-glyph-crystal must not mount retired crystal bar');
   ctl.teardownCrystalMount();
 });
 

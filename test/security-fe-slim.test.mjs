@@ -94,33 +94,8 @@ test('GLSL minifyGlsl preserves preprocessor directives, interfaces, structs, sw
   assert.equal(minSyn.includes('totalEnergy'), false, 'Local main variable should be shortened');
   assert.ok(checkBalancedDelimiters(minSyn), 'Delimiters must remain balanced');
 
-  // 2) All 4 real WebGL2 shader pairs in repository
+  // 2) Active WebGL2 shader pair in repository (vial-core.js; crystal-prism-core.js retired in Direction A Batch 2)
   const shaderSpecs = [
-    {
-      file: 'crystal-prism-core.js',
-      expectedCount: 2,
-      mustKeepPerShader: [
-        ['aPos', 'vUv', 'gl_Position', 'main'],
-        [
-          'vUv',
-          'fragColor',
-          'u_res',
-          'u_dpr',
-          'u_time',
-          'u_dark',
-          'u_pointer',
-          'u_proximity',
-          'u_reduce',
-          'u_glints',
-          'u_glintU',
-          'u_glintV',
-          'u_wake',
-          'u_accent',
-          'u_ambient',
-          'main',
-        ],
-      ],
-    },
     {
       file: 'vial-core.js',
       expectedCount: 2,
@@ -172,7 +147,7 @@ test('GLSL minifyGlsl preserves preprocessor directives, interfaces, structs, sw
       }
     });
   }
-  assert.ok(totalRawBytes - totalMinBytes > 12000, `Expected significant GLSL size reduction, got ${totalRawBytes} -> ${totalMinBytes}`);
+  assert.ok(totalRawBytes - totalMinBytes > 6000, `Expected significant GLSL size reduction, got ${totalRawBytes} -> ${totalMinBytes}`);
 });
 
 test('CSS minifyCss safely shortens 6-digit hex colors in declarations while preserving ID selectors, 8-digit hex, strings, and url()', () => {
@@ -867,20 +842,16 @@ test('Main bundle budget <= 704,000 B (< 690 KiB / 706,560 B CI hard limit), sid
   assert.equal(runRes?.status, 'ok');
   const injectedCss = styles.join('\n');
   assert.ok(
-    injectedCss.includes("html[data-ces-slider-ready='1'] [role='menu']:has([data-testid='model-selector-effort-option'])"),
-    'Compiled bundle must retain html[data-ces-slider-ready=1]-gated [role=menu]:has(model-selector-effort-option) CSS'
+    injectedCss.includes('html[data-ces-slider-ready="1"] [data-ag-cs-effort-submenu="1"]'),
+    'Compiled style.css must retain data-ces-slider-ready=1 gated effort submenu suppression without :has()'
   );
   assert.ok(
-    injectedCss.includes("html[data-ces-slider-ready='1'] [role='menuitem']:has([data-testid='model-selector-effort-group'])>.group-hover"),
-    'Compiled bundle must retain gated menuitem group-hover CSS'
+    injectedCss.includes('html[data-ces-slider-ready="1"] [data-ag-ui-effort-group-row="1"]>.group-hover'),
+    'Compiled style.css must retain data-ces-slider-ready=1 gated menuitem group-hover suppression without :has()'
   );
-  const ungatedMenuHas = [...injectedCss.matchAll(/\[role='menu(?:item)?'\]:has\(/g)].filter((m) => {
-    const before = injectedCss.slice(Math.max(0, m.index - 70), m.index);
-    return !before.includes("html[data-ces-slider-ready='1']");
-  });
-  assert.equal(ungatedMenuHas.length, 0, 'Must NEVER emit bare ungated [role=menu*]:has() rules');
+  assert.equal(injectedCss.includes(':has('), false, 'Compiled bundle CSS must contain 0 :has() selectors');
   assert.equal(injectedCss.includes('.ces-set-head'), false, 'Dead .ces-set* settings modal CSS must remain stripped');
-  assert.ok(injectedCss.includes('data-ces-model-selected'), 'Active model-selected SLIDER_CSS rule must be preserved in bundle');
+  assert.ok(injectedCss.includes('data-ces-model-selected'), 'Active model-selected Direction A rule must be preserved in bundle');
 
   // Verify release metadata consistency
   const wbApp = fs.readFileSync(path.join(ROOT, 'workbench/app.js'), 'utf8');

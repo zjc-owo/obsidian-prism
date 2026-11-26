@@ -36,7 +36,7 @@ test('workbench server serves HTML, styles, shared core scripts, and safely vali
       '/shared/animated-icons.js',
       '/shared/dual-mascot-rig.js',
       '/shared/vial-core.js',
-      '/shared/crystal-prism-core.js',
+      '/shared/effort-core.js',
       '/shared/effort-slider-client.js',
     ]) {
       const res = await fetch(baseUrl + p);
@@ -134,8 +134,9 @@ test('workbench app aligns real Antigravity effort tiers (no off/max) and provid
   assert.ok(/id:\s*['"]orchestrator['"]/.test(modelsBlock), 'MODELS must register orchestrator');
   assert.ok(/isOrchestrator:\s*true/.test(modelsBlock), 'orchestrator model must set isOrchestrator: true');
 
-  assert.ok(src.includes('data-testid="orchestrator-effort-bar"'), 'Must render dedicated orchestrator-effort-bar');
-  assert.ok(src.includes('data-orch-crystal-canvas="true"'), 'Orchestrator effort bar must render crystal prism canvas');
+  assert.ok(src.includes('class="ces-ag-section"'), 'Must render top Direction A effort section');
+  assert.ok(src.includes('class="ag-ui-menu-sep"'), 'Must render 1px separator between effort section and model list');
+  assert.equal(src.includes('data-orch-crystal-canvas="true"'), false, 'Retired crystal prism canvas must be removed');
   assert.equal(src.includes('ag-v2-orch-block'), false, 'Legacy snake-like ag-v2-orch-block must be removed');
   assert.equal(src.includes('ag-v2-orch-knob'), false, 'Legacy plastic white ag-v2-orch-knob must be removed');
   assert.ok(src.includes("action === 'toggle-orchestrator'"), 'Must handle toggle-orchestrator action');

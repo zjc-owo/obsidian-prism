@@ -511,18 +511,14 @@ test('v2.34.0 Orchestrator patch: Claude planner shows Claude icon & tunable Orc
   assert.equal(trigInfo.brand, 'claude');
   assert.equal(trigInfo.camp, 'claude');
 
-  // 3) crystal-prism-core supports hideLock + Scheme-A fillRatio split without adding new GLSL uniforms
-  const cpSrc = fs.readFileSync(new URL('../crystal-prism-core.js', import.meta.url), 'utf8');
-  assert.equal(cpSrc.includes('u_reduce < 1.5'), true);
-  assert.equal(cpSrc.includes('u_reduce > 1.5'), true);
-  assert.equal(cpSrc.includes('if (!hideLock) drawLaserEtchedLock'), true);
-  assert.equal(cpSrc.includes('sliderFillRatio'), true);
+  // 3) crystal-prism-core.js retired in Direction A Batch 2
+  assert.equal(fs.existsSync(new URL('../crystal-prism-core.js', import.meta.url)), false);
 
-  // 4) style.css defines frosted crystal knob with compact 32px mouse-tracking prism rim & crisp detent ticks
+  // 4) style.css defines Direction A neutral 5-level segmented effort buttons & model rows (no crystal knob)
   const cssSrc = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
-  assert.equal(cssSrc.includes('32px circle at var(--knob-px'), true);
-  assert.equal(cssSrc.includes('.ces-tick.is-on'), true);
-  assert.equal(cssSrc.includes('.ces-knob-notch'), true);
+  assert.equal(cssSrc.includes('.ces-knob'), false);
+  assert.equal(cssSrc.includes('.ces-seg-group'), true);
+  assert.equal(cssSrc.includes('.ces-seg-btn'), true);
 });
 
 test('v2.34.0 renderer-proxy perf: WeakRef LS cache, stale fallback rescan, in-flight coalescing & settled/summary TTL avoid redundant full trajectory deserializations', async () => {
@@ -905,7 +901,7 @@ test('v2.34.0 Effort Slider: switching from Gemini 4 Neon (XHigh) to Gemini 4 Ca
     assert.equal(outerSpan.textContent, 'Gemini 4 Neon Extra');
     assert.equal(outerSpan.firstChild, reactModelText, 'Model base TextNode reference must be preserved');
     assert.equal(effortSpan.firstChild, reactEffortText, 'Effort Span HostText reference must NEVER be replaced via textContent');
-    assert.equal(effortSpan.style.color, '#8b5cf6', 'Neon Extra should display max-tier purple');
+    assert.equal(effortSpan.style.color, '', 'Direction A clears inline tier color tinting on trigger effortSpan');
 
     // 2) Host switches to 3-tier Gemini 4 Carbon (Medium) via React HostText characterData update ONLY (even if effort text wasn't updated yet!)
     currentSelected = carbonMed;
@@ -1571,12 +1567,12 @@ test('Issue #16 + PR #12 + Issue #11: React 19 multi-HostText [" ", "Medium"] ->
     assert.equal(reactEffortText.isConnected, true);
     assert.equal(extraNativeSpan.isConnected, true);
 
-    // Real tier change Medium -> Extra updates all 3 sites while keeping React 19 HostText nodes intact
+    // Real tier change Medium -> Extra (5th slot Max) updates all 3 sites while keeping React 19 HostText nodes intact
     currentSelected = argonXHigh;
     win.__agCodexEffortSliderInstance.rescan();
     assert.equal(outerSpan.textContent, 'Gemini 4 Argon Extra');
     assert.equal(sibSpan.textContent, 'Extra');
-    assert.equal(valEl.textContent, 'Extra');
+    assert.equal(valEl.textContent, 'Max');
     assert.equal(reactSpaceText.nodeValue, ' ');
     assert.equal(reactSpaceText.isConnected, true);
     assert.equal(reactEffortText.isConnected, true);

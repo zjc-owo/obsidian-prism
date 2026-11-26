@@ -4,9 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import os from 'node:os';
-import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import {
+  findChromiumBinary,
+  shouldRequireBrowser,
+  runInHeadlessChromium,
+  toRgb,
+} from './helpers/chromium.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,219 +38,6 @@ function extractTokenBlock(css) {
   const end = css.indexOf('&[data-ag-cs-corners="sharp"]', start);
   assert.ok(end > start, 'Direction A token section must sit before corners/business rules');
   return css.slice(start, end);
-}
-
-function shouldRequireBrowser(env = process.env) {
-  const ci = String(env?.CI ?? '').trim();
-  const ciTruthy = ci.length > 0 && !/^(0|false)$/i.test(ci);
-  return ciTruthy || String(env?.PRISM_REQUIRE_BROWSER ?? '').trim() === '1';
-}
-
-function findChromiumBinary({
-  env = process.env,
-  platform = process.platform,
-  existsFn = (p) => {
-    try {
-      return fs.statSync(p).isFile();
-    } catch {
-      return false;
-    }
-  },
-} = {}) {
-  // 1) Explicit CHROME_PATH override
-  const explicit = String(env?.CHROME_PATH || '').trim();
-  if (explicit && existsFn(explicit)) return explicit;
-
-  // 2) PATH lookup for chrome / chromium / google-chrome / msedge
-  const isWin = platform === 'win32';
-  const pathDelim = isWin ? ';' : ':';
-  const pathJoin = isWin ? path.win32.join : path.posix.join;
-  const rawPath = String((isWin ? env?.PATH || env?.Path : env?.PATH) || '');
-  const pathDirs = rawPath.split(pathDelim).map((d) => d.trim()).filter(Boolean);
-  const pathNames = isWin
-    ? ['chrome.exe', 'chromium.exe', 'google-chrome.exe', 'msedge.exe', 'chrome', 'chromium', 'google-chrome', 'msedge']
-    : ['chrome', 'chromium', 'google-chrome', 'msedge'];
-  for (const dir of pathDirs) {
-    for (const name of pathNames) {
-      const candidate = pathJoin(dir, name);
-      if (existsFn(candidate)) return candidate;
-    }
-  }
-
-  // 3) Standard installation locations across macOS, Linux, and Windows
-  const standardCandidates = [];
-  if (platform === 'darwin') {
-    standardCandidates.push(
-      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-      '/Applications/Chromium.app/Contents/MacOS/Chromium',
-      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
-    );
-  } else if (isWin) {
-    const roots = [
-      env?.PROGRAMFILES || env?.ProgramFiles || 'C:\\Program Files',
-      env?.['PROGRAMFILES(X86)'] || env?.['ProgramFiles(x86)'] || 'C:\\Program Files (x86)',
-      env?.LOCALAPPDATA || '',
-    ].filter(Boolean);
-    const rels = [
-      'Google\\Chrome\\Application\\chrome.exe',
-      'Microsoft\\Edge\\Application\\msedge.exe',
-      'Chromium\\Application\\chrome.exe',
-    ];
-    for (const r of roots) {
-      for (const rel of rels) standardCandidates.push(path.win32.join(r, rel));
-    }
-  } else {
-    standardCandidates.push(
-      '/usr/bin/google-chrome',
-      '/usr/bin/google-chrome-stable',
-      '/usr/bin/chromium',
-      '/usr/bin/chromium-browser',
-      '/usr/bin/microsoft-edge',
-      '/snap/bin/chromium'
-    );
-  }
-  for (const p of standardCandidates) {
-    if (existsFn(p)) return p;
-  }
-  return null;
-}
-
-async function runInHeadlessChromium(evalFnSource, chromeBin, { launchTimeoutMs = 12000, requestTimeoutMs = 8000 } = {}) {
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-dir-a-chrome-'));
-  const proc = spawn(
-    chromeBin,
-    [
-      '--headless=new',
-      '--disable-gpu',
-      '--no-sandbox',
-      '--disable-dev-shm-usage',
-      '--disable-background-networking',
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--remote-debugging-port=0',
-      `--user-data-dir=${userDataDir}`,
-      'about:blank',
-    ],
-    { stdio: 'ignore' }
-  );
-  let procExited = false;
-  let procExitCode = null;
-  const procExitPromise = new Promise((resolve) => {
-    proc.once('exit', (code, signal) => {
-      procExited = true;
-      procExitCode = code ?? signal;
-      resolve();
-    });
-    proc.once('error', () => {
-      procExited = true;
-      resolve();
-    });
-  });
-
-  let ws = null;
-  try {
-    // Wait for DevToolsActivePort written by --remote-debugging-port=0
-    const activePortFile = path.join(userDataDir, 'DevToolsActivePort');
-    const launchDeadline = Date.now() + launchTimeoutMs;
-    let port = 0;
-    while (Date.now() < launchDeadline) {
-      if (procExited) {
-        throw new Error(`Headless browser exited prematurely (code=${procExitCode})`);
-      }
-      try {
-        const raw = fs.readFileSync(activePortFile, 'utf8').trim();
-        const firstLine = raw.split(/\r?\n/)[0]?.trim();
-        const parsed = Number(firstLine);
-        if (Number.isInteger(parsed) && parsed > 0 && parsed < 65536) {
-          port = parsed;
-          break;
-        }
-      } catch {}
-      await new Promise((r) => setTimeout(r, 60));
-    }
-    assert.ok(port > 0, `Timed out (${launchTimeoutMs}ms) waiting for DevToolsActivePort`);
-
-    // Discover page WebSocket debugger URL (with bounded per-fetch timeout)
-    let wsUrl = '';
-    while (Date.now() < launchDeadline) {
-      if (procExited) {
-        throw new Error(`Headless browser exited before CDP attach (code=${procExitCode})`);
-      }
-      try {
-        const res = await fetch(`http://127.0.0.1:${port}/json/list`, {
-          signal: AbortSignal.timeout(Math.min(3500, requestTimeoutMs)),
-        });
-        const pages = await res.json();
-        const page = Array.isArray(pages) ? pages.find((p) => p.type === 'page' && p.webSocketDebuggerUrl) : null;
-        if (page) {
-          wsUrl = page.webSocketDebuggerUrl;
-          break;
-        }
-      } catch {}
-      await new Promise((r) => setTimeout(r, 60));
-    }
-    assert.ok(wsUrl, `Timed out (${launchTimeoutMs}ms) waiting for page target on port ${port}`);
-
-    ws = new WebSocket(wsUrl);
-    await new Promise((resolve, reject) => {
-      const tm = setTimeout(() => reject(new Error(`WebSocket connect timed out after ${requestTimeoutMs}ms`)), requestTimeoutMs);
-      ws.addEventListener('open', () => { clearTimeout(tm); resolve(); }, { once: true });
-      ws.addEventListener('error', (err) => { clearTimeout(tm); reject(err instanceof Error ? err : new Error('WebSocket error')); }, { once: true });
-    });
-
-    let seq = 0;
-    const pending = new Map();
-    const rejectAllPending = (err) => {
-      for (const [id, item] of [...pending.entries()]) {
-        clearTimeout(item.tm);
-        pending.delete(id);
-        item.reject(err);
-      }
-    };
-    ws.addEventListener('close', () => rejectAllPending(new Error('CDP WebSocket closed unexpectedly')));
-    ws.addEventListener('error', () => rejectAllPending(new Error('CDP WebSocket error')));
-    ws.addEventListener('message', (ev) => {
-      const msg = JSON.parse(String(ev.data));
-      if (msg.id && pending.has(msg.id)) {
-        const { resolve, reject, tm } = pending.get(msg.id);
-        clearTimeout(tm);
-        pending.delete(msg.id);
-        if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
-        else resolve(msg.result);
-      }
-    });
-    const send = (method, params = {}) =>
-      new Promise((resolve, reject) => {
-        const id = ++seq;
-        const tm = setTimeout(() => {
-          pending.delete(id);
-          reject(new Error(`CDP request ${method} timed out after ${requestTimeoutMs}ms`));
-        }, requestTimeoutMs);
-        pending.set(id, { resolve, reject, tm });
-        ws.send(JSON.stringify({ id, method, params }));
-      });
-    await send('Runtime.enable');
-    const out = await send('Runtime.evaluate', {
-      expression: evalFnSource,
-      returnByValue: true,
-      awaitPromise: true,
-    });
-    if (out.exceptionDetails) {
-      throw new Error(out.exceptionDetails.exception?.description || out.exceptionDetails.text || 'Chromium eval error');
-    }
-    return out.result?.value;
-  } finally {
-    try { ws?.close(); } catch {}
-    if (!procExited) {
-      try { proc.kill('SIGTERM'); } catch {}
-      await Promise.race([procExitPromise, new Promise((r) => setTimeout(r, 1200))]);
-      if (!procExited) {
-        try { proc.kill('SIGKILL'); } catch {}
-        await Promise.race([procExitPromise, new Promise((r) => setTimeout(r, 800))]);
-      }
-    }
-    try { fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch {}
-  }
 }
 
 test('style.css Direction A --ag-ui-* tokens cover dark/light dual selectors, host color-mix (html & body), 5 model camps (global + data-ag-ui-camp), WCAG contrast, and redline gates', () => {
@@ -600,14 +392,6 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
   })()`;
 
   const res = await runInHeadlessChromium(script, chromeBin);
-
-  const toRgb = (cssColor) => {
-    const rgbM = String(cssColor || '').match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
-    if (rgbM) return [Math.round(Number(rgbM[1])), Math.round(Number(rgbM[2])), Math.round(Number(rgbM[3]))];
-    const srgbM = String(cssColor || '').match(/color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
-    if (srgbM) return [Math.round(Number(srgbM[1]) * 255), Math.round(Number(srgbM[2]) * 255), Math.round(Number(srgbM[3]) * 255)];
-    throw new Error(`Unrecognized computed color format: ${cssColor}`);
-  };
 
   // Case 1: HTML-attr-only light
   assert.deepEqual(toRgb(res.htmlAttrLight.bg), [247, 247, 248], 'HTML-attr-only light --ag-ui-bg must be #F7F7F8');
@@ -2228,30 +2012,9 @@ test('stream-choreography emits streamDone({ error: true }) for legacy error sel
   }
 });
 
-test('Known tradeoffs verification: crystal-prism-core settles at 0fps without setCrystalPointerClient and dual-mascot-rig runs cleanly with zero rim light', () => {
-  const crystalCore = require(path.join(ROOT, 'crystal-prism-core.js'));
-  const mockCv = {
-    width: 240,
-    height: 28,
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 28 }),
-    getContext: (t) =>
-      t === '2d'
-        ? {
-            save() {}, restore() {}, clearRect() {}, beginPath() {}, roundRect() {}, clip() {},
-            fillRect() {}, strokeRect() {}, fill() {}, stroke() {}, closePath() {},
-            moveTo() {}, lineTo() {}, arc() {}, translate() {}, scale() {}, setTransform() {},
-            createLinearGradient: () => ({ addColorStop() {} }),
-            createRadialGradient: () => ({ addColorStop() {} }),
-          }
-        : null,
-    addEventListener() {},
-    removeEventListener() {},
-  };
-  const bar = crystalCore.mountCrystalPrismBar(mockCv, { force2D: true, reduceMotion: true, getState: () => ({ isDark: true }) });
-  bar.step(0.016);
-  assert.equal(bar.isIdle(), true, 'Idle crystal bar must settle at 0fps without errors');
-  assert.equal(bar.getDebugState().idle, true);
-  bar.dispose();
+test('Known tradeoffs verification: crystal-prism-core is retired and dual-mascot-rig runs cleanly with zero rim light', () => {
+  assert.equal(fs.existsSync(path.join(ROOT, 'crystal-prism-core.js')), false, 'crystal-prism-core.js must be retired in Batch 2');
+  assert.ok(cdp.LEGACY_RETIRED_CLEANUP.deleteGlobals.includes('__agCrystalPrismCore'), 'LEGACY_RETIRED_CLEANUP must retire __agCrystalPrismCore');
 
   // Verify dual-mascot-rig stays in zero-rim-light state with zero errors when setRimLight is never called
   const rig = require(path.join(ROOT, 'dual-mascot-rig.js'));

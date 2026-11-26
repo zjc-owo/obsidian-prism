@@ -623,8 +623,9 @@ test('UX-4 & UX-9 Effort Slider off-mode trigger tint cleanup and 5-language tit
   assert.equal(effortSpan.style.fontWeight, '', 'Off mode must strip inline trigger effort fontWeight');
   assert.equal(effortSpan.attrs.has('data-ces-part'), false, 'Off mode must remove data-ces-part="trigger-effort"');
   assert.equal(enhancedPanel.classes.has('ces-ag-panel-enhanced'), false, 'Off mode must strip .ces-ag-panel-enhanced');
-  const hideCss = stylesById.get('ag-prism-effort-slider-hide')?.textContent || '';
-  assert.ok(hideCss.includes('.ces-ag-section') && hideCss.includes('trigger-effort'), 'Hide CSS must cover .ces-ag-section and trigger-effort');
+  assert.equal(stylesById.get('ag-prism-effort-slider-hide'), undefined, 'Off mode must not inject legacy #ag-prism-effort-slider-hide');
+  const styleCss = require('node:fs').readFileSync(require('node:path').join(process.cwd(), 'style.css'), 'utf8');
+  assert.ok(styleCss.includes('html[data-ag-cs-effort-slider="off"] .ces-ag-section'), 'style.css must hide .ces-ag-section when effort-slider="off"');
 
   // Verify upstream mountCodexEffortSlider localizes aria-label to English / Japanese via data-ag-cs-lang
   const makeNode = (tag) => {
@@ -645,6 +646,7 @@ test('UX-4 & UX-9 Effort Slider off-mode trigger tint cleanup and 5-language tit
     return {
       tagName: tag.toUpperCase(),
       className: '',
+      textContent: '',
       classList: {
         add: (...cs) => cs.forEach((c) => clsSet.add(c)),
         remove: (...cs) => cs.forEach((c) => clsSet.delete(c)),
@@ -681,7 +683,7 @@ test('UX-4 & UX-9 Effort Slider off-mode trigger tint cleanup and 5-language tit
     window: { document: sliderDoc },
     seat: { getLevels: () => ['low', 'medium', 'high'], getIndex: () => 1, setIndex() {} },
   });
-  assert.equal(hostBox.children[0].getAttribute('aria-label'), 'Reasoning Effort');
+  assert.equal(hostBox.children[0].getAttribute('aria-label'), 'Reasoning effort');
   mountedEn.unmount();
 
   curSliderLang = 'ja';

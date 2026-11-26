@@ -463,10 +463,10 @@ test('v2.35.0: locked model trigger during running turn locks effort slider, blo
     );
 
     const sliderRoot = panel.querySelector('.ces-root');
-    const track = panel.querySelector('.ces-track');
-    assert.ok(sliderRoot && track);
+    const segBtns = panel.querySelectorAll('.ces-seg-btn');
+    assert.ok(sliderRoot && segBtns.length === 5);
     assert.equal(sliderRoot.getAttribute('aria-disabled'), 'false');
-    assert.equal(track.classList.contains('is-locked'), false);
+    assert.equal(sliderRoot.getAttribute('data-ces-locked'), 'false');
 
     // Lock trigger via native disabled / aria-disabled / bare data-disabled (mid-turn in v2.35.0)
     for (const lockCase of [
@@ -477,17 +477,18 @@ test('v2.35.0: locked model trigger during running turn locks effort slider, blo
       lockCase();
       inst.rescan();
       assert.equal(sliderRoot.getAttribute('aria-disabled'), 'true');
-      assert.equal(track.classList.contains('is-locked'), true);
+      assert.equal(sliderRoot.getAttribute('data-ces-locked'), 'true');
+      assert.equal(segBtns.every((b) => b.getAttribute('aria-disabled') === 'true'), true, 'all 5 segmented buttons must disable when trigger is locked');
       commits.length = 0;
       sliderRoot.dispatchEvent({ type: 'keydown', key: 'ArrowLeft' });
       assert.deepEqual(commits, [], 'locked trigger must block keyboard effort commits mid-turn');
     }
 
-    // Unlock trigger via data-disabled="false" -> slider unlocks and accepts commits again
+    // Unlock trigger via data-disabled="false" -> segmented control unlocks and accepts commits again
     trig.setAttribute('data-disabled', 'false');
     inst.rescan();
     assert.equal(sliderRoot.getAttribute('aria-disabled'), 'false');
-    assert.equal(track.classList.contains('is-locked'), false);
+    assert.equal(sliderRoot.getAttribute('data-ces-locked'), 'false');
     sliderRoot.dispatchEvent({ type: 'keydown', key: 'ArrowLeft' });
     assert.deepEqual(commits, ['Gemini 4 Neon (Low)'], 'unlocked trigger must resume effort commits');
   } finally {

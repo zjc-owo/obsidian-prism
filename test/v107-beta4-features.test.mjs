@@ -582,26 +582,25 @@ test('v1.0.7-beta.4: host-i18n rollbackAllSnapshots restores detached-then-reatt
   assert.equal(btn.getAttribute('aria-label'), 'Settings');
 });
 
-test('v1.0.7-beta.4: effort slider settings popup & new i18n keys have complete English translations', () => {
+test('v1.0.7-beta.4: effort i18n strings & new i18n keys have complete English translations', () => {
   const { doc, win } = createFakeDom();
   doc.documentElement.setAttribute('data-ag-cs-lang', 'en');
-  const close = upstreamSlider.openSettingsPanel({ document: doc, window: win });
-  const dlg = doc.querySelector('.ces-set');
-  assert.ok(dlg);
-  assert.ok(!/[\u4e00-\u9fff]/.test(dlg.textContent), `English slider settings popup leaked Chinese: ${dlg.textContent}`);
-  assert.ok(dlg.textContent.includes('Effort Slider'));
-  assert.ok(dlg.textContent.includes('Animation'));
-  assert.ok(dlg.textContent.includes('Close'));
-  close();
+  const enEffort = upstreamSlider.resolveEffortStrings(doc, win);
+  assert.ok(!/[\u4e00-\u9fff]/.test(Object.values(enEffort).join(' ')), `English effort strings leaked Chinese: ${JSON.stringify(enEffort)}`);
+  assert.equal(enEffort.title, 'Reasoning effort');
+  assert.equal(enEffort.auto, 'Auto');
+  assert.equal(enEffort.fixed, 'Fixed');
+  assert.equal(enEffort.unsupported, 'Not supported by this model');
 
   for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja']) {
     const ui = locales.getUiStrings(lang);
     assert.ok(ui.setEffortMemoryTitle, `missing setEffortMemoryTitle for ${lang}`);
     assert.ok(ui.setEffortMemoryDesc, `missing setEffortMemoryDesc for ${lang}`);
     assert.ok(ui.hostI18nOffExtHint, `missing hostI18nOffExtHint for ${lang}`);
+    assert.ok(ui.effortTitle && ui.effortAuto && ui.effortMax && ui.effortFixed && ui.effortUnsupported, `missing Batch 2 effort i18n keys for ${lang}`);
   }
   const enUi = locales.getUiStrings('en');
-  assert.ok(!/[\u4e00-\u9fff]/.test(enUi.setEffortMemoryTitle + enUi.setEffortMemoryDesc + enUi.hostI18nOffExtHint));
+  assert.ok(!/[\u4e00-\u9fff]/.test(enUi.setEffortMemoryTitle + enUi.setEffortMemoryDesc + enUi.hostI18nOffExtHint + enUi.effortTitle + enUi.effortUnsupported));
 });
 
 test('v1.0.7-beta.4: Issue #38 macOS relaunch normalizes .app bundle, strips ELECTRON_RUN_AS_NODE, waits for Helpers & SingletonLock, uses open -na', () => {

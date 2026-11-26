@@ -1,0 +1,1005 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import {
+  findChromiumBinary,
+  shouldRequireBrowser,
+  runInHeadlessChromium,
+  toRgb,
+  toAlpha,
+} from './helpers/chromium.mjs';
+
+const require = createRequire(import.meta.url);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const effortCore = require(path.join(ROOT, 'vendor', 'effort-slider', 'effort-core.js'));
+const upstreamClient = require(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'));
+const locales = require(path.join(ROOT, 'i18n-locales.js'));
+const cdp = require(path.join(ROOT, 'cdp.js'));
+
+function createMiniDom({ lang = 'zh-CN', storage = new Map() } = {}) {
+  const matchSimple = (el, sel) => {
+    if (!el || el.nodeType !== 1) return false;
+    let rem = sel.trim();
+    if (!rem || rem === '*') return true;
+    const notMatches = [];
+    rem = rem.replace(/:not\(([^)]+)\)/g, (_, inner) => { notMatches.push(inner); return ''; });
+    const tagM = rem.match(/^[a-zA-Z0-9_-]+/);
+    if (tagM) {
+      if (el.tagName !== tagM[0].toUpperCase()) return false;
+      rem = rem.slice(tagM[0].length);
+    }
+    const idM = rem.match(/#([a-zA-Z0-9_-]+)/);
+    if (idM) {
+      if (el.id !== idM[1]) return false;
+      rem = rem.replace(idM[0], '');
+    }
+    for (const cm of rem.matchAll(/\.([a-zA-Z0-9_-]+)/g)) {
+      if (!el.classList.contains(cm[1])) return false;
+    }
+    for (const am of rem.matchAll(/\[([^\]=~^$*]+)(?:([~^$*]?)=["']?([^"'\]]*)["']?)?\]/g)) {
+      const [, k, op, v] = am;
+      if (!el.hasAttribute(k)) return false;
+      const actual = el.getAttribute(k);
+      if (op === '^') { if (!String(actual).startsWith(v)) return false; }
+      else if (op === '') { if (actual !== v) return false; }
+      else if (op === '~') { if (!String(actual).split(/\s+/).includes(v)) return false; }
+    }
+    for (const neg of notMatches) {
+      if (el.matches(neg)) return false;
+    }
+    return true;
+  };
+
+  class MiniText {
+    constructor(val) {
+      this.nodeType = 3;
+      this.nodeValue = String(val ?? '');
+      this.parentNode = null;
+      this.parentElement = null;
+    }
+    get textContent() { return this.nodeValue; }
+    set textContent(v) { this.nodeValue = String(v ?? ''); }
+    remove() {
+      if (!this.parentElement) return;
+      this.parentElement.childNodes = this.parentElement.childNodes.filter((n) => n !== this);
+      this.parentElement = null;
+      this.parentNode = null;
+    }
+  }
+
+  class MiniEl {
+    constructor(tag = 'div', attrs = {}, text = '') {
+      this.nodeType = 1;
+      this.tagName = tag.toUpperCase();
+      this.attrs = new Map();
+      this.children = [];
+      this.childNodes = [];
+      this.parentElement = null;
+      this.parentNode = null;
+      this.ownerDocument = doc;
+      this.hidden = false;
+      this.disabled = false;
+      this._listeners = new Map();
+      this._captureListeners = new Map();
+      this.style = {
+        _m: new Map(),
+        setProperty(k, v) { this._m.set(k, String(v)); this[k] = String(v); },
+        getPropertyValue(k) { return this._m.get(k) || ''; },
+        removeProperty(k) { this._m.delete(k); delete this[k]; },
+      };
+      this.classList = {
+        _s: new Set(),
+        add: (...cs) => { cs.forEach((c) => c && this.classList._s.add(c)); this._syncCls(); },
+        remove: (...cs) => { cs.forEach((c) => c && this.classList._s.delete(c)); this._syncCls(); },
+        contains: (c) => this.classList._s.has(c),
+        toggle: (c, f) => {
+          const on = f === undefined ? !this.classList._s.has(c) : Boolean(f);
+          if (on) this.classList._s.add(c); else this.classList._s.delete(c);
+          this._syncCls();
+          return on;
+        },
+      };
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === 'class') this.className = v;
+        else this.setAttribute(k, v);
+      }
+      if (text) this.appendChild(new MiniText(text));
+    }
+    _syncCls() { this.attrs.set('class', [...this.classList._s].join(' ')); }
+    get className() { return this.attrs.get('class') || ''; }
+    set className(v) {
+      this.classList._s.clear();
+      String(v || '').split(/\s+/).filter(Boolean).forEach((c) => this.classList._s.add(c));
+      this._syncCls();
+    }
+    get id() { return this.attrs.get('id') || ''; }
+    set id(v) { this.setAttribute('id', v); }
+    get isConnected() {
+      let cur = this;
+      while (cur) { if (cur === html) return true; cur = cur.parentElement; }
+      return false;
+    }
+    get firstChild() { return this.childNodes[0] || null; }
+    get firstElementChild() { return this.children[0] || null; }
+    get nextElementSibling() {
+      if (!this.parentElement) return null;
+      const idx = this.parentElement.children.indexOf(this);
+      return idx >= 0 ? this.parentElement.children[idx + 1] || null : null;
+    }
+    get textContent() { return this.childNodes.map((n) => n.textContent).join(''); }
+    set textContent(v) {
+      for (const n of this.childNodes) { n.parentElement = null; n.parentNode = null; }
+      this.children = [];
+      this.childNodes = [];
+      const s = String(v ?? '');
+      if (s) this.appendChild(new MiniText(s));
+    }
+    setAttribute(k, v) {
+      const s = String(v);
+      this.attrs.set(k, s);
+      if (k === 'class') {
+        this.classList._s.clear();
+        s.split(/\s+/).filter(Boolean).forEach((c) => this.classList._s.add(c));
+      }
+      if (k === 'disabled') this.disabled = true;
+    }
+    getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+    hasAttribute(k) { return this.attrs.has(k); }
+    removeAttribute(k) {
+      this.attrs.delete(k);
+      if (k === 'disabled') this.disabled = false;
+    }
+    appendChild(child) {
+      if (child.parentElement) child.remove();
+      child.parentElement = this;
+      child.parentNode = this;
+      this.childNodes.push(child);
+      if (child.nodeType === 1) this.children.push(child);
+      return child;
+    }
+    insertBefore(child, ref) {
+      if (!ref) return this.appendChild(child);
+      if (child.parentElement) child.remove();
+      child.parentElement = this;
+      child.parentNode = this;
+      const nIdx = this.childNodes.indexOf(ref);
+      if (nIdx < 0) this.childNodes.push(child);
+      else this.childNodes.splice(nIdx, 0, child);
+      if (child.nodeType === 1) {
+        const eIdx = this.children.indexOf(ref);
+        if (eIdx < 0) this.children.push(child);
+        else this.children.splice(eIdx, 0, child);
+      }
+      return child;
+    }
+    removeChild(child) {
+      if (child && child.parentElement === this) child.remove();
+      return child;
+    }
+    remove() {
+      if (!this.parentElement) return;
+      this.parentElement.children = this.parentElement.children.filter((c) => c !== this);
+      this.parentElement.childNodes = this.parentElement.childNodes.filter((c) => c !== this);
+      this.parentElement = null;
+      this.parentNode = null;
+    }
+    contains(el) {
+      let cur = el;
+      while (cur) { if (cur === this) return true; cur = cur.parentElement; }
+      return false;
+    }
+    matches(sel) {
+      return sel.split(',').some((raw) => {
+        const parts = raw.trim().split(/\s+/);
+        const last = parts[parts.length - 1];
+        if (!matchSimple(this, last)) return false;
+        if (parts.length === 1) return true;
+        let cur = this.parentElement;
+        for (let i = parts.length - 2; i >= 0; i--) {
+          while (cur && !matchSimple(cur, parts[i])) cur = cur.parentElement;
+          if (!cur) return false;
+          cur = cur.parentElement;
+        }
+        return true;
+      });
+    }
+    closest(sel) {
+      let cur = this;
+      while (cur) { if (cur.nodeType === 1 && cur.matches(sel)) return cur; cur = cur.parentElement; }
+      return null;
+    }
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (n) => {
+        for (const c of n.children) {
+          if (c.matches(sel)) out.push(c);
+          walk(c);
+        }
+      };
+      walk(this);
+      return out;
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    addEventListener(type, fn, opts) {
+      const cap = opts === true || Boolean(opts && opts.capture);
+      const map = cap ? this._captureListeners : this._listeners;
+      if (!map.has(type)) map.set(type, new Set());
+      map.get(type).add(fn);
+    }
+    removeEventListener(type, fn, opts) {
+      const cap = opts === true || Boolean(opts && opts.capture);
+      const map = cap ? this._captureListeners : this._listeners;
+      map.get(type)?.delete(fn);
+    }
+    dispatchEvent(ev) {
+      const pathNodes = [];
+      let cur = this;
+      while (cur) { pathNodes.push(cur); cur = cur.parentElement; }
+      pathNodes.push(doc);
+      ev.target = ev.target || this;
+      let stopped = false;
+      let immStopped = false;
+      let defaultPrevented = false;
+      ev.stopPropagation = () => { stopped = true; };
+      ev.stopImmediatePropagation = () => { stopped = true; immStopped = true; };
+      ev.preventDefault = () => { defaultPrevented = true; };
+      Object.defineProperty(ev, 'defaultPrevented', { get: () => defaultPrevented, configurable: true });
+      for (let i = pathNodes.length - 1; i >= 0 && !stopped; i--) {
+        const node = pathNodes[i];
+        for (const fn of [...(node._captureListeners?.get(ev.type) || [])]) {
+          if (immStopped) break;
+          fn(ev);
+        }
+      }
+      for (let i = 0; i < pathNodes.length && !stopped; i++) {
+        const node = pathNodes[i];
+        for (const fn of [...(node._listeners?.get(ev.type) || [])]) {
+          if (immStopped) break;
+          fn(ev);
+        }
+        if (!ev.bubbles) break;
+      }
+      return !defaultPrevented;
+    }
+    click() {
+      return this.dispatchEvent({ type: 'click', bubbles: true });
+    }
+  }
+
+  const doc = {
+    documentElement: null,
+    head: null,
+    body: null,
+    defaultView: null,
+    _listeners: new Map(),
+    _captureListeners: new Map(),
+    createElement: (tag) => new MiniEl(tag),
+    createTextNode: (t) => new MiniText(t),
+    getElementById: (id) => doc.documentElement.querySelector(`#${id}`),
+    querySelector: (s) => doc.documentElement.querySelector(s),
+    querySelectorAll: (s) => doc.documentElement.querySelectorAll(s),
+    addEventListener(type, fn, opts) {
+      const cap = opts === true || Boolean(opts && opts.capture);
+      const map = cap ? this._captureListeners : this._listeners;
+      if (!map.has(type)) map.set(type, new Set());
+      map.get(type).add(fn);
+    },
+    removeEventListener(type, fn, opts) {
+      const cap = opts === true || Boolean(opts && opts.capture);
+      const map = cap ? this._captureListeners : this._listeners;
+      map.get(type)?.delete(fn);
+    },
+  };
+  const html = new MiniEl('html', { 'data-ag-cs-lang': lang });
+  const head = new MiniEl('head');
+  const body = new MiniEl('body');
+  html.appendChild(head);
+  html.appendChild(body);
+  doc.documentElement = html;
+  doc.head = head;
+  doc.body = body;
+
+  const localStorage = {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: (k) => storage.delete(k),
+  };
+
+  class FakeMO {
+    constructor(cb) { this.cb = cb; }
+    observe() {}
+    disconnect() {}
+    takeRecords() { return []; }
+  }
+
+  const win = {
+    document: doc,
+    localStorage,
+    MutationObserver: FakeMO,
+    navigator: { language: lang },
+    __agCsLocales: locales,
+  };
+  doc.defaultView = win;
+
+  return { doc, html, head, body, win, storage, MiniEl };
+}
+
+test('5-level effort mapping covers auto, minimal/low, medium, high, xhigh/max, fixed-only, and out-of-range off/minimal/xhigh', () => {
+  const zh = effortCore.resolveEffortStrings({ documentElement: { getAttribute: () => 'zh-CN' } }, { __agCsLocales: locales });
+  assert.equal(zh.title, '推理等级');
+  assert.equal(zh.auto, '自动');
+  assert.equal(zh.low, '低');
+  assert.equal(zh.medium, '中');
+  assert.equal(zh.high, '高');
+  assert.equal(zh.max, '极高');
+  assert.equal(zh.fixed, '固定');
+  assert.equal(zh.unsupported, '该模型不支持');
+
+  // 1) Full 5-slot model: auto / low / medium / high / max
+  const mFull = effortCore.mapEffortProfileTo5Slots({
+    levels: [
+      { effort: 'auto', label: 'Auto' },
+      { effort: 'low', label: 'Low' },
+      { effort: 'medium', label: 'Medium' },
+      { effort: 'high', label: 'High' },
+      { effort: 'max', label: 'Max' },
+    ],
+    currentEffort: 'auto',
+    locked: false,
+  }, zh);
+  assert.equal(mFull.activeSlotId, 'auto');
+  assert.equal(mFull.displayValue, '自动');
+  assert.deepEqual(mFull.slots.map((s) => [s.id, s.targetEffort, s.disabled, s.active]), [
+    ['auto', 'auto', false, true],
+    ['low', 'low', false, false],
+    ['medium', 'medium', false, false],
+    ['high', 'high', false, false],
+    ['max', 'max', false, false],
+  ]);
+
+  // 2) Model without auto, max slot maps to xhigh
+  const mXHigh = effortCore.mapEffortProfileTo5Slots({
+    levels: [
+      { effort: 'low', label: 'Low' },
+      { effort: 'medium', label: 'Medium' },
+      { effort: 'high', label: 'High' },
+      { effort: 'xhigh', label: 'Extra' },
+    ],
+    currentEffort: 'xhigh',
+    locked: false,
+  }, zh);
+  assert.equal(mXHigh.activeSlotId, 'max');
+  assert.equal(mXHigh.displayValue, '极高');
+  assert.equal(mXHigh.slots[0].disabled, true);
+  assert.equal(mXHigh.slots[0].title, '该模型不支持');
+  assert.equal(mXHigh.slots[4].targetEffort, 'xhigh');
+  assert.equal(mXHigh.slots[4].active, true);
+
+  // 3) Model with BOTH xhigh and max -> max slot prefers max; active=xhigh falls outside 5 slots
+  const mBothTop = effortCore.mapEffortProfileTo5Slots({
+    levels: [
+      { effort: 'low', label: 'Low' },
+      { effort: 'medium', label: 'Medium' },
+      { effort: 'high', label: 'High' },
+      { effort: 'xhigh', label: 'Extra' },
+      { effort: 'max', label: 'Max' },
+    ],
+    currentEffort: 'xhigh',
+    currentLabel: 'Extra',
+    locked: false,
+  }, zh);
+  assert.equal(mBothTop.slots[4].targetEffort, 'max', '极高 must prefer max over xhigh when both exist');
+  assert.equal(mBothTop.activeSlotId, null, 'Out-of-5-slot active xhigh selects 0 segments');
+  assert.equal(mBothTop.displayValue, 'Extra', 'Right value shows host label faithfully when active tier is outside 5 slots');
+
+  // 4) Model with minimal only (no low) -> low slot maps to minimal
+  const mMinOnly = effortCore.mapEffortProfileTo5Slots({
+    levels: [
+      { effort: 'minimal', label: 'Minimal' },
+      { effort: 'medium', label: 'Medium' },
+      { effort: 'high', label: 'High' },
+    ],
+    currentEffort: 'minimal',
+    locked: false,
+  }, zh);
+  assert.equal(mMinOnly.activeSlotId, 'low');
+  assert.equal(mMinOnly.displayValue, '低');
+  assert.equal(mMinOnly.slots[1].targetEffort, 'minimal');
+  assert.equal(mMinOnly.slots[1].disabled, false);
+  assert.equal(mMinOnly.slots[4].disabled, true);
+  assert.equal(mMinOnly.slots[4].title, '该模型不支持');
+
+  // 5) Model with BOTH minimal and low -> low slot maps to low; active=minimal selects 0 segments & shows host label
+  const mMinAndLow = effortCore.mapEffortProfileTo5Slots({
+    levels: [
+      { effort: 'minimal', label: 'Minimal' },
+      { effort: 'low', label: 'Low' },
+      { effort: 'medium', label: 'Medium' },
+      { effort: 'high', label: 'High' },
+    ],
+    currentEffort: 'minimal',
+    currentLabel: 'Minimal',
+    locked: false,
+  }, zh);
+  assert.equal(mMinAndLow.slots[1].targetEffort, 'low');
+  assert.equal(mMinAndLow.activeSlotId, null);
+  assert.equal(mMinAndLow.displayValue, 'Minimal');
+
+  // 6) Host has off -> off NEVER appears in 5 segments; active=off selects 0 segments & displays Off faithfully
+  const mOff = effortCore.mapEffortProfileTo5Slots({
+    levels: [
+      { effort: 'off', label: 'Off' },
+      { effort: 'low', label: 'Low' },
+      { effort: 'medium', label: 'Medium' },
+      { effort: 'high', label: 'High' },
+    ],
+    currentEffort: 'off',
+    currentLabel: 'Off',
+    locked: false,
+  }, zh);
+  assert.equal(mOff.slots.length, 5);
+  assert.equal(mOff.slots.some((s) => s.targetEffort === 'off' || s.id === 'off'), false);
+  assert.equal(mOff.activeSlotId, null);
+  assert.equal(mOff.displayValue, 'Off');
+
+  // 7) Fixed-only model -> entire group disabled, 0 active, right displays 固定
+  const mFixed = effortCore.mapEffortProfileTo5Slots({
+    levels: [{ effort: 'fixed', label: 'Fixed' }],
+    currentEffort: 'fixed',
+    locked: true,
+  }, zh);
+  assert.equal(mFixed.groupDisabled, true);
+  assert.equal(mFixed.activeSlotId, null);
+  assert.equal(mFixed.displayValue, '固定');
+  assert.ok(mFixed.slots.every((s) => s.disabled && !s.active && s.title === '该模型不支持'));
+});
+
+test('Segmented UI interaction: unsupported slots disabled, switching keeps menu open, effortMemory remembers across reopen, and Orchestrator uses same 5-level control', () => {
+  const storage = new Map();
+  const env = createMiniDom({ lang: 'zh-CN', storage });
+
+  const OPT = {
+    orch: { label: 'Orchestrator (Opus 5.5)', modelId: 'orchestrator-opus', value: 10 },
+    neonLow: { label: 'Gemini 4 Neon (Low)', modelId: 'g4n-low', value: 21 },
+    neonMed: { label: 'Gemini 4 Neon (Medium)', modelId: 'g4n-med', value: 22 },
+    neonHigh: { label: 'Gemini 4 Neon (High)', modelId: 'g4n-high', value: 23 },
+    neonXHigh: { label: 'Gemini 4 Neon (XHigh)', modelId: 'g4n-xh', value: 24 },
+    opusAuto: { label: 'Claude Opus 5.5 (Auto)', modelId: 'opus-auto', value: 30 },
+    opusLow: { label: 'Claude Opus 5.5 (Low)', modelId: 'opus-low', value: 31 },
+    opusMed: { label: 'Claude Opus 5.5 (Medium)', modelId: 'opus-med', value: 32 },
+    opusHigh: { label: 'Claude Opus 5.5 (High)', modelId: 'opus-high', value: 33 },
+    opusMax: { label: 'Claude Opus 5.5 (Max)', modelId: 'opus-max', value: 34 },
+  };
+  const effortIndex = new Map([
+    ['Gemini 4 Neon', new Map([['low', OPT.neonLow], ['medium', OPT.neonMed], ['high', OPT.neonHigh], ['xhigh', OPT.neonXHigh]])],
+    ['Claude Opus 5.5', new Map([['auto', OPT.opusAuto], ['low', OPT.opusLow], ['medium', OPT.opusMed], ['high', OPT.opusHigh], ['max', OPT.opusMax]])],
+  ]);
+  const modelOptions = [OPT.orch, OPT.neonLow, OPT.neonMed, OPT.neonHigh, OPT.neonXHigh, OPT.opusAuto, OPT.opusLow, OPT.opusMed, OPT.opusHigh, OPT.opusMax];
+
+  let selectedModel = OPT.neonMed;
+  let openState = true;
+  const commitCalls = [];
+  const orchCalls = [];
+  const orchPick = {
+    model: OPT.opusHigh.value,
+    select(v) {
+      orchCalls.push(v);
+      orchPick.model = v === 0 ? OPT.opusHigh.value : v;
+    },
+  };
+
+  const makeFiber = () => ({
+    memoizedProps: {
+      value: {
+        effortIndex,
+        modelOptions,
+        get selectedModel() { return selectedModel; },
+        orchestratorPlanners: [OPT.opusAuto, OPT.opusLow, OPT.opusMed, OPT.opusHigh, OPT.opusMax],
+        orchestratorPlannerIndex: effortIndex,
+        orchestratorDefaultPlanner: OPT.opusHigh,
+        orchestratorPick: orchPick,
+      },
+    },
+    return: {
+      memoizedProps: {
+        modelOptions,
+        get selectedModel() { return selectedModel; },
+        open: true,
+        setIsOpen(next) { openState = next; },
+        setSelectedModel(opt) { selectedModel = opt; },
+      },
+      return: {
+        memoizedProps: { conversationId: 'conv-1', placement: 'top-start' },
+        return: {
+          memoizedProps: {
+            value: {
+              setModelConfigByLabelForConversation(label, cid, keepOpen) {
+                commitCalls.push({ label, cid, keepOpen });
+                const hit = modelOptions.find((o) => o.label === label);
+                if (hit) selectedModel = hit;
+              },
+            },
+          },
+          return: null,
+        },
+      },
+    },
+  });
+
+  const trig = new env.MiniEl('button', { 'data-testid': 'model-selector-trigger', 'aria-expanded': 'true' });
+  const outer = new env.MiniEl('span', { class: 'min-w-0' }, 'Gemini 4 Neon');
+  const effSpan = new env.MiniEl('span', { class: 'opacity-70' }, ' Medium');
+  outer.appendChild(effSpan);
+  trig.appendChild(outer);
+  trig.__reactFiber$test = makeFiber();
+  env.body.appendChild(trig);
+
+  const panel = new env.MiniEl('div', { 'data-testid': 'model-selector-panel', role: 'menu' });
+  const orchRow = new env.MiniEl('div', { role: 'menuitem', 'data-testid': 'model-selector-orchestrator' }, 'Orchestrator');
+  const neonRow = new env.MiniEl('div', { role: 'menuitem' });
+  const neonG = new env.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': 'Gemini 4 Neon' }, 'Gemini 4 Neon');
+  const neonS = new env.MiniEl('span', {}, 'Medium');
+  neonRow.appendChild(neonG);
+  neonRow.appendChild(neonS);
+  const opusRow = new env.MiniEl('div', { role: 'menuitem' });
+  const opusG = new env.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': 'Claude Opus 5.5' }, 'Claude Opus 5.5');
+  const opusS = new env.MiniEl('span', {}, 'High');
+  opusRow.appendChild(opusG);
+  opusRow.appendChild(opusS);
+  panel.appendChild(orchRow);
+  panel.appendChild(neonRow);
+  panel.appendChild(opusRow);
+  panel.__reactFiber$test = makeFiber();
+  env.body.appendChild(panel);
+
+  // Verify 5+1 anti-translation attributes are stamped BEFORE DOM insertion
+  const REQUIRED_NO_TR = [
+    ['data-ag-i18n-skip', '1'],
+    ['data-ag-no-tr', '1'],
+    ['data-no-translate', '1'],
+    ['data-translate', 'no'],
+    ['translate', 'no'],
+  ];
+  let checkedPreInsert = false;
+  const origInsertBefore = panel.insertBefore.bind(panel);
+  panel.insertBefore = (node, ref) => {
+    if (node.classList?.contains('ces-ag-section')) {
+      for (const [k, v] of REQUIRED_NO_TR) {
+        assert.equal(node.getAttribute(k), v, `.ces-ag-section must carry ${k}="${v}" before insertion`);
+      }
+      assert.equal(node.classList.contains('notranslate'), true);
+      checkedPreInsert = true;
+    }
+    return origInsertBefore(node, ref);
+  };
+
+  const obs = upstreamClient.installAntigravityObserver({
+    document: env.doc,
+    window: env.win,
+    MutationObserver: env.win.MutationObserver,
+  });
+  assert.equal(checkedPreInsert, true, 'Section must be mounted at TOP of panel via insertBefore with pre-insert 5+1 attrs');
+  assert.equal(panel.firstElementChild.classList.contains('ces-ag-section'), true, 'Reasoning effort section must sit at TOP of model menu');
+  assert.ok(panel.firstElementChild.querySelector('[role="separator"]'), '1px separator must follow reasoning effort section');
+
+  // Verify zero inline <style> injected
+  assert.equal(env.doc.getElementById('ag-codex-effort-slider-styles'), null, 'Must not inject inline slider <style>');
+  assert.equal(env.doc.getElementById('ag-prism-effort-slider-hide'), null, 'Must not inject #ag-prism-effort-slider-hide');
+
+  // Verify 5 segmented buttons for Gemini 4 Neon (auto disabled, medium active, max -> xhigh)
+  const btns = panel.querySelectorAll('.ces-seg-btn');
+  assert.equal(btns.length, 5);
+  assert.deepEqual(btns.map((b) => b.textContent), ['自动', '低', '中', '高', '极高']);
+  assert.equal(btns[0].disabled, true);
+  assert.equal(btns[0].getAttribute('aria-disabled'), 'true');
+  assert.equal(btns[0].getAttribute('title'), '该模型不支持');
+  assert.equal(btns[2].getAttribute('data-active'), 'true');
+  assert.equal(btns[4].getAttribute('data-target-effort'), 'xhigh');
+  assert.equal(panel.querySelector('.ces-ag-effort-value').textContent, '中');
+
+  // Clicking disabled "自动" does NOT commit and keeps menu open
+  btns[0].click();
+  assert.equal(commitCalls.length, 0);
+  assert.equal(openState, true);
+
+  // Clicking "极高" commits Gemini 4 Neon (XHigh) immediately, keeps menu open, and persists in effortMemory
+  btns[4].click();
+  assert.equal(commitCalls.length, 1);
+  assert.equal(commitCalls[0].label, 'Gemini 4 Neon (XHigh)');
+  assert.equal(commitCalls[0].keepOpen, true);
+  assert.equal(openState, true, 'Switching effort must NOT close the menu');
+  assert.equal(panel.querySelector('.ces-ag-effort-value').textContent, '极高');
+  assert.equal(btns[4].getAttribute('data-active'), 'true');
+  const savedMem = JSON.parse(storage.get('ag.prism.effortMemory.v1'));
+  assert.equal(savedMem.models['Gemini 4 Neon'], 'xhigh');
+
+  // Switch to Orchestrator via panel row click (capture-phase intercept, menu stays open)
+  orchRow.click();
+  assert.equal(selectedModel, OPT.orch);
+  assert.equal(openState, true, 'Switching to Orchestrator must keep menu open');
+  assert.equal(panel.querySelector('[data-testid="orchestrator-effort-bar"]'), null, 'Must never mount retired crystal bar');
+  // Orchestrator planner is Opus 5.5 (supports auto/low/medium/high/max, currently High)
+  assert.equal(btns[0].disabled, false, 'Orchestrator Opus planner supports Auto');
+  assert.equal(btns[3].getAttribute('data-active'), 'true');
+  assert.equal(panel.querySelector('.ces-ag-effort-value').textContent, '高');
+
+  // Switch Orchestrator planner effort to 极高 -> commits via orchPick.select(OPT.opusMax.value)
+  btns[4].click();
+  assert.deepEqual(orchCalls, [OPT.opusMax.value]);
+  assert.equal(openState, true);
+  assert.equal(panel.querySelector('.ces-ag-effort-value').textContent, '极高');
+  const savedMem2 = JSON.parse(storage.get('ag.prism.effortMemory.v1'));
+  assert.equal(savedMem2.orch['Claude Opus 5.5'], 'max');
+
+  // Close & reopen (new observer instance): effortMemory restores Gemini 4 Neon -> xhigh when switching back!
+  obs.stop();
+  const obs2 = upstreamClient.installAntigravityObserver({
+    document: env.doc,
+    window: env.win,
+    MutationObserver: env.win.MutationObserver,
+  });
+  neonRow.click();
+  assert.equal(selectedModel.label, 'Gemini 4 Neon (XHigh)', 'effortMemory must restore remembered xhigh on reopen');
+  assert.equal(panel.querySelector('.ces-ag-effort-value').textContent, '极高');
+
+  // Live language switch zh-CN -> en updates title, value, segment buttons, and unsupported tooltip
+  env.html.setAttribute('data-ag-cs-lang', 'en');
+  obs2.rescan();
+  assert.equal(panel.querySelector('.ces-ag-effort-title').textContent, 'Reasoning effort');
+  assert.equal(panel.querySelector('.ces-ag-effort-value').textContent, 'Max');
+  assert.deepEqual(panel.querySelectorAll('.ces-seg-btn').map((b) => b.textContent), ['Auto', 'Low', 'Medium', 'High', 'Max']);
+  assert.equal(panel.querySelectorAll('.ces-seg-btn')[0].getAttribute('title'), 'Not supported by this model');
+  obs2.stop();
+});
+
+test('i18n covers all 8 languages + yue alias across i18n-locales.js, effort-core.js, and Ch1 CH1_RUNTIME_UI_KEYS', () => {
+  const keys = ['effortTitle', 'effortAuto', 'effortLow', 'effortMedium', 'effortHigh', 'effortMax', 'effortFixed', 'effortUnsupported'];
+  for (const k of keys) {
+    assert.ok(Array.isArray(locales.UI_TABLE[k]), `UI_TABLE must define ${k}`);
+    assert.equal(locales.UI_TABLE[k].length, 8, `UI_TABLE.${k} must cover all 8 languages`);
+    assert.ok(locales.RUNTIME_UI_KEYS.includes(k), `RUNTIME_UI_KEYS must include ${k}`);
+    assert.ok(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'zh-CN' }, { bundleCachePath: '' }).includes(k), `Ch1 must ship ${k}`);
+  }
+  const zh = locales.getUiStrings('zh-CN');
+  assert.deepEqual(
+    [zh.effortTitle, zh.effortAuto, zh.effortLow, zh.effortMedium, zh.effortHigh, zh.effortMax, zh.effortFixed, zh.effortUnsupported],
+    ['推理等级', '自动', '低', '中', '高', '极高', '固定', '该模型不支持']
+  );
+  const en = locales.getUiStrings('en');
+  assert.deepEqual(
+    [en.effortTitle, en.effortAuto, en.effortLow, en.effortMedium, en.effortHigh, en.effortMax, en.effortFixed, en.effortUnsupported],
+    ['Reasoning effort', 'Auto', 'Low', 'Medium', 'High', 'Max', 'Fixed', 'Not supported by this model']
+  );
+  // All 8 locales + yue -> zh-CN return non-empty strings
+  for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+    const res = effortCore.resolveEffortStrings(
+      { documentElement: { getAttribute: () => lang } },
+      { __agCsLocales: locales }
+    );
+    for (const f of ['title', 'auto', 'low', 'medium', 'high', 'max', 'fixed', 'unsupported']) {
+      assert.ok(typeof res[f] === 'string' && res[f].length > 0, `${lang}.${f} must be non-empty`);
+    }
+    if (lang === 'yue') assert.equal(res.max, '极高');
+  }
+});
+
+test('model-glyph-crystal renders a pure 6px dot (zero SVG, zero innerHTML, zero crystal bar) and preserves public API', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'model-glyph-crystal.js'), 'utf8');
+  const env = createMiniDom({ lang: 'zh-CN' });
+  const sb = {
+    document: env.doc,
+    window: env.win,
+    globalThis: null,
+    Map, Set, Array, Object, String, Boolean, RegExp,
+  };
+  sb.globalThis = sb;
+  vm.runInNewContext(src, sb);
+
+  const ctl = sb.__agPrismModelGlyphCrystal.createModelGlyphCrystalController({
+    animatedIcons: null,
+    isComposerRestyleEnabled: () => true,
+    setAttrIfChanged: (el, k, v) => el.setAttribute(k, v),
+  });
+
+  const btn = new env.MiniEl('button', { 'data-testid': 'model-selector-trigger' }, 'Claude Opus 5.5 (High)');
+  env.body.appendChild(btn);
+
+  const info = ctl.syncModelGlyphOnButton(btn);
+  assert.equal(info.brand, 'claude');
+  assert.equal(info.camp, 'claude');
+  assert.equal(info.mascotCamp, 'claude');
+  assert.equal(info.tier, 'high');
+
+  const dot = btn.querySelector('.ag-cs-model-glyph');
+  assert.ok(dot, 'Must insert .ag-cs-model-glyph dot');
+  assert.equal(dot.childNodes.length, 0, '6px dot must contain zero SVG or child nodes');
+  assert.equal(dot.getAttribute('data-brand'), 'claude');
+  assert.equal(dot.getAttribute('data-ag-i18n-skip'), '1');
+  assert.equal(dot.classList.contains('notranslate'), true);
+  assert.equal(ctl.readButtonLabelWithoutGlyph(btn), 'Claude Opus 5.5 (High)');
+  assert.equal(ctl.normalizeModelEffortLabel('Gemini 4 Neon (极高)'), 'Gemini 4 Neon (xhigh)');
+
+  // Panel sync sets overlay attrs without injecting panel-row-glyph or orchestrator-effort-bar
+  const ov = new env.MiniEl('div', { class: 'agy-overlay' });
+  const panel = new env.MiniEl('div', { 'data-testid': 'model-selector-panel' });
+  const legacyBar = new env.MiniEl('div', { 'data-testid': 'orchestrator-effort-bar' });
+  panel.appendChild(legacyBar);
+  ov.appendChild(panel);
+  env.body.appendChild(ov);
+
+  ctl.syncModelSelectorPanel(info);
+  assert.equal(env.html.getAttribute('data-ag-cs-model-menu'), '1');
+  assert.equal(ov.getAttribute('data-ag-cs-model-overlay'), '1');
+  assert.equal(panel.querySelector('[data-testid="orchestrator-effort-bar"]'), null, 'Must clean legacy orchestrator-effort-bar');
+  assert.equal(panel.querySelector('.ag-cs-panel-row-glyph'), null, 'Must not inject panel-row-glyph');
+  assert.equal(ctl.getActiveCrystalTrack(), null);
+
+  // Retired ambientIntensity is silently ignored by reconcileConfigAliases
+  const rec = cdp.reconcileConfigAliases({ palette: 'obsidian', ambientIntensity: '35' });
+  assert.equal('ambientIntensity' in rec, false, 'reconcileConfigAliases must silently drop ambientIntensity');
+  assert.equal('ambientIntensity' in cdp.DEFAULT_CONFIG, false);
+  assert.equal('ambientIntensity' in cdp.VALIDATORS, false);
+});
+
+test('Chromium computed styles verify Direction A model menu, 5-level segmented control, 46px model rows + 14px checkmark, and 32px button + 6px camp dot in dark & light themes', async (t) => {
+  const chromeBin = findChromiumBinary();
+  if (!chromeBin) {
+    const reason = 'No Chromium/Chrome/Edge binary found';
+    if (shouldRequireBrowser()) assert.fail(`${reason}; refusing to skip under CI/PRISM_REQUIRE_BROWSER=1`);
+    t.skip(reason);
+    return;
+  }
+
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const evalScript = `(() => {
+    const style = document.createElement('style');
+    style.textContent = ${JSON.stringify(css + '\n*,*::before,*::after{transition:none !important;animation:none !important;}')};
+    document.head.appendChild(style);
+
+    const html = document.documentElement;
+    html.setAttribute('data-ag-cs-style', '1');
+    html.setAttribute('data-ag-cs-palette', 'obsidian');
+    html.setAttribute('data-ag-cs-composer', 'on');
+    html.setAttribute('data-ag-cs-model-menu', '1');
+
+    const footer = document.createElement('div');
+    footer.className = 'agy-composer-footer';
+    const trig = document.createElement('button');
+    trig.setAttribute('data-testid', 'model-selector-trigger');
+    const dot = document.createElement('span');
+    dot.className = 'ag-cs-model-glyph';
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = 'Claude Opus 5.5';
+    const subSpan = document.createElement('span');
+    subSpan.setAttribute('data-ces-part', 'trigger-effort');
+    subSpan.textContent = ' · 高';
+    trig.append(dot, nameSpan, subSpan);
+    footer.appendChild(trig);
+    document.body.appendChild(footer);
+
+    const ov = document.createElement('div');
+    ov.className = 'agy-overlay';
+    ov.setAttribute('data-ag-cs-model-overlay', '1');
+    const panel = document.createElement('div');
+    panel.setAttribute('role', 'menu');
+    panel.setAttribute('data-testid', 'model-selector-panel');
+    panel.style.width = '316px';
+
+    const sec = document.createElement('div');
+    sec.className = 'ces-ag-section';
+    const effRow = document.createElement('div');
+    effRow.className = 'ces-ag-effort-row';
+    const head = document.createElement('div');
+    head.className = 'ces-ag-effort-head';
+    const title = document.createElement('span');
+    title.className = 'ces-ag-effort-title';
+    title.textContent = '推理等级';
+    const val = document.createElement('span');
+    val.className = 'ces-ag-effort-value';
+    val.textContent = '高';
+    head.append(title, val);
+    const group = document.createElement('div');
+    group.className = 'ces-seg-group';
+    const labels = ['自动', '低', '中', '高', '极高'];
+    const segBtns = labels.map((lb, idx) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ces-seg-btn';
+      b.textContent = lb;
+      if (idx === 0) { b.disabled = true; b.setAttribute('aria-disabled', 'true'); b.classList.add('is-disabled'); }
+      if (idx === 3) { b.setAttribute('data-active', 'true'); b.classList.add('is-active'); }
+      group.appendChild(b);
+      return b;
+    });
+    effRow.append(head, group);
+    const sep = document.createElement('div');
+    sep.setAttribute('role', 'separator');
+    sec.append(effRow, sep);
+    panel.appendChild(sec);
+
+    const rowSel = document.createElement('div');
+    rowSel.setAttribute('role', 'menuitem');
+    rowSel.className = 'agy-overlay-item';
+    rowSel.setAttribute('data-ag-ui-model-row', '1');
+    rowSel.setAttribute('data-ces-model-selected', 'true');
+    const rowTitle = document.createElement('span');
+    rowTitle.setAttribute('data-testid', 'model-selector-effort-group');
+    rowTitle.textContent = 'Claude Opus 5.5';
+    const rowDesc = document.createElement('div');
+    rowDesc.className = 'mock-row-desc';
+    rowDesc.textContent = 'Deep reasoning';
+    rowSel.append(rowTitle, rowDesc);
+
+    const rowIdle = document.createElement('div');
+    rowIdle.setAttribute('role', 'menuitem');
+    rowIdle.className = 'agy-overlay-item';
+    rowIdle.setAttribute('data-ag-ui-model-row', '1');
+    rowIdle.setAttribute('data-ces-model-selected', 'false');
+    rowIdle.textContent = 'Gemini 4 Neon';
+
+    panel.append(rowSel, rowIdle);
+    ov.appendChild(panel);
+    document.body.appendChild(ov);
+
+    // Per-pane camp dot check
+    const pane = document.createElement('div');
+    pane.setAttribute('data-ag-ui-camp', 'openai');
+    const paneDot = document.createElement('span');
+    paneDot.className = 'ag-cs-model-glyph';
+    pane.appendChild(paneDot);
+    document.body.appendChild(pane);
+
+    const snap = () => {
+      const pCs = getComputedStyle(panel);
+      const ovCs = getComputedStyle(ov);
+      const gCs = getComputedStyle(group);
+      const bAct = getComputedStyle(segBtns[3]);
+      const bInact = getComputedStyle(segBtns[2]);
+      const bDis = getComputedStyle(segBtns[0]);
+      const rSel = getComputedStyle(rowSel);
+      const rSelBefore = getComputedStyle(rowSel, '::before');
+      const rSelAfter = getComputedStyle(rowSel, '::after');
+      const tCs = getComputedStyle(trig);
+      const dCs = getComputedStyle(dot);
+      const pdCs = getComputedStyle(paneDot);
+      const sepCs = getComputedStyle(sep);
+      return {
+        panel: {
+          bg: pCs.backgroundColor,
+          borderColor: pCs.borderTopColor,
+          borderWidth: pCs.borderTopWidth,
+          radius: pCs.borderTopLeftRadius,
+          padding: pCs.paddingTop,
+          shadow: pCs.boxShadow,
+          backdrop: pCs.backdropFilter,
+        },
+        overlay: { bg: ovCs.backgroundColor, padding: ovCs.paddingTop, borderWidth: ovCs.borderTopWidth },
+        header: {
+          titleSize: getComputedStyle(title).fontSize,
+          titleColor: getComputedStyle(title).color,
+          valSize: getComputedStyle(val).fontSize,
+          valWeight: getComputedStyle(val).fontWeight,
+          valColor: getComputedStyle(val).color,
+        },
+        segGroup: {
+          bg: gCs.backgroundColor,
+          radius: gCs.borderTopLeftRadius,
+          padding: gCs.paddingTop,
+          gap: gCs.columnGap,
+          cols: gCs.gridTemplateColumns.split(' ').length,
+        },
+        segActive: { bg: bAct.backgroundColor, color: bAct.color, weight: bAct.fontWeight, height: bAct.height, radius: bAct.borderTopLeftRadius, fontSize: bAct.fontSize, shadow: bAct.boxShadow },
+        segInactive: { bg: bInact.backgroundColor, color: bInact.color, height: bInact.height },
+        segDisabled: { opacity: bDis.opacity, cursor: bDis.cursor },
+        sep: { height: sepCs.height, bgImage: sepCs.backgroundImage, bg: sepCs.backgroundColor },
+        rowSel: {
+          minHeight: rSel.minHeight,
+          offsetHeight: rowSel.offsetHeight,
+          radius: rSel.borderTopLeftRadius,
+          bg: rSel.backgroundColor,
+          shadow: rSel.boxShadow,
+          beforeContent: rSelBefore.content,
+          afterWidth: rSelAfter.width,
+          afterHeight: rSelAfter.height,
+          afterBg: rSelAfter.backgroundColor,
+        },
+        trigger: {
+          height: tCs.height,
+          radius: tCs.borderTopLeftRadius,
+          bg: tCs.backgroundColor,
+          borderWidth: tCs.borderTopWidth,
+          borderColor: tCs.borderTopColor,
+          shadow: tCs.boxShadow,
+          subColor: getComputedStyle(subSpan).color,
+        },
+        dot: { width: dCs.width, height: dCs.height, radius: dCs.borderTopLeftRadius, bg: dCs.backgroundColor, shadow: dCs.boxShadow, filter: dCs.filter },
+        paneDotBg: pdCs.backgroundColor,
+      };
+    };
+
+    html.setAttribute('data-ag-cs-theme', 'dark');
+    html.setAttribute('data-ag-cs-model-camp', 'claude');
+    const darkClaude = snap();
+
+    html.setAttribute('data-ag-cs-model-camp', 'gemini');
+    const darkGeminiDot = getComputedStyle(dot).backgroundColor;
+
+    html.setAttribute('data-ag-cs-theme', 'light');
+    html.setAttribute('data-ag-cs-model-camp', 'claude');
+    const lightClaude = snap();
+
+    html.setAttribute('data-ag-cs-model-camp', 'deepseek');
+    const lightDeepseekDot = getComputedStyle(dot).backgroundColor;
+
+    return { darkClaude, darkGeminiDot, lightClaude, lightDeepseekDot };
+  })()`;
+
+  const res = await runInHeadlessChromium(evalScript, chromeBin);
+
+  // Dark theme assertions
+  const d = res.darkClaude;
+  assert.deepEqual(toRgb(d.panel.bg), [28, 28, 33], 'Dark popover bg must be --ag-ui-surface-2 (#1C1C21)');
+  assert.equal(d.panel.borderWidth, '1px');
+  assert.equal(d.panel.radius, '12px');
+  assert.equal(d.panel.padding, '6px');
+  assert.equal(d.panel.backdrop, 'none');
+  assert.ok(d.panel.shadow.includes('rgba(0, 0, 0, 0.45)'), `Dark popover shadow must be neutral --ag-ui-shadow-pop, got ${d.panel.shadow}`);
+  assert.equal(d.overlay.padding, '0px');
+  assert.equal(d.overlay.borderWidth, '0px');
+  assert.equal(d.header.titleSize, '13px');
+  assert.equal(d.header.valWeight, '500');
+  assert.equal(d.segGroup.cols, 5);
+  assert.equal(d.segGroup.radius, '8px');
+  assert.equal(d.segGroup.padding, '2px');
+  assert.equal(d.segGroup.gap, '2px');
+  assert.equal(d.segActive.height, '30px');
+  assert.equal(d.segActive.radius, '6px');
+  assert.equal(d.segActive.fontSize, '13px');
+  assert.equal(d.segActive.weight, '500');
+  assert.equal(d.segActive.shadow, 'none');
+  // Active segment fill must be neutral (NOT accent orange/coral!)
+  assert.notDeepEqual(toRgb(d.segActive.bg), [224, 138, 95], 'Active segment must NOT use accent fill');
+  assert.ok(toAlpha(d.segActive.bg) > toAlpha(d.segGroup.bg), 'Active segment must be visibly brighter than outer track in dark mode');
+  assert.equal(toAlpha(d.segInactive.bg), 0, 'Inactive segment must have transparent background');
+  assert.equal(d.segDisabled.cursor, 'not-allowed');
+  assert.equal(d.sep.height, '1px');
+  assert.equal(d.sep.bgImage, 'none');
+  assert.equal(d.rowSel.minHeight, '46px');
+  assert.ok(d.rowSel.offsetHeight >= 46, `Selected row layout height must be >= 46px, got ${d.rowSel.offsetHeight}`);
+  assert.equal(d.rowSel.radius, '8px');
+  assert.equal(d.rowSel.shadow, 'none');
+  assert.equal(d.rowSel.beforeContent, 'none', 'Direction A model row must suppress legacy glowing ::before bar');
+  assert.equal(d.rowSel.afterWidth, '14px');
+  assert.equal(d.rowSel.afterHeight, '14px');
+  assert.deepEqual(toRgb(d.rowSel.afterBg), [224, 138, 95], 'Selected row 14px checkmark must use Claude --ag-ui-accent (#E08A5F)');
+  assert.equal(d.trigger.height, '32px');
+  assert.equal(d.trigger.borderWidth, '1px');
+  assert.equal(toAlpha(d.trigger.bg), 0, 'Model trigger button must have transparent background');
+  assert.equal(d.trigger.shadow, 'none');
+  assert.equal(d.dot.width, '6px');
+  assert.equal(d.dot.height, '6px');
+  assert.equal(d.dot.radius, '999px');
+  assert.equal(d.dot.shadow, 'none');
+  assert.equal(d.dot.filter, 'none');
+  assert.deepEqual(toRgb(d.dot.bg), [224, 138, 95], 'Dark Claude dot must be #E08A5F');
+  assert.deepEqual(toRgb(res.darkGeminiDot), [110, 160, 247], 'Dark Gemini dot must be #6EA0F7');
+  assert.deepEqual(toRgb(d.paneDotBg), [95, 185, 142], 'Dark per-pane OpenAI dot must be #5FB98E');
+
+  // Light theme assertions
+  const l = res.lightClaude;
+  assert.deepEqual(toRgb(l.panel.bg), [255, 255, 255], 'Light popover bg must be --ag-ui-surface-2 (#FFFFFF)');
+  assert.equal(l.panel.radius, '12px');
+  assert.equal(l.panel.padding, '6px');
+  assert.ok(l.panel.shadow.includes('rgba(0, 0, 0, 0.12)'), `Light popover shadow must be neutral --ag-ui-shadow-pop, got ${l.panel.shadow}`);
+  assert.ok(toAlpha(l.segGroup.bg) > 0 && toAlpha(l.segGroup.bg) <= 0.06, `Light segmented track alpha should be ~0.04, got ${l.segGroup.bg}`);
+  assert.ok(toAlpha(l.segActive.bg) > toAlpha(l.segGroup.bg), 'Light active segment must be darker than outer track');
+  assert.notDeepEqual(toRgb(l.segActive.bg), [194, 96, 58], 'Light active segment must NOT use accent fill');
+  assert.deepEqual(toRgb(l.rowSel.afterBg), [194, 96, 58], 'Light Claude selected row checkmark must be #C2603A');
+  assert.deepEqual(toRgb(l.dot.bg), [194, 96, 58], 'Light Claude dot must be #C2603A');
+  assert.deepEqual(toRgb(res.lightDeepseekDot), [79, 91, 213], 'Light DeepSeek dot must be #4F5BD5');
+  assert.deepEqual(toRgb(l.paneDotBg), [46, 139, 98], 'Light per-pane OpenAI dot must be #2E8B62');
+});

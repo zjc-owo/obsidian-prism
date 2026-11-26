@@ -801,9 +801,6 @@ test('style.css covers all 6 Wave-2 config hooks, eliminates double borders & en
     'data-ag-cs-code-font="cascadia"',
     'data-ag-cs-code-font="sfmono"',
     'data-ag-cs-ligatures="1"',
-    'data-ag-cs-ambient="0"',
-    'data-ag-cs-ambient="0.35"',
-    'data-ag-cs-ambient="0.7"',
     'data-ag-prism-thought-view="bilingual"',
     'data-ag-cs-cjk="1"',
   ]) {
@@ -848,7 +845,6 @@ test('style.css covers all 6 Wave-2 config hooks, eliminates double borders & en
 
   // 4) Bug-hunt #153 optical, gating & corner parity contracts
   for (const contract of [
-    '--ag-ambient-mul:1;--ag-accent-prism-mul:1',
     '[data-ag-cs-accent="cobalt"]>body',
     '[data-ag-cs-accent="mono"]>body',
     '[data-ag-cs-palette="host"]>body',

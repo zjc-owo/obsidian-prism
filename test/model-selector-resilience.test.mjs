@@ -493,7 +493,7 @@ test('Scenario 1 (Jio / 普通会员): 3.8 Flash 4档(含Minimal)联动保活，
   assert.equal(env.html.getAttribute('data-ces-slider-ready'), '1', 'Valid ctx + open panel must set data-ces-slider-ready="1"');
   assert.ok(panel.querySelector('.ces-ag-section'), 'Must mount effort slider section');
 
-  // 1) 从 Claude Sonnet 4.6 (Thinking) 点击切换到 Gemini 3.8 Flash -> 拦截保持菜单常开，下方滑条联动为 4 档 (Minimal..High)
+  // 1) 从 Claude Sonnet 4.6 (Thinking) 点击切换到 Gemini 3.8 Flash -> 拦截保持菜单常开，顶部分段联动 5 档（低/中/高启用，自动/极高禁用）
   const resSwitch = env.simulateNativeClick(flashRow.groupSpan, () => { isOpen = false; });
   assert.equal(resSwitch.pu._stopped, true);
   assert.equal(resSwitch.ck.defaultPrevented, true);
@@ -501,13 +501,15 @@ test('Scenario 1 (Jio / 普通会员): 3.8 Flash 4档(含Minimal)联动保活，
   assert.equal(isOpen, true);
   assert.equal(committed.length, 1);
   assert.equal(committed[0].label, 'Gemini 3.8 Flash (Medium)');
-  assert.equal(panel.querySelectorAll('.ces-tick').length, 4, '3.8 Flash must show 4 ticks (Minimal/Low/Medium/High)');
+  const segBtns = panel.querySelectorAll('.ces-seg-btn');
+  assert.equal(segBtns.length, 5, 'Direction A segmented control must always show 5 slots');
+  assert.equal(segBtns.filter((b) => b.getAttribute('aria-disabled') === 'false').length, 3, '3.8 Flash enables Low/Medium/High slots (Auto & Max disabled)');
 
-  // 键盘切到 Minimal 档验证联动
+  // 键盘切到首启用档位 Low 验证联动
   const sliderRoot = panel.querySelector('.ces-root');
   sliderRoot.dispatchEvent({ type: 'keydown', key: 'Home' });
-  assert.equal(selectedModel.label, 'Gemini 3.8 Flash (Minimal)');
-  assert.equal(panel.querySelector('.ces-ag-effort-value').textContent, 'Minimal');
+  assert.equal(selectedModel.label, 'Gemini 3.8 Flash (Low)');
+  assert.equal(panel.querySelector('.ces-ag-effort-value').textContent, 'Low');
 
   // 2) 再次点击当前已选中的 Gemini 3.8 Flash -> 100% 放行原生事件让菜单关闭
   const resSecond = env.simulateNativeClick(flashRow.groupSpan, () => { isOpen = false; });
@@ -759,34 +761,23 @@ test('Scenario 5 (多触发器分屏 + 自定义模型 + 双 Observer 防互激 
   mo.trigger([{ type: 'childList', target: env.body, addedNodes: [], removedNodes: [panel] }]);
   assert.equal(env.html.hasAttribute('data-ces-slider-ready'), false, 'Closing model panel must immediately clear data-ces-slider-ready without waiting for destroy()');
 
-  // 3) readSettings 内存缓存校验：storage 事件失效后重读 1 次，后续 20 次读取 0 额外 getItem
+  // 3) Direction A 5-slot mapping & i18n resolution perform 0 localStorage reads per render
   const getsBefore = env.localStorage._getCount;
-  env.localStorage.setItem('ag.codexEffortSlider.settings.v1', JSON.stringify({ motion: 'fast', ticks: 'highlight' }));
-  env.win.dispatchEvent(Object.assign(new env.win.Event('storage'), { key: 'ag.codexEffortSlider.settings.v1' }));
   for (let i = 0; i < 20; i++) {
-    assert.equal(upstreamLib.motionMode(env.win, null, env.doc), 'fast');
+    const st = upstreamLib.resolveEffortStrings(env.doc, env.win);
+    assert.equal(st.auto, 'Auto');
   }
-  assert.equal(env.localStorage._getCount - getsBefore, 1, 'readSettings must cache settings in memory instead of reading localStorage every frame');
-  env.localStorage.setItem('ag.codexEffortSlider.settings.v1', JSON.stringify({ motion: 'quick', ticks: 'dim' }));
-  env.win.dispatchEvent(Object.assign(new env.win.Event('storage'), { key: 'ag.codexEffortSlider.settings.v1' }));
-  assert.equal(upstreamLib.motionMode(env.win, null, env.doc), 'quick', 'storage event must invalidate readSettings cache');
-  assert.equal(env.localStorage._getCount - getsBefore, 2);
+  assert.equal(env.localStorage._getCount, getsBefore, 'resolveEffortStrings must perform 0 localStorage reads');
 
   // 4) ui-runtime OWN_PLUGIN_SELECTOR & 模型选择器展开保留桌宠交接动画校验
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
   assert.ok(uiSrc.includes('.ces-ag-section, .ces-set, #ag-codex-effort-slider-styles'));
   assert.equal(uiSrc.includes("document.querySelector?.('[data-testid=\"model-selector-panel\"]')"), false);
 
-  // 5) model-glyph-crystal Orchestrator WebGL2 首帧 rAF 延后挂载与 teardown 取消
-  let webglMountCalls = 0;
+  // 5) model-glyph-crystal Direction A: zero crystal bar mounts & zero rAFs
   const mCtl = mgc.createModelGlyphCrystalController({
     animatedIcons: null,
-    crystalPrismCore: {
-      mountCrystalPrismBar() {
-        webglMountCalls += 1;
-        return { step() {}, isIdle: () => true, setPointerClient() {}, setReduceMotion() {}, wake() {}, dispose() {} };
-      },
-    },
+    crystalPrismCore: null,
     isDestroyed: () => false,
     isComposerRestyleEnabled: () => true,
     isZh: () => true,
@@ -810,10 +801,9 @@ test('Scenario 5 (多触发器分屏 + 自定义模型 + 双 Observer 防互激 
   globalThis.cancelAnimationFrame = orchPanelEnv.win.cancelAnimationFrame.bind(orchPanelEnv.win);
   try {
     mCtl.syncModelSelectorPanel({ isOrchestrator: true, brand: 'antigravity', tier: 'auto' });
-    assert.equal(webglMountCalls, 0, 'First menu open must defer heavy WebGL2 shader compile to next rAF frame');
+    assert.equal(orchPanelEnv.rafQueue.length, 0, 'Direction A must schedule 0 crystal rAF frames');
+    assert.equal(mCtl.getActiveCrystalTrack(), null);
     mCtl.teardownCrystalMount();
-    orchPanelEnv.advanceRaf();
-    assert.equal(webglMountCalls, 0, 'teardownCrystalMount must cancel pending mountRafId before rAF fires');
   } finally {
     globalThis.document = prevDoc;
     globalThis.requestAnimationFrame = prevRaf;
@@ -898,9 +888,11 @@ test('Scenario 6 (Pro 会员矩阵): 含 Argon/Flash/Claude/GPT-OSS 与只含 Ar
   const agObs = upstreamLib.installAntigravityObserver({ document: env.doc, window: env.win, MutationObserver: env.win.MutationObserver });
   assert.equal(env.html.getAttribute('data-ces-slider-ready'), '1');
 
-  // 1) 只含 Argon 的 Orchestrator 滑条联动正常，无 Carbon 不触发空引用异常
+  // 1) 只含 Argon 的 Orchestrator 5档分段联动正常（Low/Medium/High 启用，Auto/Max 禁用），无 Carbon 不触发空引用异常
   const sliderRoot = panel.querySelector('.ces-root');
-  assert.equal(panel.querySelectorAll('.ces-tick').length, 3);
+  const orchSegs = panel.querySelectorAll('.ces-seg-btn');
+  assert.equal(orchSegs.length, 5);
+  assert.equal(orchSegs.filter((b) => b.getAttribute('aria-disabled') === 'false').length, 3);
   sliderRoot.dispatchEvent({ type: 'keydown', key: 'End' });
   assert.equal(orchPicks[0], argHigh.value);
 
@@ -925,7 +917,9 @@ test('Scenario 6 (Pro 会员矩阵): 含 Argon/Flash/Claude/GPT-OSS 与只含 Ar
   const rFlash = env.simulateNativeClick(flashRow.groupSpan);
   assert.equal(rFlash.ck.defaultPrevented, true);
   assert.equal(selectedModel.label, 'Gemini 3.8 Flash (Low)');
-  assert.equal(panel.querySelectorAll('.ces-tick').length, 2);
+  const flashSegs = panel.querySelectorAll('.ces-seg-btn');
+  assert.equal(flashSegs.length, 5);
+  assert.equal(flashSegs.filter((b) => b.getAttribute('aria-disabled') === 'false').length, 2);
 
   agObs.stop();
 });
@@ -965,31 +959,25 @@ test('Scenario 7 (R1~R5 防风控加固): 拖动松手单次提交 + 零原型�
       },
     },
   });
-  const track = container.querySelector('.ces-track');
-  assert.ok(track);
-  // track rect width = 220, usable = 220 - 28 = 192, centers at x = 14, 78, 142, 206
-  track.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 14, pointerId: 1 });
-  track.dispatchEvent({ type: 'pointermove', buttons: 1, clientX: 78, pointerId: 1 });
-  assert.equal(valEl.textContent, 'Medium', 'pointermove must update visual preview immediately');
-  track.dispatchEvent({ type: 'pointermove', buttons: 1, clientX: 142, pointerId: 1 });
-  assert.equal(valEl.textContent, 'High');
-  track.dispatchEvent({ type: 'pointermove', buttons: 1, clientX: 206, pointerId: 1 });
-  assert.equal(valEl.textContent, 'Extra');
-  assert.equal(commits.length, 0, 'R1: dragging across 4 tiers must trigger 0 commits before pointerup');
+  const segBtns = container.querySelectorAll('.ces-seg-btn');
+  assert.equal(segBtns.length, 5);
+  // R1: 点击禁用档位与当前已选中档位 0 次提交；点击目标档位仅提交 1 次
+  segBtns[0].dispatchEvent({ type: 'click', button: 0 }); // Auto (disabled)
+  segBtns[1].dispatchEvent({ type: 'click', button: 0 }); // Low (already active)
+  assert.equal(commits.length, 0, 'R1: clicking disabled or already-active slot must trigger 0 commits');
 
-  track.dispatchEvent({ type: 'pointerup', button: 0, clientX: 206, pointerId: 1 });
-  assert.deepEqual(commits, ['xhigh'], 'R1: pointerup must commit exactly 1 time with final tier');
+  segBtns[4].dispatchEvent({ type: 'click', button: 0 }); // Max -> xhigh
+  assert.equal(valEl.textContent, 'Max');
+  assert.deepEqual(commits, ['xhigh'], 'R1: clicking target segmented button must commit exactly 1 time');
 
-  // 拖出又拖回原档位再松手 -> 0 次提交
-  track.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 206, pointerId: 2 });
-  track.dispatchEvent({ type: 'pointermove', buttons: 1, clientX: 78, pointerId: 2 });
-  track.dispatchEvent({ type: 'pointermove', buttons: 1, clientX: 206, pointerId: 2 });
-  track.dispatchEvent({ type: 'pointerup', button: 0, clientX: 206, pointerId: 2 });
-  assert.equal(commits.length, 1, 'R1: dragging away and returning to official tier before pointerup must trigger 0 extra commits');
+  // 再次点击当前已激活的 Max 档 -> 0 次额外提交
+  segBtns[4].dispatchEvent({ type: 'click', button: 0 });
+  assert.equal(commits.length, 1, 'R1: clicking already-selected tier must trigger 0 extra commits');
   mountR1.unmount();
 
   // R2: 源码与运行时零 HTMLElement.prototype.focus / Element.prototype.focus 篡改
-  const upSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
+  const upSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'effort-core.js'), 'utf8');
   assert.equal(upSrc.includes('HTMLElement.prototype'), false, 'R2: upstream-client.js must not reference HTMLElement.prototype');
   assert.equal(upSrc.includes('Element.prototype'), false, 'R2: upstream-client.js must not reference Element.prototype');
 
@@ -1234,14 +1222,14 @@ test('Scenario 8 (Orchestrator 集群切入 + 右侧子菜单选型保持常开)
 
   const agObs = upstreamLib.installAntigravityObserver({ document: env.doc, window: env.win, MutationObserver: env.win.MutationObserver });
 
-  // 校验 SLIDER_CSS 使用标准合法的顶层选择器（不含 Chromium 静默丢弃的 :is(>svg...)）
-  const sliderStyle = env.doc.getElementById('ag-codex-effort-slider-styles');
-  assert.ok(sliderStyle, 'Slider style tag must be injected');
-  assert.equal(sliderStyle.textContent.includes(':is(>svg'), false, 'SLIDER_CSS must NOT contain invalid :is(>svg...) relative selector');
+  // 校验 Direction A 零内联 style 注入且 style.css 使用标准合法顶层选择器隐藏 L2 chevron
+  assert.equal(env.doc.getElementById('ag-codex-effort-slider-styles'), null, 'Direction A must not inject inline #ag-codex-effort-slider-styles');
+  const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  assert.equal(styleCss.includes(':is(>svg'), false, 'style.css must NOT contain invalid :is(>svg...) relative selector');
   assert.equal(
-    sliderStyle.textContent.includes("[data-ces-orch-row='1']>svg:last-child:not(:first-child):not(.lucide-check)"),
+    styleCss.includes('[data-ces-orch-row="1"]>svg:last-child:not(:first-child):not(.lucide-check)'),
     true,
-    'SLIDER_CSS must use standard top-level selector to hide L2 chevron arrow'
+    'style.css must use standard top-level selector to hide L2 chevron arrow'
   );
 
   // 1) 从普通模型 (Gemini 4 Neon) 初次点击 Orchestrator 行 -> 拦截关闭并保持选择页常开
@@ -1329,7 +1317,7 @@ test('Scenario 8 (Orchestrator 集群切入 + 右侧子菜单选型保持常开)
   assert.equal(orchPicks[orchPicks.length - 1], opusMed.value);
   assert.equal(subOpus.getAttribute('data-ces-model-selected'), 'true');
   assert.equal(subNeon.getAttribute('data-ces-model-selected'), 'false');
-  assert.equal(panel.querySelector('.ces-root').getAttribute('data-theme'), 'claude');
+  assert.equal(trigger.getAttribute('data-ces-orch-b'), 'claude');
 
   // 立即拖动/按键调整刚刚切到的 Claude Opus 5.5 档位 (Home -> Low)
   panel.querySelector('.ces-root').dispatchEvent({ type: 'keydown', key: 'Home' });
@@ -1450,12 +1438,12 @@ test('Scenario 9 (PR #12 + Issue #16): valEl 逻辑档位追踪 + _sameEffTxt �
   mount.refresh();
   assert.equal(valEl.textContent, 'Medium', 'Empty valEl must be rewritten when logical label is non-empty');
 
-  // 4) Genuine tier transition updates text and triggers rise animation once
+  // 4) Genuine tier transition updates text cleanly without legacy rise animation
   valEl.textContent = '中等';
   official = 'high';
   mount.refresh();
   assert.equal(valEl.textContent, 'High');
-  assert.equal(valEl.classList.contains('ces-text-rise'), true, 'Real tier transition must still trigger rise animation');
+  assert.equal(valEl.classList.contains('ces-text-rise'), false, 'Direction A must not play legacy rise animation');
 
   // Traditional Chinese alias for xhigh pre-populated before mount must not flash English or replay rise
   mount.unmount();
@@ -1577,10 +1565,10 @@ test('Scenario 10 (PR #12 + Issue #16): 三处统一防乒乓 (valEl / effortSpa
   mo.trigger([{ type: 'characterData', target: valEl }]);
   assert.equal(getSelectedReads, readsBeforeInsideMut, 'allInsideSlider mutation must skip scan() completely');
 
-  // Genuine tier switch Medium -> Extra (xhigh) must update all 3 sites cleanly
+  // Genuine tier switch Medium -> Extra (5th slot Max) must update all 3 sites cleanly
   selectedModel = neonXHigh;
   agObs.rescan();
-  assert.equal(valEl.textContent, 'Extra');
+  assert.equal(valEl.textContent, 'Max');
   assert.equal(effortSpan.textContent, ' Extra');
   assert.equal(neonRow.effortSpan.textContent, 'Extra');
 
@@ -1798,16 +1786,14 @@ test('Scenario 12 (Issue #80 / v2.35.1 nested Orchestrator L3 inside L2): L2 nev
 
   const agObs = upstreamLib.installAntigravityObserver({ document: env.doc, window: env.win, MutationObserver: env.win.MutationObserver });
 
-  // 1) SLIDER_CSS keeps v108-i18n prefix intact while excluding L2 rows & data-ag-cs-orch-l2 on both [role='menu'] and div[role='presentation']
-  const css = env.doc.getElementById('ag-codex-effort-slider-styles').textContent;
+  // 1) Direction A injects 0 inline style tags; style.css suppresses L3 via data-ag-cs-orch-l3="1" with 0 :has()
+  assert.equal(env.doc.getElementById('ag-codex-effort-slider-styles'), null);
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   assert.ok(
-    css.includes("html[data-ces-slider-ready='1'] [role='menu']:has([data-testid='orchestrator-picker-effort']):not(:has([data-testid='model-selector-panel'])):not(:has([data-testid='orchestrator-picker-row'])):not([data-ag-cs-orch-l2='1'])"),
-    'SLIDER_CSS [role=menu] L3 rule must preserve prefix and exclude L2 rows/marker'
+    css.includes('html[data-ces-slider-ready="1"] [data-ag-cs-orch-l3="1"]'),
+    'style.css must suppress Orchestrator L3 effort submenu via data-ag-cs-orch-l3="1"'
   );
-  assert.ok(
-    css.includes("html[data-ces-slider-ready='1'] div[role='presentation']:has([data-testid='orchestrator-picker-effort']):not(:has([data-testid='model-selector-panel'])):not(:has([data-testid='orchestrator-picker-row'])):not(:has([data-ag-cs-orch-l2='1']))"),
-    'SLIDER_CSS div[role=presentation] L3 rule must exclude L2 positioner wrapper'
-  );
+  assert.equal(css.includes(':has('), false, 'style.css must contain 0 :has() selectors');
 
   // 2) Cold-mounted L2 with 5 nested L3 effort items stays bound as L2 and NEVER gets tagged orch-l3
   assert.equal(l2Menu.getAttribute('data-ag-cs-orch-l2'), '1', 'L2 menu must stay bound despite 5 nested L3 effort items');
