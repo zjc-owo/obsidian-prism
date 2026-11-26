@@ -547,6 +547,22 @@ test('Direction A popover rendering: single progress bar, remaining quota labels
     assert.equal(card.querySelector('.q-t').textContent, '周额度', 'When all groups are weekly-only, section title switches to weekly quota');
     assert.equal(subEl.textContent, '主会话 500k · 子代理(3) 320k');
 
+    // 2c: Payload omitting taskUsage must preserve previous taskUsage (aligns with main)
+    payload = { ...payload, speed: { ...payload.speed, taskUsage: undefined } };
+    await bridge.sync();
+    assert.equal(subEl.hidden, false, 'Payload omitting taskUsage must preserve previous subagent row');
+    assert.equal(subEl.textContent, '主会话 500k · 子代理(3) 320k');
+
+    // 2c: subagents > 0 with own=0 and delegated=0 renders short "子代理 · N" / "Subagents · N" form
+    payload = { ...payload, speed: { ...payload.speed, taskUsage: { subagents: 4, own: { totalTokens: 0 }, delegated: { totalTokens: 0 } } } };
+    await bridge.sync();
+    assert.equal(subEl.hidden, false);
+    assert.equal(subEl.textContent, '子代理 · 4', 'Zero-token subagent payload must render short localized count');
+    env.html.setAttribute('data-ag-cs-lang', 'en');
+    await bridge.sync();
+    assert.equal(subEl.textContent, 'Subagents · 4');
+    env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
+
     payload = { ...payload, speed: { ...payload.speed, taskUsage: { subagents: 0, own: { totalTokens: 500000 } } } };
     await bridge.sync();
     assert.equal(subEl.hidden, true, 'Subagent row must hide when subagents === 0');
@@ -811,12 +827,23 @@ test('#219 inline-fallback mounts isolated #ag-prism-pulse-bar invisible to exte
     });
   };
 
+  // Seat leftSlot + sendBtn in .agy-composer-footer and move external host to body as blocked collision
+  const extBar = env.host;
+  extBar.setAttribute('data-ag-pulse-bar', 'true');
+  extBar.setAttribute('data-layout', 'blocked');
+  env.body.appendChild(extBar);
+  const leftSlot = env.makeEl('div');
+  const sendBtn = env.makeEl('button');
+  env.footer.appendChild(leftSlot);
+  env.footer.appendChild(sendBtn);
+
   const ctrl = inlineFallbackMod.createTelemetryController({ window: env.win, document: env.doc });
   try {
     ctrl.sync({ telemetryModule: 'on', language: 'zh-CN' });
     const prismBar = env.doc.getElementById('ag-prism-pulse-bar');
     assert.ok(prismBar, 'Must mount isolated #ag-prism-pulse-bar');
-    assert.equal(env.host.getAttribute('data-ag-prism-hidden'), '1', 'External bar must be suppressed in telemetryModule=on');
+    assert.equal(extBar.getAttribute('data-ag-prism-hidden'), '1', 'External bar must be suppressed in telemetryModule=on');
+    assert.equal(env.footer.children[1], prismBar, 'Must seat #ag-prism-pulse-bar right before trailing send button');
 
     const externalOrphanQuery = env.doc.querySelectorAll('[id^="ag-pulse-status-bar"],[data-ag-pulse-bar]');
     assert.equal(externalOrphanQuery.includes(prismBar), false, 'External orphan sweeper query must NOT match Prism bar');
@@ -828,7 +855,7 @@ test('#219 inline-fallback mounts isolated #ag-prism-pulse-bar invisible to exte
     await new Promise((r) => setTimeout(r, 80));
     assert.equal(prismBar.parentElement, env.footer, 'seatObs must auto-reattach #ag-prism-pulse-bar into .agy-composer-footer');
 
-    // Route switch to New Conversation (.agy-home + '/') unmounts bar, returning to /c/<uuid> restores it
+    // Route switch to New Conversation (.agy-home + '/') unmounts bar & keeps external bar hidden; returning to /c/<uuid> restores it
     const homeEl = env.makeEl('div');
     homeEl.className = 'agy-home';
     env.body.appendChild(homeEl);
@@ -837,6 +864,7 @@ test('#219 inline-fallback mounts isolated #ag-prism-pulse-bar invisible to exte
     await new Promise((r) => setTimeout(r, 80));
     assert.equal(ctrl.getState().mountedFallback, false, 'Must unmount on .agy-home');
     assert.equal(env.doc.getElementById('ag-prism-pulse-bar'), null);
+    assert.equal(extBar.getAttribute('data-ag-prism-hidden'), '1', 'External bar must stay data-ag-prism-hidden=1 on .agy-home');
 
     homeEl.remove();
     env.win.location.pathname = '/c/11111111-2222-4333-8444-555555555555';
@@ -937,11 +965,23 @@ test('B2 lazy closed-card rendering & textObs self-write no-bounce guard (preser
     textObserver.cb([]);
     assert.equal(bridge.getDebugState().usedFraction, 0.465, 'Self-write textObs tick must NOT re-ingest and round 0.465 -> 0.47');
 
-    // Opening card immediately triggers lazy popover rendering
+    // Opening card immediately triggers lazy popover rendering — even while isPaused() (data-ag-cs-win-blur="1")!
+    env.html.setAttribute('data-ag-cs-win-blur', '1');
     card.hidden = false;
     observers[0].cb([]);
-    assert.equal(card.querySelectorAll('[data-ag-pulse-qgroup]').length, 1, 'Opening card must immediately render quota rows');
+    assert.equal(card.querySelectorAll('[data-ag-pulse-qgroup]').length, 1, 'Opening card while win-blur=1 must still paint immediately');
     assert.equal(card.querySelector('.ctx-k').textContent, '238.1k / 512k');
+    assert.equal(bridge.getDebugState().pollSuspended, true, 'Opening card while paused must keep polling suspended');
+    assert.equal(bridge.getDebugState().pollIntervalMs, 0);
+
+    // Closing & reopening speed card via external card event while paused also paints immediately without starting polling
+    card.hidden = true;
+    observers[0].cb([]);
+    const spdCard = sr.getElementById('speed-card');
+    spdCard.hidden = false;
+    env.win.__agPulseExternalBridge({ event: 'card', host: env.host, open: true });
+    assert.equal(sr.getElementById('speed-model').textContent, 'Gemini 4 Neon', 'External card event while paused must paint speed popover');
+    assert.equal(bridge.getDebugState().pollIntervalMs, 0);
   } finally {
     bridge.destroy();
   }

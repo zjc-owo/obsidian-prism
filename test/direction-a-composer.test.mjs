@@ -29,6 +29,7 @@ const COMPOSER_UI_KEYS = [
   ['resetSoon', 'composerResetSoon'],
   ['weeklyTpl', 'composerWeeklyTpl'],
   ['subagentTpl', 'composerSubagentTpl'],
+  ['subagentCountTpl', 'composerSubagentCountTpl'],
   ['compactBtn', 'composerCompactBtn'],
   ['compactInserted', 'composerCompactInserted'],
   ['compactCopied', 'composerCompactCopied'],
@@ -517,7 +518,7 @@ test('Direction A composer bar + popover: speed & context chips, SVG ring, singl
     assert.equal(sr.getElementById('ttft').textContent, '0.42s');
     assert.equal(sr.getElementById('speed-model').textContent, 'Gemini 4 Neon');
 
-    // A3: Decoupled host toolbar tiers (footer data-t at 640/515) vs pulse bar tiers (data-ag-ui-tier at 450/345)
+    // A3 + 2b: Decoupled host toolbar tiers (main 5-tier footer data-t at 640/515/450/395/345) vs pulse bar tiers (data-ag-ui-tier at 450/345)
     env.resetFooterRectReads();
     env.triggerResize(680);
     assert.equal(env.footer.getAttribute('data-t'), '0', '680px: host toolbar full');
@@ -532,10 +533,15 @@ test('Direction A composer bar + popover: speed & context chips, SVG ring, singl
     assert.equal(barHost.getAttribute('data-ag-ui-tier'), '0', '480px (>=450): pulse bar keeps tok/s + pill');
 
     env.triggerResize(420);
-    assert.equal(env.footer.getAttribute('data-t'), '1 2');
+    assert.equal(env.footer.getAttribute('data-t'), '1 2 3', '420px (<450): host toolbar reaches tier 3');
     assert.equal(barHost.getAttribute('data-ag-ui-tier'), '1', '420px (<450): pulse bar hides tok/s');
 
+    env.triggerResize(370);
+    assert.equal(env.footer.getAttribute('data-t'), '1 2 3 4', '370px (<395): host toolbar reaches tier 4');
+    assert.equal(barHost.getAttribute('data-ag-ui-tier'), '1', '370px (>=345): pulse bar keeps context %');
+
     env.triggerResize(330);
+    assert.equal(env.footer.getAttribute('data-t'), '1 2 3 4 5', '330px (<345): host toolbar reaches tier 5 for gap tightening');
     assert.equal(barHost.getAttribute('data-ag-ui-tier'), '1 2', '330px (<345): pulse bar collapses context pill to ring-only');
 
     // Hysteresis +12px: 350 stays Tier 2, 360 restores Tier 1, 470 restores Tier 0
@@ -545,7 +551,7 @@ test('Direction A composer bar + popover: speed & context chips, SVG ring, singl
     assert.equal(barHost.getAttribute('data-ag-ui-tier'), '1', 'Widening past 357px restores bar Tier 1');
     env.triggerResize(470);
     assert.equal(barHost.getAttribute('data-ag-ui-tier'), '0', 'Widening past 462px restores bar Tier 0');
-    assert.equal(env.footer.getAttribute('data-t'), '1 2', 'Footer stays data-t="1 2" at 470px (<515)');
+    assert.equal(env.footer.getAttribute('data-t'), '1 2', 'Footer restores to data-t="1 2" at 470px (450+12=462)');
     env.triggerResize(530);
     assert.equal(env.footer.getAttribute('data-t'), '1', 'Widening past 527px restores footer Tier 1');
     env.triggerResize(660);
@@ -612,10 +618,11 @@ test('B3 + B8: LEGACY_RETIRED_CLEANUP scopes short .pv-* selectors to pulse shad
     sr.appendChild(shBtn);
     env.conv.appendChild(host);
 
-    // Unrelated host/extension document button with short class .pv-btn must be SPARED
+    // Unrelated host/extension document button with short class .pv-btn and generic data-t must be SPARED
     const docPvBtn = env.doc.createElement('button');
     docPvBtn.className = 'pv-btn';
     docPvBtn.id = 'unrelated-host-pv-btn';
+    docPvBtn.setAttribute('data-t', 'host-owned');
     env.body.appendChild(docPvBtn);
 
     const card = env.doc.createElement('div');
@@ -650,6 +657,7 @@ test('B3 + B8: LEGACY_RETIRED_CLEANUP scopes short .pv-* selectors to pulse shad
       assert.equal(host.hasAttribute('data-pv-crit'), false, 'REMOVE_EXPRESSION must clean data-pv-crit');
       assert.equal(host.hasAttribute('data-ag-ui-tier'), false, 'REMOVE_EXPRESSION must clean data-ag-ui-tier');
       assert.equal(host.style.getPropertyValue('--pv-pct'), '', 'REMOVE_EXPRESSION must clean inline --pv-pct');
+      assert.equal(docPvBtn.getAttribute('data-t'), 'host-owned', 'REMOVE_EXPRESSION must NOT strip generic data-t from unrelated host nodes');
     }
   };
 
@@ -1018,5 +1026,124 @@ test(
     assert.notEqual(out.extVis.injectedSubDisplay, 'none', 'Injected .ctx-sub must be visible');
     assert.notEqual(out.extVis.injectedQuotaDisplay, 'none', 'Injected .q-sec must be visible');
     assert.equal(out.extVis.extCardWidth, '320px', 'External #context-card must adopt Direction A 320px width');
+  }
+);
+
+test(
+  'Chromium regression: clampCard converges without MutationObserver microtask loop at left:0 (shift required) and left:400 (no shift)',
+  async (t) => {
+    if (!CHROME_BIN) {
+      if (REQUIRE_BROWSER) assert.fail('Chromium binary required when CI or PRISM_REQUIRE_BROWSER=1 is set');
+      t.skip('No local Chromium binary found');
+      return;
+    }
+
+    const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+    const inlineFallbackSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'pulse-dashboard', 'inline-fallback.js'), 'utf8');
+    const bridgeSrc = fs.readFileSync(path.join(ROOT, 'pulse-vial-bridge.js'), 'utf8');
+    const usageSrc = fs.readFileSync(path.join(ROOT, 'usage-core.js'), 'utf8');
+    const localesSrc = fs.readFileSync(path.join(ROOT, 'i18n-locales.js'), 'utf8');
+    const i18nCoreSrc = fs.readFileSync(path.join(ROOT, 'i18n-core.js'), 'utf8');
+
+    const evalScript = `(async () => {
+      const styleEl = document.createElement('style');
+      styleEl.textContent = ${JSON.stringify(styleCss)};
+      document.head.appendChild(styleEl);
+      document.documentElement.setAttribute('data-ag-cs-style', '1');
+      document.documentElement.setAttribute('data-ag-cs-composer', 'on');
+      document.documentElement.setAttribute('data-ag-cs-theme', 'dark');
+      document.documentElement.setAttribute('data-ag-cs-lang', 'zh-CN');
+
+      (0, eval)(${JSON.stringify(i18nCoreSrc)});
+      (0, eval)(${JSON.stringify(localesSrc)});
+      (0, eval)(${JSON.stringify(usageSrc)});
+      (0, eval)(${JSON.stringify(bridgeSrc)});
+      (0, eval)(${JSON.stringify(inlineFallbackSrc)});
+
+      const snap = {
+        connection: 'live',
+        speed: { tps: 71.9, latestTps: 71.9, ttftSeconds: 0.42, context: { usedTokens: 238100, maxTokens: 512000, usedFraction: 0.46, model: 'Gemini 4 Neon' } },
+        groups: [{ id: 'gemini', name: 'Gemini', windows: { '5h': { available: true, remaining: 0.82, resetAt: Date.now() + 3600e3 } } }],
+      };
+      window.__agPrismMetricsCall = (raw) => {
+        const { id } = JSON.parse(raw);
+        setTimeout(() => window.__agPrismMetricsResolve?.(id, snap), 0);
+      };
+
+      const runCase = async (leftPx) => {
+        document.body.innerHTML = '';
+        const conv = document.createElement('div');
+        conv.setAttribute('data-testid', 'conversation-view');
+        conv.setAttribute('data-cascade-id', '11111111-2222-3333-4444-555555555555');
+        const box = document.createElement('div');
+        box.setAttribute('data-testid', 'agent-input-box');
+        box.style.cssText = 'position:fixed;top:420px;left:' + leftPx + 'px;width:360px;';
+        const footer = document.createElement('div');
+        footer.className = 'agy-composer-footer';
+        footer.style.cssText = 'display:flex;align-items:center;justify-content:flex-start;width:360px;';
+        const leftSlot = document.createElement('div');
+        leftSlot.style.cssText = 'width:40px;height:32px;flex:0 0 auto;';
+        const rightSlot = document.createElement('div');
+        rightSlot.style.cssText = 'width:40px;height:32px;flex:0 0 auto;';
+        footer.append(leftSlot, rightSlot);
+        box.appendChild(footer);
+        conv.appendChild(box);
+        document.body.appendChild(conv);
+
+        window.__agPrismTelemetry.sync({ telemetryModule: 'on', language: 'zh-CN' });
+        const bridge = window.__agCsPulseVialBridge.mountPulseVialBridge({ win: window, doc: document, autoPoll: false, allowMultiple: true });
+        await window.__agPrismTelemetry.refresh();
+        await bridge.sync();
+
+        const host = document.getElementById('ag-prism-pulse-bar');
+        const sr = host.shadowRoot;
+        const xCard = sr.getElementById('context-card');
+        const xChip = sr.querySelector('[data-card="context"]');
+        let styleMutations = 0;
+        const obs = new MutationObserver((recs) => {
+          for (const r of recs) if (r.attributeName === 'style') styleMutations += 1;
+        });
+        obs.observe(xCard, { attributes: true, attributeFilter: ['style'] });
+
+        xChip.click();
+        await bridge.sync();
+        await new Promise((r) => setTimeout(r, 120));
+        await bridge.sync();
+        await new Promise((r) => setTimeout(r, 80));
+
+        const rect = xCard.getBoundingClientRect();
+        const res = {
+          styleMutations,
+          pvCx: xCard.style.getPropertyValue('--pv-cx').trim(),
+          left: Math.round(rect.left),
+          right: Math.round(rect.right),
+          vw: window.innerWidth,
+          cardOpen: !xCard.hidden,
+        };
+        obs.disconnect();
+        bridge.destroy();
+        window.__agPrismTelemetry.destroy();
+        return res;
+      };
+
+      const shifted = await runCase(0);
+      const control = await runCase(400);
+      return { shifted, control };
+    })()`;
+
+    const out = await runInHeadlessChromium(evalScript, CHROME_BIN);
+
+    // left:0 case must shift cleanly into viewport and converge with <= 2 style mutations (no infinite loop!)
+    assert.equal(out.shifted.cardOpen, true);
+    assert.ok(out.shifted.styleMutations >= 1 && out.shifted.styleMutations <= 2, `Expected 1..2 style mutations at left:0, got ${out.shifted.styleMutations}`);
+    assert.ok(parseFloat(out.shifted.pvCx) > 0, `Expected positive --pv-cx shift at left:0, got "${out.shifted.pvCx}"`);
+    assert.ok(out.shifted.left >= 11, `Clamped card left (${out.shifted.left}) must stay inside viewport (>= 12px)`);
+    assert.ok(out.shifted.right <= out.shifted.vw - 11, `Clamped card right (${out.shifted.right}) must stay inside viewport (vw=${out.shifted.vw})`);
+
+    // left:400 control case needs zero shift -> 0 style mutations & empty --pv-cx
+    assert.equal(out.control.cardOpen, true);
+    assert.equal(out.control.styleMutations, 0, `Control left:400 needing no shift must cause 0 style mutations, got ${out.control.styleMutations}`);
+    assert.equal(out.control.pvCx, '', `Control left:400 must not set --pv-cx, got "${out.control.pvCx}"`);
+    assert.ok(out.control.left >= 12 && out.control.right <= out.control.vw - 12);
   }
 );

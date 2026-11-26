@@ -535,7 +535,7 @@ test('P0-2 pulse inline-fallback: tierRo uses entry.contentRect.width without ex
   // Verify narrow width transitions to tier 2 ('1 2') and 0-width entry skips getBoundingClientRect
   roCb([{ target: footer, contentRect: { width: 300, height: 32 } }]);
   env.flushRafs(16);
-  assert.equal(footer.getAttribute('data-t'), '1 2');
+  assert.equal(footer.getAttribute('data-t'), '1 2 3 4 5');
   roCb([{ target: footer, contentRect: { width: 0, height: 0 } }]);
   env.flushRafs(16);
   assert.equal(footer._rectReads, 0, '0-width contentRect must NOT fall back to getBoundingClientRect');

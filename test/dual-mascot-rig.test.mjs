@@ -1012,10 +1012,10 @@ test('Issue #1 & perf guard: dual mascots (cat + clawd) track side-panel push/dr
   assert.equal(ftAttrs.get('data-t'), '1', 'Host footer <640px folds model label');
   assert.equal(barAttrs.get('data-ag-ui-tier'), '0', 'Pulse bar stays expanded at 560px');
   ftRoCb([{ contentRect: { width: 420 } }]);
-  assert.equal(ftAttrs.get('data-t'), '1 2', 'Host footer <515px folds permissions/side-question labels');
+  assert.equal(ftAttrs.get('data-t'), '1 2 3', 'Host footer <450px reaches tier 3');
   assert.equal(barAttrs.get('data-ag-ui-tier'), '1', 'Pulse bar <450px hides speed text');
   ftRoCb([{ contentRect: { width: 340 } }]);
-  assert.equal(ftAttrs.get('data-t'), '1 2');
+  assert.equal(ftAttrs.get('data-t'), '1 2 3 4 5', 'Host footer <345px reaches tier 5 for gap tightening');
   assert.equal(barAttrs.get('data-ag-ui-tier'), '1 2', 'Pulse bar <345px collapses context pill to ring-only');
   assert.equal(rectCalls, callsAfterInit, 'ResizeObserver path must use contentRect.width with 0 getBoundingClientRect reflows');
   assert.equal(/(?<![a-z-])width\s*:\s*0\s*!important/.test(injectedTierCss), false, 'TIER_CSS must not use non-interpolable width:0!important');
@@ -1349,7 +1349,7 @@ test('Red-team regressions: wide rebound (reducedMotion=false), narrower restore
     assert.ok(disconnectedCount >= 1, 'Session switch rebuilding footer must disconnect stale ResizeObserver');
     assert.equal(observedEls[observedEls.length - 1], newFt, 'Session switch must rebind ResizeObserver to rebuilt footer');
     assert.equal(newBar.hasStyle(), true, 'Rebuilt external bar must receive style[data-pt="1"]');
-    assert.equal(newFt.getAttribute('data-t'), '1 2', 'Rebuilt narrow footer must immediately compute Direction A tier 2');
+    assert.equal(newFt.getAttribute('data-t'), '1 2 3 4 5', 'Rebuilt narrow footer must immediately compute tier 5');
     ctl.destroy();
   }
 });
