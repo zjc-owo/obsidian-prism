@@ -1155,13 +1155,19 @@ test('JS row icon tagging marks real live-DOM trailing check/chevron spans robus
     orchestratorPick: { model: OPT.opusHigh.value, select() {} },
   };
 
-  const mkSvgSpan = (cls, pathD) => {
+  const mkSvgSpan = (cls, pathD, { viewBox = '0 -960 960 960', svgClass = '', extraShapes = [] } = {}) => {
     const sp = new env.MiniEl('span', cls ? { class: cls } : {});
-    const svg = new env.MiniEl('svg', { width: '14', height: '14', viewBox: '0 -960 960 960' });
-    svg.appendChild(new env.MiniEl('path', { d: pathD }));
+    const svgAttrs = { width: '14', height: '14', viewBox };
+    if (svgClass) svgAttrs.class = svgClass;
+    const svg = new env.MiniEl('svg', svgAttrs);
+    if (pathD) svg.appendChild(new env.MiniEl('path', { d: pathD }));
+    for (const sh of extraShapes) svg.appendChild(sh);
     sp.appendChild(svg);
     return sp;
   };
+  const LOCK_MAT_D = 'M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920t141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm240-200q33 0 56.5-23.5T560-360t-23.5-56.5T480-440t-56.5 23.5T400-360t23.5 56.5T480-280ZM360-640h240v-80q0-50-35-85t-85-35t-85 35t-35 85v80Z';
+  const WARN_MAT_D = 'M40-120L480-880l440 760H40Zm440-120q17 0 28.5-11.5T520-280t-11.5-28.5T480-320t-28.5 11.5T440-280t11.5 28.5T480-240Zm-40-120h80v-200h-80v200Z';
+  const EXT_MAT_D = 'M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h560v-280h80v280q0 33-23.5 56.5T760-120H200Zm188-212l-56-56 372-372H560v-80h280v280h-80v-144L388-332Z';
 
   const panel = new env.MiniEl('div', { 'data-testid': 'model-selector-panel', role: 'menu' });
   const listWrap = new env.MiniEl('div');
@@ -1177,39 +1183,98 @@ test('JS row icon tagging marks real live-DOM trailing check/chevron spans robus
   neonRow.appendChild(neonCheck);
   neonRow.appendChild(neonChev);
 
-  // Row 1: Unselected live effort-group row with 1 trailing chevron span (even without known path/class!)
+  // Row 1: Unselected live effort-group row with 1 Material chevron span (alt single-subpath Material coord)
   const carbRow = new env.MiniEl('div', { role: 'menuitem', 'aria-haspopup': 'menu', class: 'agy-overlay-item group' });
   const carbContent = new env.MiniEl('span', { class: 'flex items-center gap-1.5' });
   carbContent.appendChild(new env.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': 'Gemini 4 Carbon' }, 'Gemini 4 Carbon'));
   carbContent.appendChild(new env.MiniEl('span', {}, 'High'));
-  const carbChev = mkSvgSpan('', 'M0 0 L10 10'); // zero classes, unknown path -> position+state heuristic must still tag chevron!
+  const carbChev = mkSvgSpan('', 'M525-480L340-665l42-42 226 227-226 227-42-42 185-185Z'); // Material single-subpath icon -> state inference tags chevron
   carbRow.appendChild(carbContent);
   carbRow.appendChild(carbChev);
 
-  // Row 2: Selected Orchestrator row with 2 classless unknown-path spans -> position heuristic must tag [0]=check, [1]=chevron
+  // Row 2: Selected Orchestrator row with 1 recognized check + 1 unrecognized span -> position assigns both
   const orchRow = new env.MiniEl('div', { role: 'menuitem', 'data-testid': 'model-selector-orchestrator', 'aria-haspopup': 'menu', class: 'agy-overlay-item group' });
   const orchContent = new env.MiniEl('span', { class: 'flex items-center gap-1.5' }, 'Orchestrator');
-  const orchPosCheck = mkSvgSpan('', 'M1 1 L2 2');
-  const orchPosChev = mkSvgSpan('', 'M3 3 L4 4');
+  const orchPosCheck = mkSvgSpan('', CHECK_D);
+  const orchPosChev = mkSvgSpan('', 'M3 3 L4 4', { viewBox: '0 0 24 24' });
   orchRow.appendChild(orchContent);
   orchRow.appendChild(orchPosCheck);
   orchRow.appendChild(orchPosChev);
 
-  // Row 3: Ambiguous single unknown icon on a selected effort-group row -> must safely do nothing (no mis-tag)
+  // Row 3: Effort-group row with 2 unrecognized trailing spans (0 recognized) -> neither tagged (::after fallback)
   const opusRow = new env.MiniEl('div', { role: 'menuitem', 'aria-haspopup': 'menu', class: 'agy-overlay-item group' });
   const opusContent = new env.MiniEl('span', {});
   opusContent.appendChild(new env.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': 'Claude Opus 5.5' }, 'Claude Opus 5.5'));
-  const opusUnknown = mkSvgSpan('', 'M7 7 L8 8');
+  const opusUnkA = mkSvgSpan('', 'M1 1 L2 2', { viewBox: '0 0 24 24' });
+  const opusUnkB = mkSvgSpan('', 'M7 7 L8 8', { viewBox: '0 0 24 24' });
   opusRow.appendChild(opusContent);
-  opusRow.appendChild(opusUnknown);
+  opusRow.appendChild(opusUnkA);
+  opusRow.appendChild(opusUnkB);
+
+  // Row 4: Conflicting 2 trailing spans ([chevron, chevron]) -> neither tagged
+  const conflictRow = new env.MiniEl('div', { role: 'menuitem', 'aria-haspopup': 'menu', class: 'agy-overlay-item group' });
+  const conflictContent = new env.MiniEl('span', {});
+  conflictContent.appendChild(new env.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': 'Gemini 4 Neon' }, 'Gemini 4 Neon'));
+  const confA = mkSvgSpan('', CHEV_D);
+  const confB = mkSvgSpan('', CHEV_D);
+  conflictRow.appendChild(conflictContent);
+  conflictRow.appendChild(confA);
+  conflictRow.appendChild(confB);
+
+  // Row 5: Unselected effort-group row with trailing lock / warning / external-link icons (must NEVER be hidden or dyed)
+  const lockRow = new env.MiniEl('div', { role: 'menuitem', 'aria-haspopup': 'menu', class: 'agy-overlay-item group' });
+  const lockContent = new env.MiniEl('span', {});
+  lockContent.appendChild(new env.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': 'Gemini 4 Carbon' }, 'Gemini 4 Carbon'));
+  const matLock = mkSvgSpan('flex shrink-0 pl-1 opacity-50', LOCK_MAT_D);
+  lockRow.appendChild(lockContent);
+  lockRow.appendChild(matLock);
+
+  const warnRow = new env.MiniEl('div', { role: 'menuitem', 'aria-haspopup': 'menu', class: 'agy-overlay-item group' });
+  const warnContent = new env.MiniEl('span', {});
+  warnContent.appendChild(new env.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': 'Gemini 4 Carbon' }, 'Gemini 4 Carbon'));
+  const lucideWarn = mkSvgSpan('flex shrink-0 pl-1', 'M12 9v4', {
+    viewBox: '0 0 24 24',
+    svgClass: 'lucide lucide-alert-triangle',
+    extraShapes: [new env.MiniEl('path', { d: 'M12 17h.01' })],
+  });
+  warnRow.appendChild(warnContent);
+  warnRow.appendChild(lucideWarn);
+
+  const extLinkRow = new env.MiniEl('div', { role: 'menuitem', 'data-testid': 'model-selector-item', 'data-model-label': 'Gemini 4 Neon (High)', class: 'agy-overlay-item group' });
+  const extContent = new env.MiniEl('span', {}, 'Gemini 4 Neon (High)');
+  const matExt = mkSvgSpan('flex shrink-0 pl-1 opacity-50', EXT_MAT_D);
+  extLinkRow.appendChild(extContent);
+  extLinkRow.appendChild(matExt);
+
+  const unknownSingleRow = new env.MiniEl('div', { role: 'menuitem', 'aria-haspopup': 'menu', class: 'agy-overlay-item group' });
+  const unkContent = new env.MiniEl('span', {});
+  unkContent.appendChild(new env.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': 'Gemini 4 Carbon' }, 'Gemini 4 Carbon'));
+  const unkCustom = mkSvgSpan('', 'M0 0 L10 10', { viewBox: '0 0 24 24' }); // non-Material / non-Lucide single icon -> must NOT be tagged
+  unknownSingleRow.appendChild(unkContent);
+  unknownSingleRow.appendChild(unkCustom);
+
+  // L2 submenu with a direct <svg> chevron child (not wrapped in <span>)
+  const l2Menu = new env.MiniEl('div', { role: 'menu' });
+  const l2DirectSvgRow = new env.MiniEl('div', { role: 'menuitem', 'aria-haspopup': 'menu', 'data-model-base': 'Claude Opus 5.5' });
+  l2DirectSvgRow.appendChild(new env.MiniEl('span', {}, 'Claude Opus 5.5'));
+  const l2DirectChevSvg = new env.MiniEl('svg', { width: '14', height: '14', viewBox: '0 -960 960 960' });
+  l2DirectChevSvg.appendChild(new env.MiniEl('path', { d: CHEV_D }));
+  l2DirectSvgRow.appendChild(l2DirectChevSvg);
+  l2Menu.appendChild(l2DirectSvgRow);
 
   listWrap.appendChild(neonRow);
   listWrap.appendChild(carbRow);
   listWrap.appendChild(orchRow);
   listWrap.appendChild(opusRow);
+  listWrap.appendChild(conflictRow);
+  listWrap.appendChild(lockRow);
+  listWrap.appendChild(warnRow);
+  listWrap.appendChild(extLinkRow);
+  listWrap.appendChild(unknownSingleRow);
   panel.appendChild(listWrap);
   panel.__reactFiber$test = { memoizedProps: { value: selectorCtx }, return: null };
   env.body.appendChild(panel);
+  env.body.appendChild(l2Menu);
 
   const obs = upstreamClient.installAntigravityObserver({
     document: env.doc,
@@ -1222,23 +1287,59 @@ test('JS row icon tagging marks real live-DOM trailing check/chevron spans robus
   assert.equal(neonCheck.getAttribute('data-ag-ui-row-check'), '1');
   assert.equal(neonChev.getAttribute('data-ag-ui-row-chevron'), '1');
 
-  // 2) Unselected effort-group row with zero classes & unknown path
+  // 2) Unselected effort-group row with 1 Material single-subpath icon -> state inference tags chevron
   assert.equal(carbRow.hasAttribute('data-ag-ui-row-check'), false);
   assert.equal(carbChev.getAttribute('data-ag-ui-row-chevron'), '1');
 
-  // 3) Orchestrator with 2 unknown-path/classless spans -> position heuristic still works
+  // 3) Unselected effort-group row with 1 non-Material/non-Lucide icon -> NOT tagged
+  assert.equal(unkCustom.hasAttribute('data-ag-ui-row-chevron'), false);
+  assert.equal(unkCustom.hasAttribute('data-ag-ui-row-check'), false);
+
+  // 4) Lock, warning, and external-link icons -> NEVER hidden or dyed accent
+  assert.equal(matLock.hasAttribute('data-ag-ui-row-chevron'), false, 'Material lock must NOT be hidden as chevron');
+  assert.equal(matLock.hasAttribute('data-ag-ui-row-check'), false, 'Material lock must NOT be dyed as check');
+  assert.equal(lucideWarn.hasAttribute('data-ag-ui-row-chevron'), false, 'Lucide warning must NOT be hidden as chevron');
+  assert.equal(lucideWarn.hasAttribute('data-ag-ui-row-check'), false, 'Lucide warning must NOT be dyed as check');
+  assert.equal(matExt.hasAttribute('data-ag-ui-row-check'), false, 'Material external-link on selected single row must NOT be dyed as check');
+  assert.equal(matExt.hasAttribute('data-ag-ui-row-chevron'), false, 'Material external-link must NOT be hidden as chevron');
+  assert.equal(extLinkRow.hasAttribute('data-ag-ui-row-check'), false, 'Selected row with only external-link must fall back to ::after check');
+
+  // 5) Orchestrator with 1 recognized check + 1 unrecognized span -> position assigns both when selected
+  selectedModel = OPT.orch;
+  obs.rescan();
   assert.equal(orchRow.getAttribute('data-ag-ui-row-check'), 'host');
   assert.equal(orchPosCheck.getAttribute('data-ag-ui-row-check'), '1');
   assert.equal(orchPosChev.getAttribute('data-ag-ui-row-chevron'), '1');
 
-  // 4) Switch selection to Claude Opus 5.5 (ambiguous single unknown icon) -> safely leaves icon untagged
+  // 6) L2 planner row whose chevron is a direct <svg> child -> tagged as data-ag-ui-row-chevron="1"
+  assert.equal(l2DirectSvgRow.getAttribute('data-ces-orch-row'), '1');
+  assert.equal(l2DirectChevSvg.getAttribute('data-ag-ui-row-chevron'), '1', 'L2 direct <svg> chevron child must be tagged');
+
+  // 7) 2 unrecognized trailing spans (0 recognized) & conflicting spans -> neither tagged (::after fallback)
   selectedModel = OPT.opusHigh;
   obs.rescan();
-  assert.equal(opusRow.hasAttribute('data-ag-ui-row-check'), false);
-  assert.equal(opusUnknown.hasAttribute('data-ag-ui-row-check'), false);
-  assert.equal(opusUnknown.hasAttribute('data-ag-ui-row-chevron'), false);
+  assert.equal(opusRow.hasAttribute('data-ag-ui-row-check'), false, '0-recognized 2-span row must leave ::after fallback active');
+  assert.equal(opusUnkA.hasAttribute('data-ag-ui-row-check'), false);
+  assert.equal(opusUnkB.hasAttribute('data-ag-ui-row-chevron'), false);
+  assert.equal(conflictRow.hasAttribute('data-ag-ui-row-check'), false, 'Conflicting [chevron, chevron] must NOT be tagged');
+  assert.equal(confA.hasAttribute('data-ag-ui-row-check'), false);
+  assert.equal(confA.hasAttribute('data-ag-ui-row-chevron'), false);
+  assert.equal(confB.hasAttribute('data-ag-ui-row-chevron'), false);
 
-  // 5) Unmount (invalid ctx while panel stays open) clears all row check/chevron tags
+  // 8) Optimistic click on a host-check panel keeps data-ag-ui-row-check="host" before React commits (avoids 10px->34px padding jump)
+  selectedModel = OPT.neonHigh;
+  selectorCtx.setModelConfigByLabelForConversation = () => {}; // simulate async React commit (selectedModel hasn't updated yet)
+  obs.rescan();
+  assert.equal(neonRow.getAttribute('data-ag-ui-row-check'), 'host');
+  carbContent.children[0].dispatchEvent({ type: 'click' });
+  assert.equal(carbRow.getAttribute('data-ces-model-selected'), 'true');
+  assert.equal(carbRow.getAttribute('data-ag-ui-row-check'), 'host', 'Optimistic selection on host-check panel must retain host check state to avoid 10px->34px padding jump');
+  // Once React commits without rendering a host check span, rescan drops optimistic override and enables ::after fallback
+  selectedModel = OPT.carbonHigh;
+  obs.rescan();
+  assert.equal(carbRow.hasAttribute('data-ag-ui-row-check'), false);
+
+  // 9) Unmount (invalid ctx while panel stays open) clears all row check/chevron tags including L2 direct <svg>
   panel.__reactFiber$test = null;
   obs.rescan();
   assert.equal(neonRow.hasAttribute('data-ag-ui-row-check'), false);
@@ -1248,6 +1349,7 @@ test('JS row icon tagging marks real live-DOM trailing check/chevron spans robus
   assert.equal(orchRow.hasAttribute('data-ag-ui-row-check'), false);
   assert.equal(orchPosCheck.hasAttribute('data-ag-ui-row-check'), false);
   assert.equal(orchPosChev.hasAttribute('data-ag-ui-row-chevron'), false);
+  assert.equal(l2DirectChevSvg.hasAttribute('data-ag-ui-row-chevron'), false);
   obs.stop();
 
   // Cleanup registries in cdp.js & slider-coexist.js cover both new attrs
@@ -1421,7 +1523,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     selChevSpan.setAttribute('data-ag-ui-row-chevron', '1');
     rowSel.append(rowMain, selCheckSpan, selChevSpan);
 
-    // 2) Selected live Orchestrator row (check + chevron side-by-side in host DOM order)
+    // 2) Selected live Orchestrator row (exact live DOM: >span>span.shrink-0:first-child + model-selector-orchestrator-model + check + chevron)
     const orchRowSel = document.createElement('div');
     orchRowSel.setAttribute('role', 'menuitem');
     orchRowSel.setAttribute('aria-haspopup', 'menu');
@@ -1432,14 +1534,39 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     orchRowSel.setAttribute('data-ag-ui-row-check', 'host');
     orchRowSel.style.display = 'flex';
     orchRowSel.style.alignItems = 'center';
+    const orchWrap = document.createElement('span');
+    orchWrap.className = 'flex items-center gap-1.5 min-w-0 flex-1 truncate';
+    orchWrap.style.flex = '1 1 0%';
     const orchName = document.createElement('span');
-    orchName.style.flex = '1 1 0%';
+    orchName.className = 'shrink-0 text-sm text-left';
     orchName.textContent = 'Orchestrator';
+    const orchSubModel = document.createElement('span');
+    orchSubModel.setAttribute('data-testid', 'model-selector-orchestrator-model');
+    orchSubModel.className = 'min-w-0 truncate opacity-70 text-sm';
+    orchSubModel.textContent = 'Gemini 4 Neon High';
+    orchWrap.append(orchName, orchSubModel);
     const orchCheckSpan = mkSvgSpan('ml-auto flex shrink-0 pl-1 can-hover:group-hover:hidden can-hover:group-data-[highlighted]:hidden can-hover:group-focus:hidden', CHECK_PATH);
     orchCheckSpan.setAttribute('data-ag-ui-row-check', '1');
     const orchChevSpan = mkSvgSpan('flex shrink-0 pl-1 opacity-50 can-hover:hidden can-hover:group-hover:flex can-hover:group-data-[highlighted]:flex can-hover:group-focus:flex', CHEV_PATH);
     orchChevSpan.setAttribute('data-ag-ui-row-chevron', '1');
-    orchRowSel.append(orchName, orchCheckSpan, orchChevSpan);
+    orchRowSel.append(orchWrap, orchCheckSpan, orchChevSpan);
+
+    // 2b) Selected single-model row (model-selector-item, NO effort-group-row) with host can-hover check span
+    const singleSel = document.createElement('div');
+    singleSel.setAttribute('role', 'menuitem');
+    singleSel.setAttribute('data-testid', 'model-selector-item');
+    singleSel.className = 'agy-overlay-item group';
+    singleSel.setAttribute('data-ag-ui-model-row', '1');
+    singleSel.setAttribute('data-ces-model-selected', 'true');
+    singleSel.setAttribute('data-ag-ui-row-check', 'host');
+    singleSel.style.display = 'flex';
+    singleSel.style.alignItems = 'center';
+    const singleName = document.createElement('span');
+    singleName.style.flex = '1 1 0%';
+    singleName.textContent = 'GPT-OSS 120B (Medium)';
+    const singleCheckSpan = mkSvgSpan('ml-auto flex shrink-0 pl-1 can-hover:group-hover:hidden can-hover:group-data-[highlighted]:hidden can-hover:group-focus:hidden', CHECK_PATH);
+    singleCheckSpan.setAttribute('data-ag-ui-row-check', '1');
+    singleSel.append(singleName, singleCheckSpan);
 
     // 3) Unselected live effort-group row (chevron must be hidden)
     const rowIdle = document.createElement('div');
@@ -1466,7 +1593,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     rowFallback.setAttribute('data-ces-model-selected', 'true');
     rowFallback.textContent = 'Legacy Single Model';
 
-    listWrap.append(orchRowSel, rowSel, rowIdle, rowFallback);
+    listWrap.append(orchRowSel, rowSel, singleSel, rowIdle, rowFallback);
     panel.appendChild(listWrap);
 
     const footerSep = document.createElement('div');
@@ -1495,13 +1622,28 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     flatPanel.appendChild(flatRow);
     document.body.appendChild(flatPanel);
 
-    // L2 planner row chevron check (JS-tagged data-ag-ui-row-chevron="1")
+    // L2 planner row chevron check (both wrapped <span> and direct <svg> child)
     const l2Row = document.createElement('div');
     l2Row.setAttribute('data-ces-orch-row', '1');
     const l2Chev = mkSvgSpan('flex shrink-0 pl-1 opacity-50', CHEV_PATH);
     l2Chev.setAttribute('data-ag-ui-row-chevron', '1');
     l2Row.appendChild(l2Chev);
     document.body.appendChild(l2Row);
+
+    const l2DirectRow = document.createElement('div');
+    l2DirectRow.setAttribute('data-ces-orch-row', '1');
+    const l2DirectLabel = document.createElement('span');
+    l2DirectLabel.textContent = 'Gemini 4 Neon';
+    const l2DirectSvg = document.createElementNS(NS, 'svg');
+    l2DirectSvg.setAttribute('width', '14');
+    l2DirectSvg.setAttribute('height', '14');
+    l2DirectSvg.setAttribute('viewBox', '0 -960 960 960');
+    l2DirectSvg.setAttribute('data-ag-ui-row-chevron', '1');
+    const l2DirectPath = document.createElementNS(NS, 'path');
+    l2DirectPath.setAttribute('d', CHEV_PATH);
+    l2DirectSvg.appendChild(l2DirectPath);
+    l2DirectRow.append(l2DirectLabel, l2DirectSvg);
+    document.body.appendChild(l2DirectRow);
 
     // Per-pane camp dot check
     const pane = document.createElement('div');
@@ -1536,11 +1678,16 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
       const sepCs = getComputedStyle(sep);
       const orchCheckRect = orchCheckSpan.getBoundingClientRect();
       const orchChevRect = orchChevSpan.getBoundingClientRect();
-      // Simulate hover/highlighted state on selected effort-group row
+      // Simulate hover/highlighted state on selected effort-group row AND single-model row
       rowSel.setAttribute('data-highlighted', 'true');
       const hoverCheckDisplay = getComputedStyle(selCheckSpan).display;
       const hoverChevDisplay = getComputedStyle(selChevSpan).display;
       rowSel.removeAttribute('data-highlighted');
+      singleSel.setAttribute('data-highlighted', 'true');
+      const singleHoverCheckDisplay = getComputedStyle(singleCheckSpan).display;
+      singleSel.removeAttribute('data-highlighted');
+      const orchNameCs = getComputedStyle(orchName);
+      const orchSubModelCs = getComputedStyle(orchSubModel);
       return {
         panel: {
           bg: pCs.backgroundColor,
@@ -1599,6 +1746,8 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
           hoverChevDisplay,
           idleChevDisplay: getComputedStyle(idleChevSpan).display,
           l2ChevDisplayReady: getComputedStyle(l2Chev).display,
+          l2DirectSvgDisplayReady: getComputedStyle(l2DirectSvg).display,
+          singleHoverCheckDisplay,
         },
         rowFallback: {
           afterWidth: rFbAfter.width,
@@ -1606,6 +1755,12 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
           afterBg: rFbAfter.backgroundColor,
         },
         orchRowSel: {
+          nameFontSize: orchNameCs.fontSize,
+          nameFontWeight: orchNameCs.fontWeight,
+          nameColor: orchNameCs.color,
+          subModelFontSize: orchSubModelCs.fontSize,
+          subModelFontWeight: orchSubModelCs.fontWeight,
+          subModelColor: orchSubModelCs.color,
           checkDisplay: getComputedStyle(orchCheckSpan).display,
           checkColor: getComputedStyle(orchCheckSpan).color,
           chevDisplay: getComputedStyle(orchChevSpan).display,
@@ -1740,9 +1895,17 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(d.rowSel.hoverChevDisplay, 'none', 'Hovered/highlighted effort-group chevron must remain hidden');
   assert.equal(d.rowSel.idleChevDisplay, 'none', 'Unselected effort-group row chevron must be hidden while slider-ready=1');
   assert.equal(d.rowSel.l2ChevDisplayReady, 'none', 'L2 planner chevron must hide while slider-ready=1');
+  assert.equal(d.rowSel.l2DirectSvgDisplayReady, 'none', 'L2 planner direct <svg> chevron must hide while slider-ready=1');
+  assert.equal(d.rowSel.singleHoverCheckDisplay, 'flex', 'Single-model selected row (model-selector-item) check must stay visible on hover/highlighted');
   assert.equal(d.rowFallback.afterWidth, '14px', 'Fallback selected row without host check span must render 14px ::after checkmark');
   assert.equal(d.rowFallback.afterHeight, '14px');
   assert.deepEqual(toRgb(d.rowFallback.afterBg), [224, 138, 95]);
+  assert.equal(d.orchRowSel.nameFontSize, '13px', 'Live Orchestrator row title must be 13px');
+  assert.equal(d.orchRowSel.nameFontWeight, '500', 'Live Orchestrator row title must be font-weight 500');
+  assert.deepEqual(toRgb(d.orchRowSel.nameColor), [237, 237, 239], 'Live Orchestrator row title must use --ag-ui-fg (#EDEDEF)');
+  assert.equal(d.orchRowSel.subModelFontSize, '12px', 'Orchestrator sub-model label must stay 12px');
+  assert.equal(d.orchRowSel.subModelFontWeight, '400', 'Orchestrator sub-model label must stay weight 400');
+  assert.deepEqual(toRgb(d.orchRowSel.subModelColor), [161, 161, 170], 'Orchestrator sub-model label must use --ag-ui-fg-secondary (#A1A1AA)');
   assert.equal(d.orchRowSel.afterContent, 'none', 'Selected Orchestrator with host check span must NOT render duplicate ::after checkmark');
   assert.equal(d.orchRowSel.checkDisplay, 'flex', 'Selected Orchestrator check must stay visible');
   assert.deepEqual(toRgb(d.orchRowSel.checkColor), [224, 138, 95]);

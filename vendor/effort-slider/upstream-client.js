@@ -98,40 +98,108 @@
     "data-ag-cs-orch-active"
   ];
 
+  function _isSvgEl(el) {
+    return Boolean(el && String(el.tagName || "").toUpperCase() === "SVG");
+  }
+
+  function _getIconSvg(sp) {
+    if (!sp) return null;
+    if (_isSvgEl(sp)) return sp;
+    return sp.querySelector ? sp.querySelector("svg") : (sp.children && _isSvgEl(sp.children[0]) ? sp.children[0] : null);
+  }
+
+  function _getIconClasses(sp, svg) {
+    var cls = String((sp && ((sp.getAttribute && sp.getAttribute("class")) || (typeof sp.className === "string" ? sp.className : ""))) || "");
+    var sCls = String((svg && svg !== sp && ((svg.getAttribute && svg.getAttribute("class")) || (typeof svg.className === "string" ? svg.className : ""))) || "");
+    return (cls + " " + sCls).toLowerCase();
+  }
+
+  function _getSvgShapes(svg) {
+    if (!svg) return [];
+    if (svg.querySelectorAll) {
+      var list = svg.querySelectorAll("path,polyline,polygon,rect,circle,ellipse,line");
+      if (list && list.length) return list;
+    }
+    var out = [], ch = svg.children || [];
+    for (var i = 0; i < ch.length; i += 1) {
+      var t = String((ch[i] && ch[i].tagName) || "").toUpperCase();
+      if (/^(?:PATH|POLYLINE|POLYGON|RECT|CIRCLE|ELLIPSE|LINE)$/.test(t)) out.push(ch[i]);
+    }
+    return out;
+  }
+
   function _isTrailIconSpan(el) {
-    if (!el || el.tagName !== "SPAN") return false;
+    if (!el) return false;
     if (el.getAttribute && el.getAttribute("data-testid")) return false;
+    if (_isSvgEl(el)) return true;
+    if (String(el.tagName || "").toUpperCase() !== "SPAN") return false;
     if (String(el.textContent || "").trim()) return false;
     var ch = el.children || [];
-    if (ch.length === 1 && ch[0] && String(ch[0].tagName || "").toUpperCase() === "SVG") return true;
+    if (ch.length === 1 && _isSvgEl(ch[0])) return true;
     var svgs = el.querySelectorAll ? el.querySelectorAll("svg") : [];
     return svgs.length === 1 && ch.length <= 1;
   }
 
   function _classifyIconSpan(sp) {
     if (!sp) return "";
-    var cls = String((sp.getAttribute && sp.getAttribute("class")) || sp.className || "");
-    var svg = sp.querySelector ? sp.querySelector("svg") : (sp.children && sp.children[0]);
-    var sCls = String((svg && ((svg.getAttribute && svg.getAttribute("class")) || (typeof svg.className === "string" ? svg.className : ""))) || "");
-    var allCls = (cls + " " + sCls).toLowerCase();
-    if (allCls.indexOf("chevron") >= 0) return "chevron";
-    if (allCls.indexOf("lucide-check") >= 0 || (svg && svg.getAttribute && svg.getAttribute("data-icon") === "check")) return "check";
+    var svg = _getIconSvg(sp);
+    var allCls = _getIconClasses(sp, svg);
+    var dataIcon = String((svg && svg.getAttribute && svg.getAttribute("data-icon")) || "").toLowerCase();
+    if (allCls.indexOf("chevron") >= 0 || dataIcon.indexOf("chevron") >= 0) return "chevron";
+    if (/\blucide-check\b/.test(allCls) || dataIcon === "check") return "check";
+    if (/\blucide-(?!check\b|chevron)[a-z0-9-]+/.test(allCls)) return "other";
+    if (dataIcon && dataIcon !== "check" && dataIcon.indexOf("chevron") < 0) return "other";
+    if (/\b(?:lock|warn|warning|alert|error|info|external|link|shield|star|sparkle|crown|badge|ban|prohibit)\b/.test(allCls)) return "other";
     var hasHoverHide = allCls.indexOf("group-hover:hidden") >= 0 || allCls.indexOf("group-focus:hidden") >= 0;
     var hasHoverShow = allCls.indexOf("group-hover:flex") >= 0 || allCls.indexOf("group-focus:flex") >= 0;
     if (hasHoverHide && !hasHoverShow) return "check";
     if (hasHoverShow && !hasHoverHide) return "chevron";
-    var pEl = svg && svg.querySelector ? svg.querySelector("path") : null;
-    var d = String((pEl && pEl.getAttribute && pEl.getAttribute("d")) || "").trim();
+    var shapes = _getSvgShapes(svg);
+    if (shapes.length > 1) return "other";
+    var shape = shapes.length === 1 ? shapes[0] : (svg && svg.querySelector ? svg.querySelector("path,polyline") : null);
+    var sTag = String((shape && shape.tagName) || "").toUpperCase();
+    if (sTag && sTag !== "PATH" && sTag !== "POLYLINE") return "other";
+    if (sTag === "POLYLINE") {
+      var pts = String((shape.getAttribute && shape.getAttribute("points")) || "").trim().replace(/\s+/g, " ");
+      if (/^9[\s,]+(?:18|6)[\s,]+15[\s,]+12[\s,]+9[\s,]+(?:6|18)$/.test(pts)) return "chevron";
+      if (/^20[\s,]+6[\s,]+9[\s,]+17[\s,]+4[\s,]+12$/.test(pts)) return "check";
+      return "";
+    }
+    var d = String((shape && shape.getAttribute && shape.getAttribute("d")) || "").trim();
     if (d) {
-      if (/^M\s*517(?:\.\d+)?-480|^M\s*504-480|^m\s*9\s+18\s+6-6-6-6|^M\s*9\s+(?:18|6)\b/i.test(d)) return "chevron";
+      var moves = d.match(/[Mm]/g);
+      if (moves && moves.length > 1) return "other";
+      if (/^M\s*517(?:\.\d+)?-480|^M\s*504-480|^M\s*400-280|^m\s*9\s+18\s+6-6-6-6|^M\s*9\s+(?:18|6)\b/i.test(d)) return "chevron";
       if (/^M\s*382-339|^M\s*382-240|^M\s*20\s+6\b|^M\s*5\s+13\b|^M\s*3\.5\s+8\.5/i.test(d)) return "check";
     }
-    if (allCls.indexOf("opacity-50") >= 0 && allCls.indexOf("ml-auto") < 0) return "chevron";
     return "";
   }
 
-  function _tagRowIcons(row, isSelected, hasSubmenu) {
-    if (!row) return;
+  function _isMaterialOrLucideIcon(sp) {
+    var svg = _getIconSvg(sp);
+    if (!svg) return false;
+    var allCls = _getIconClasses(sp, svg);
+    if (/\blucide-(?!check\b|chevron)[a-z0-9-]+/.test(allCls)) return false;
+    if (/\b(?:lock|warn|warning|alert|error|info|external|link|shield|star|sparkle|crown|badge|ban|prohibit)\b/.test(allCls)) return false;
+    var shapes = _getSvgShapes(svg);
+    if (shapes.length !== 1) return false;
+    var sTag = String(shapes[0].tagName || "").toUpperCase();
+    if (sTag !== "PATH" && sTag !== "POLYLINE") return false;
+    if (sTag === "PATH") {
+      var d = String((shapes[0].getAttribute && shapes[0].getAttribute("d")) || "").trim();
+      if (!d) return false;
+      var moves = d.match(/[Mm]/g);
+      if (moves && moves.length > 1) return false;
+      if (/\b(?:lucide|material-symbols|material-icons)\b/.test(allCls)) return true;
+      var vb = String((svg.getAttribute && svg.getAttribute("viewBox")) || "").trim();
+      if (vb === "0 -960 960 960" && /^M\s*\d+(?:\.\d+)?-\d+/i.test(d)) return true;
+      return false;
+    }
+    return /\b(?:lucide|material-symbols|material-icons)\b/.test(allCls);
+  }
+
+  function _tagRowIcons(row, isSelected, hasSubmenu, keepHostCheck) {
+    if (!row) return false;
     var ch = row.children || [];
     var trail = [];
     for (var i = ch.length - 1; i >= 1; i -= 1) {
@@ -139,27 +207,54 @@
       else break;
     }
     var checkEl = null, chevEl = null;
-    if (trail.length >= 2) {
-      var a = trail[trail.length - 2], b = trail[trail.length - 1];
+    if (trail.length === 2) {
+      var a = trail[0], b = trail[1];
       var ka = _classifyIconSpan(a), kb = _classifyIconSpan(b);
-      if (ka === "chevron" && kb === "check") {
-        checkEl = b;
-        chevEl = a;
-      } else {
-        checkEl = a;
-        chevEl = b;
+      if (ka === "other" || kb === "other") {
+        if (ka === "check") checkEl = a;
+        else if (ka === "chevron") chevEl = a;
+        if (kb === "check") checkEl = b;
+        else if (kb === "chevron") chevEl = b;
+      } else if ((ka === "check" || ka === "chevron" || kb === "check" || kb === "chevron") && ka !== kb) {
+        if (ka === "chevron" && kb === "check") {
+          checkEl = b;
+          chevEl = a;
+        } else if (ka === "check" && kb === "chevron") {
+          checkEl = a;
+          chevEl = b;
+        } else if (ka === "check" && !kb) {
+          checkEl = a;
+          if (hasSubmenu) chevEl = b;
+        } else if (kb === "chevron" && !ka) {
+          chevEl = b;
+          if (isSelected) checkEl = a;
+        } else if (ka === "chevron" && !kb) {
+          chevEl = a;
+          if (isSelected) checkEl = b;
+        } else if (kb === "check" && !ka) {
+          checkEl = b;
+          if (hasSubmenu) chevEl = a;
+        }
       }
+    } else if (trail.length > 2) {
+      var checks = [], chevs = [];
+      for (var ti = 0; ti < trail.length; ti += 1) {
+        var kt = _classifyIconSpan(trail[ti]);
+        if (kt === "check") checks.push(trail[ti]);
+        else if (kt === "chevron") chevs.push(trail[ti]);
+      }
+      if (checks.length === 1) checkEl = checks[0];
+      if (chevs.length === 1) chevEl = chevs[0];
     } else if (trail.length === 1) {
       var only = trail[0];
       var ko = _classifyIconSpan(only);
-      if (!isSelected && hasSubmenu) {
-        if (ko !== "check") chevEl = only;
-      } else if (isSelected && !hasSubmenu) {
-        if (ko !== "chevron") checkEl = only;
-      } else if (ko === "check") {
+      if (ko === "check") {
         checkEl = only;
       } else if (ko === "chevron") {
         chevEl = only;
+      } else if (!ko && _isMaterialOrLucideIcon(only)) {
+        if (!isSelected && hasSubmenu) chevEl = only;
+        else if (isSelected && !hasSubmenu) checkEl = only;
       }
     }
     var prev = row.querySelectorAll ? row.querySelectorAll("[data-ag-ui-row-check],[data-ag-ui-row-chevron]") : [];
@@ -170,12 +265,15 @@
     if (checkEl) {
       if (checkEl.getAttribute("data-ag-ui-row-check") !== "1") checkEl.setAttribute("data-ag-ui-row-check", "1");
       if (row.getAttribute("data-ag-ui-row-check") !== "host") row.setAttribute("data-ag-ui-row-check", "host");
+    } else if (isSelected && keepHostCheck) {
+      if (row.getAttribute("data-ag-ui-row-check") !== "host") row.setAttribute("data-ag-ui-row-check", "host");
     } else if (row.removeAttribute && row.hasAttribute && row.hasAttribute("data-ag-ui-row-check")) {
       row.removeAttribute("data-ag-ui-row-check");
     }
     if (chevEl) {
       if (chevEl.getAttribute("data-ag-ui-row-chevron") !== "1") chevEl.setAttribute("data-ag-ui-row-chevron", "1");
     }
+    return Boolean(checkEl);
   }
 
   function _effSrcKey(txt) {
@@ -556,6 +654,7 @@
     var _actOptOvr = null;
     var _orchPlanOvr = null;
     var _lastHostLbl = "";
+    var _panelHasHostCheck = false;
     var _boundSubs = new Set();
     var _hiddenL3 = new Map();
     var _hiddenEffSubs = new Map();
@@ -746,6 +845,7 @@
 
       var panel = findAntigravityPanel(doc);
       if (!panel) return;
+      var isOptimistic = Boolean(_actOptOvr || activeBaseOverride);
       var _mkSel = function (el, on) {
         if (!el) return;
         _sa(el, "data-ag-ui-model-row", "1");
@@ -760,7 +860,9 @@
           || el.getAttribute("data-testid") === "model-selector-orchestrator"
           || (el.querySelector && el.querySelector('[data-testid="model-selector-orchestrator"]'))
         );
-        _tagRowIcons(el, Boolean(on), hasSub);
+        if (_tagRowIcons(el, Boolean(on), hasSub, isOptimistic && _panelHasHostCheck)) {
+          _panelHasHostCheck = true;
+        }
       };
       var ot = Boolean(profile.isOrchestrator && profile.orchestratorTunable && !profile.locked);
       if (ot) _sa(panel, "data-ces-orch-tunable", "true");
@@ -1349,6 +1451,7 @@
       if (activeMount) { activeMount.unmount(); activeMount = null; }
       if (activeSection && activeSection.parentNode) activeSection.parentNode.removeChild(activeSection);
       activeSection = activeRow = activeValueEl = activeHostEl = activePanel = activeBaseOverride = _actOptOvr = _orchPlanOvr = null;
+      _panelHasHostCheck = false;
     }
 
     function _findModelListContainer(panel) {
