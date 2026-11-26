@@ -957,6 +957,174 @@ test('model-glyph-crystal renders a pure 6px dot (zero SVG, zero innerHTML, zero
   assert.equal('ambientIntensity' in cdp.VALIDATORS, false);
 });
 
+test('split-pane stale trigger labels and null ctx fall back to host text; teardown cleans data-ces-eff-src and data-ag-ui-model-list', () => {
+  const env = createMiniDom({ lang: 'zh-CN' });
+  const OPT = {
+    orch: { label: 'Orchestrator (Opus 5.5)', modelId: 'orch', value: 10 },
+    opusHigh: { label: 'Claude Opus 5.5 (High)', modelId: 'opus-h', value: 11 },
+    opusMed: { label: 'Claude Opus 5.5 (Medium)', modelId: 'opus-m', value: 12 },
+    neonLow: { label: 'Gemini 4 Neon (Low)', modelId: 'neon-l', value: 21 },
+    neonHigh: { label: 'Gemini 4 Neon (High)', modelId: 'neon-h', value: 22 },
+  };
+  const effIdx = new Map([
+    ['Claude Opus 5.5', new Map([['medium', OPT.opusMed], ['high', OPT.opusHigh]])],
+    ['Gemini 4 Neon', new Map([['low', OPT.neonLow], ['high', OPT.neonHigh]])],
+  ]);
+  const makeCtx = (sel) => ({
+    effortIndex: effIdx,
+    modelOptions: Object.values(OPT),
+    selectedModel: sel,
+    orchestratorPlanners: [OPT.opusMed, OPT.opusHigh],
+    orchestratorPlannerIndex: effIdx,
+    orchestratorDefaultPlanner: OPT.opusHigh,
+    orchestratorPick: { model: OPT.opusHigh.value, select() {} },
+  });
+
+  // Pane 1 (active trigger with aria-expanded="true")
+  const trig1 = new env.MiniEl('button', { 'data-testid': 'model-selector-trigger', 'aria-expanded': 'true' });
+  const outer1 = new env.MiniEl('span', { class: 'min-w-0' }, 'Gemini 4 Neon');
+  const eff1 = new env.MiniEl('span', { class: 'opacity-70' }, ' High');
+  outer1.appendChild(eff1);
+  trig1.appendChild(outer1);
+  trig1.__reactFiber$test = { memoizedProps: { value: makeCtx(OPT.neonHigh) }, return: null };
+
+  // Pane 2 (inactive split pane with previously stamped normal effort label)
+  const trig2 = new env.MiniEl('button', { 'data-testid': 'model-selector-trigger', 'aria-expanded': 'false' });
+  const outer2 = new env.MiniEl('span', { class: 'min-w-0' }, 'Claude Opus 5.5');
+  const eff2 = new env.MiniEl('span', {
+    class: 'opacity-70',
+    'data-ces-part': 'trigger-effort',
+    'data-ces-eff-label': '中',
+    'data-ces-eff-src': 'medium',
+  }, ' Medium');
+  outer2.appendChild(eff2);
+  trig2.appendChild(outer2);
+
+  // Pane 3 (inactive split pane with previously stamped Orchestrator effort label)
+  const trig3 = new env.MiniEl('button', { 'data-testid': 'model-selector-trigger', 'aria-expanded': 'false' });
+  const outer3 = new env.MiniEl('span', { class: 'min-w-0' }, 'Orchestrator');
+  const eff3 = new env.MiniEl('span', {
+    class: 'opacity-70',
+    'data-ces-part': 'trigger-effort',
+    'data-ces-orch-eff-label': '高',
+    'data-ces-eff-src': 'opus 5.5',
+  }, ' Opus 5.5');
+  outer3.appendChild(eff3);
+  trig3.appendChild(outer3);
+
+  env.body.appendChild(trig1);
+  env.body.appendChild(trig2);
+  env.body.appendChild(trig3);
+
+  const obs = upstreamClient.installAntigravityObserver({
+    document: env.doc,
+    window: env.win,
+    MutationObserver: env.win.MutationObserver,
+  });
+
+  // Initial scan: active Pane 1 stamped with label + src; Pane 2 & 3 still match their src
+  assert.equal(eff1.getAttribute('data-ces-eff-label'), '高');
+  assert.equal(eff1.getAttribute('data-ces-eff-src'), 'high');
+  assert.equal(eff2.getAttribute('data-ces-eff-label'), '中');
+  assert.equal(eff3.getAttribute('data-ces-orch-eff-label'), '高');
+
+  // Host mutates non-active Pane 2 & Pane 3 text while Pane 1 remains active
+  eff2.textContent = ' Low';
+  eff3.textContent = ' Neon';
+  obs.rescan();
+
+  assert.equal(eff2.hasAttribute('data-ces-eff-label'), false, 'Non-active pane stale data-ces-eff-label must be pruned when host text changes');
+  assert.equal(eff2.hasAttribute('data-ces-eff-src'), false, 'Non-active pane data-ces-eff-src must be pruned');
+  assert.equal(eff3.hasAttribute('data-ces-orch-eff-label'), false, 'Non-active Orchestrator pane stale data-ces-orch-eff-label must be pruned');
+  assert.equal(eff3.hasAttribute('data-ces-eff-src'), false);
+  // Active Pane 1 still valid
+  assert.equal(eff1.getAttribute('data-ces-eff-label'), '高');
+  assert.equal(eff1.getAttribute('data-ces-eff-src'), 'high');
+
+  // When Fiber ctx becomes null, active trigger label must also be stripped immediately
+  trig1.__reactFiber$test = null;
+  obs.rescan();
+  assert.equal(eff1.hasAttribute('data-ces-eff-label'), false, 'data-ces-eff-label must be cleared when ctx is null');
+  assert.equal(eff1.hasAttribute('data-ces-eff-src'), false, 'data-ces-eff-src must be cleared when ctx is null');
+  obs.stop();
+
+  // Verify REMOVE_EXPRESSION and slider-coexist clean both new attributes
+  assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ces-eff-src'), 'cdp REMOVE_EXPRESSION must clean data-ces-eff-src');
+  assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-ui-model-list'), 'cdp REMOVE_EXPRESSION must clean data-ag-ui-model-list');
+  const coexistSrc = fs.readFileSync(path.join(ROOT, 'vendor/effort-slider/slider-coexist.js'), 'utf8');
+  assert.ok(coexistSrc.includes('data-ces-eff-src'), 'slider-coexist clrTint must clean data-ces-eff-src');
+  assert.ok(coexistSrc.includes('data-ag-ui-model-list'), 'slider-coexist clrTint must clean data-ag-ui-model-list');
+});
+
+test('panel list container marking distinguishes list-wrapper, extra footer wrapper, and flat rows directly under panel', () => {
+  const OPT = {
+    neonMed: { label: 'Gemini 4 Neon (Medium)', modelId: 'neon-m', value: 20 },
+    neonHigh: { label: 'Gemini 4 Neon (High)', modelId: 'neon-h', value: 21 },
+  };
+  const makeFiber = () => ({
+    memoizedProps: {
+      value: {
+        effortIndex: new Map([['Gemini 4 Neon', new Map([['medium', OPT.neonMed], ['high', OPT.neonHigh]])]]),
+        modelOptions: [OPT.neonMed, OPT.neonHigh],
+        selectedModel: OPT.neonHigh,
+      },
+    },
+    return: null,
+  });
+
+  // Case 1 & 2: list container as firstElementChild + extra footer wrapper (e.g. quota bar)
+  const env1 = createMiniDom({ lang: 'zh-CN' });
+  const panel1 = new env1.MiniEl('div', { 'data-testid': 'model-selector-panel', role: 'menu' });
+  const listWrap = new env1.MiniEl('div', { class: 'list-wrap' });
+  const row1 = new env1.MiniEl('div', { role: 'menuitem' });
+  row1.appendChild(new env1.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': 'Gemini 4 Neon' }, 'Gemini 4 Neon'));
+  listWrap.appendChild(row1);
+  const footerWrap = new env1.MiniEl('div', { class: 'quota-footer-wrap' }, 'Quota 42%');
+  panel1.appendChild(listWrap);
+  panel1.appendChild(footerWrap);
+  panel1.__reactFiber$test = makeFiber();
+  env1.body.appendChild(panel1);
+
+  const obs1 = upstreamClient.installAntigravityObserver({
+    document: env1.doc,
+    window: env1.win,
+    MutationObserver: env1.win.MutationObserver,
+  });
+  assert.equal(panel1.getAttribute('data-ag-ui-model-list'), 'host', 'Panel with list wrapper must be tagged data-ag-ui-model-list="host"');
+  assert.equal(listWrap.getAttribute('data-ag-ui-model-list'), '1', 'Model list container must be tagged data-ag-ui-model-list="1"');
+  assert.equal(footerWrap.hasAttribute('data-ag-ui-model-list'), false, 'Extra footer wrapper must NOT be tagged as model list');
+  assert.equal(panel1.firstElementChild.classList.contains('ces-ag-section'), true);
+  assert.equal(panel1.firstElementChild.hasAttribute('data-ag-ui-model-list'), false, 'Section itself must never be tagged as model list');
+
+  // Unmount cleanup removes data-ag-ui-model-list from both panel and listWrap
+  panel1.__reactFiber$test = null;
+  obs1.rescan();
+  assert.equal(panel1.hasAttribute('data-ag-ui-model-list'), false);
+  assert.equal(listWrap.hasAttribute('data-ag-ui-model-list'), false);
+  obs1.stop();
+
+  // Case 3: Flat panel (rows mounted directly under panel, no list wrapper)
+  const env2 = createMiniDom({ lang: 'zh-CN' });
+  const panel2 = new env2.MiniEl('div', { 'data-testid': 'model-selector-panel', role: 'menu' });
+  const flatRow = new env2.MiniEl('div', { role: 'menuitem' });
+  flatRow.appendChild(new env2.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': 'Gemini 4 Neon' }, 'Gemini 4 Neon'));
+  const flatFooter = new env2.MiniEl('div', { class: 'quota-footer-wrap' }, 'Quota 42%');
+  panel2.appendChild(flatRow);
+  panel2.appendChild(flatFooter);
+  panel2.__reactFiber$test = makeFiber();
+  env2.body.appendChild(panel2);
+
+  const obs2 = upstreamClient.installAntigravityObserver({
+    document: env2.doc,
+    window: env2.win,
+    MutationObserver: env2.win.MutationObserver,
+  });
+  assert.equal(panel2.hasAttribute('data-ag-ui-model-list'), false, 'Flat panel without list container must NOT set data-ag-ui-model-list');
+  assert.equal(flatRow.hasAttribute('data-ag-ui-model-list'), false);
+  assert.equal(flatFooter.hasAttribute('data-ag-ui-model-list'), false);
+  obs2.stop();
+});
+
 test('Chromium computed styles verify Direction A model menu, 5-level segmented control, 46px model rows + 14px checkmark, and 32px button + 6px camp dot in dark & light themes', async (t) => {
   const chromeBin = findChromiumBinary();
   if (!chromeBin) {
@@ -983,6 +1151,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     const footer = document.createElement('div');
     footer.className = 'agy-composer-footer';
     const trig = document.createElement('button');
+    trig.id = 'trig-normal';
     trig.setAttribute('data-testid', 'model-selector-trigger');
     const dot = document.createElement('span');
     dot.className = 'ag-cs-model-glyph';
@@ -998,6 +1167,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     trig.append(dot, outerSpan);
 
     const orchTrig = document.createElement('button');
+    orchTrig.id = 'trig-orch';
     orchTrig.setAttribute('data-testid', 'model-selector-trigger');
     const orchOuter = document.createElement('span');
     orchOuter.className = 'min-w-0';
@@ -1020,6 +1190,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     panel.className = 'ces-ag-panel-enhanced';
     panel.setAttribute('role', 'menu');
     panel.setAttribute('data-testid', 'model-selector-panel');
+    panel.setAttribute('data-ag-ui-model-list', 'host');
     panel.style.width = '316px';
 
     const sec = document.createElement('div');
@@ -1064,6 +1235,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     };
 
     const listWrap = document.createElement('div');
+    listWrap.setAttribute('data-ag-ui-model-list', '1');
     const rowSel = document.createElement('div');
     rowSel.setAttribute('role', 'menuitem');
     rowSel.className = 'agy-overlay-item';
@@ -1116,10 +1288,26 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     const usageRow = document.createElement('div');
     usageRow.setAttribute('role', 'menuitem');
     usageRow.textContent = 'View Usage';
-    panel.append(footerSep, usageRow);
+    const footerWrap = document.createElement('div');
+    footerWrap.className = 'quota-footer-wrap';
+    footerWrap.textContent = 'Quota 42%';
+    panel.append(footerSep, usageRow, footerWrap);
 
     ov.appendChild(panel);
     document.body.appendChild(ov);
+
+    // Flat enhanced panel without a model-list wrapper (rows mounted directly under panel)
+    const flatPanel = document.createElement('div');
+    flatPanel.className = 'ces-ag-panel-enhanced';
+    flatPanel.setAttribute('role', 'menu');
+    flatPanel.setAttribute('data-testid', 'model-selector-panel');
+    flatPanel.style.width = '316px';
+    const flatRow = document.createElement('div');
+    flatRow.setAttribute('role', 'menuitem');
+    flatRow.setAttribute('data-ag-ui-model-row', '1');
+    flatRow.textContent = 'Direct Row';
+    flatPanel.appendChild(flatRow);
+    document.body.appendChild(flatPanel);
 
     // L2 planner row nested chevron check
     const l2Row = document.createElement('div');
@@ -1142,6 +1330,8 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
       const pCs = getComputedStyle(panel);
       const secCs = getComputedStyle(sec);
       const lwCs = getComputedStyle(listWrap);
+      const fwCs = getComputedStyle(footerWrap);
+      const fpCs = getComputedStyle(flatPanel);
       const ovCs = getComputedStyle(ov);
       const gCs = getComputedStyle(group);
       const bAct = getComputedStyle(segBtns[3]);
@@ -1174,8 +1364,15 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
           maxHeight: pCs.maxHeight,
           overflowY: pCs.overflowY,
           secFlexShrink: secCs.flexShrink,
+          listFlexGrow: lwCs.flexGrow,
           listOverflowY: lwCs.overflowY,
           listMinHeight: lwCs.minHeight,
+          footerFlexGrow: fwCs.flexGrow,
+          footerFlexShrink: fwCs.flexShrink,
+          footerOverflowY: fwCs.overflowY,
+          flatDisplay: fpCs.display,
+          flatMaxHeight: fpCs.maxHeight,
+          flatOverflowY: fpCs.overflowY,
         },
         overlay: { bg: ovCs.backgroundColor, padding: ovCs.paddingTop, borderWidth: ovCs.borderTopWidth },
         header: {
@@ -1257,7 +1454,22 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     return { darkClaude, darkGeminiDot, lightClaude, lightDeepseekDot, groupChevDisplayUnready, l2ChevDisplayUnready };
   })()`;
 
-  const res = await runInHeadlessChromium(evalScript, chromeBin);
+  const res = await runInHeadlessChromium(evalScript, chromeBin, {
+    onCdp: async (send, evalVal) => {
+      await send('DOM.enable');
+      await send('Accessibility.enable');
+      const doc = await send('DOM.getDocument', { depth: -1 });
+      const getAxName = async (selector) => {
+        const q = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector });
+        const ax = await send('Accessibility.getPartialAXTree', { nodeId: q.nodeId, fetchRelatives: false });
+        const btnNode = (ax.nodes || []).find((n) => n.role?.value === 'button') || (ax.nodes || [])[0];
+        return btnNode?.name?.value || '';
+      };
+      const axNormalName = await getAxName('#trig-normal');
+      const axOrchName = await getAxName('#trig-orch');
+      return { ...evalVal, axNormalName, axOrchName };
+    },
+  });
 
   // Dark theme assertions
   const d = res.darkClaude;
@@ -1271,8 +1483,15 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(d.panel.overflowY, 'hidden');
   assert.ok(d.panel.maxHeight && d.panel.maxHeight !== 'none', `Enhanced panel must have max-height cap, got ${d.panel.maxHeight}`);
   assert.equal(d.panel.secFlexShrink, '0', 'Segmented effort section must remain pinned at top');
-  assert.equal(d.panel.listOverflowY, 'auto', 'Model list container must scroll via overflow-y:auto');
+  assert.equal(d.panel.listFlexGrow, '1', 'Marked data-ag-ui-model-list="1" container must grow to fill remaining height');
+  assert.equal(d.panel.listOverflowY, 'auto', 'Marked model list container must scroll via overflow-y:auto');
   assert.equal(d.panel.listMinHeight, '0px');
+  assert.equal(d.panel.footerFlexGrow, '0', 'Extra host footer wrapper must NOT be compressed or stretched as a list');
+  assert.equal(d.panel.footerFlexShrink, '0');
+  assert.equal(d.panel.footerOverflowY, 'visible', 'Extra host footer wrapper must NOT gain a scrollbar');
+  assert.notEqual(d.panel.flatDisplay, 'flex', 'Flat panel without list container must NOT force flex column layout');
+  assert.ok(d.panel.flatMaxHeight && d.panel.flatMaxHeight !== 'none', `Flat enhanced panel must retain max-height cap, got ${d.panel.flatMaxHeight}`);
+  assert.equal(d.panel.flatOverflowY, 'auto', 'Flat enhanced panel must scroll as a whole via overflow-y:auto (never overflow:hidden)');
   assert.ok(d.panel.shadow.includes('rgba(0, 0, 0, 0.45)'), `Dark popover shadow must be neutral --ag-ui-shadow-pop, got ${d.panel.shadow}`);
   assert.equal(d.overlay.padding, '0px');
   assert.equal(d.overlay.borderWidth, '0px');
@@ -1318,10 +1537,12 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(toAlpha(d.trigger.bg), 0, 'Model trigger button must have transparent background');
   assert.equal(d.trigger.shadow, 'none');
   assert.equal(d.trigger.subFontSize, '0px', 'Normal model trigger effort span raw text must be visually hidden via font-size:0');
-  assert.equal(d.trigger.subAfterContent, '" \u00B7 高"', `Normal model trigger ::after must render " · 高", got ${d.trigger.subAfterContent}`);
+  assert.ok(d.trigger.subAfterContent.includes(' \u00B7 高'), `Normal model trigger ::after must render " · 高", got ${d.trigger.subAfterContent}`);
   assert.equal(d.trigger.subAfterFontSize, '13px');
   assert.equal(d.trigger.orchSubFontSize, '13px', 'Orchestrator planner-name span must stay visible at 13px');
-  assert.equal(d.trigger.orchSubAfterContent, '" \u00B7 高"', `Orchestrator trigger ::after must append " · 高", got ${d.trigger.orchSubAfterContent}`);
+  assert.ok(d.trigger.orchSubAfterContent.includes(' \u00B7 高'), `Orchestrator trigger ::after must append " · 高", got ${d.trigger.orchSubAfterContent}`);
+  assert.equal(res.axNormalName, 'Claude Opus 5.5 High', `Trigger accessible name must NOT duplicate effort via ::after, got ${JSON.stringify(res.axNormalName)}`);
+  assert.equal(res.axOrchName, 'Orchestrator Opus 5.5', `Orchestrator accessible name must NOT include ::after alt-empty text, got ${JSON.stringify(res.axOrchName)}`);
   assert.equal(d.dot.width, '6px');
   assert.equal(d.dot.height, '6px');
   assert.equal(d.dot.radius, '999px');

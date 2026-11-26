@@ -98,7 +98,7 @@ export function toAlpha(cssColor) {
   return NaN;
 }
 
-export async function runInHeadlessChromium(evalFnSource, chromeBin, { launchTimeoutMs = 12000, requestTimeoutMs = 8000 } = {}) {
+export async function runInHeadlessChromium(evalFnSource, chromeBin, { launchTimeoutMs = 12000, requestTimeoutMs = 8000, onCdp = null } = {}) {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-dir-a-chrome-'));
   const proc = spawn(
     chromeBin,
@@ -218,6 +218,9 @@ export async function runInHeadlessChromium(evalFnSource, chromeBin, { launchTim
     });
     if (out.exceptionDetails) {
       throw new Error(out.exceptionDetails.exception?.description || out.exceptionDetails.text || 'Chromium eval error');
+    }
+    if (typeof onCdp === 'function') {
+      return await onCdp(send, out.result?.value);
     }
     return out.result?.value;
   } finally {

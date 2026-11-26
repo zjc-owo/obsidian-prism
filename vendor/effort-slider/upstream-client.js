@@ -85,6 +85,7 @@
     "data-ces-model-selected",
     "data-ag-ui-model-row",
     "data-ag-ui-effort-group-row",
+    "data-ag-ui-model-list",
     "data-ag-cs-effort-submenu",
     "data-ag-cs-model-submenu",
     "data-ag-cs-orch-l2",
@@ -95,15 +96,26 @@
     "data-ag-cs-orch-active"
   ];
 
+  function _effSrcKey(txt) {
+    var raw = String(txt || "").replace(/\s+/g, " ").trim();
+    return _normEffTxt(raw) || raw.toLowerCase();
+  }
+
+  function _clrTrigLbl(el) {
+    if (!el || !el.removeAttribute) return;
+    el.removeAttribute("data-ces-eff-label");
+    el.removeAttribute("data-ces-orch-eff-label");
+    el.removeAttribute("data-ces-eff-src");
+  }
+
   function _clrAgDom(doc) {
     if (!doc || !doc.querySelectorAll) return;
-    var sps = doc.querySelectorAll('[data-ces-part="trigger-effort"], [data-ces-eff-label], [data-ces-orch-eff-label], [data-testid="model-selector-trigger"] span[style]');
+    var sps = doc.querySelectorAll('[data-ces-part="trigger-effort"], [data-ces-eff-label], [data-ces-orch-eff-label], [data-ces-eff-src], [data-testid="model-selector-trigger"] span[style]');
     for (var i = 0; i < sps.length; i += 1) {
       var sp = sps[i];
       if (sp.style) sp.style.color = sp.style.opacity = sp.style.fontWeight = "";
       sp.removeAttribute && sp.removeAttribute("data-ces-part");
-      sp.removeAttribute && sp.removeAttribute("data-ces-eff-label");
-      sp.removeAttribute && sp.removeAttribute("data-ces-orch-eff-label");
+      _clrTrigLbl(sp);
       delete sp.__cesLastText;
     }
     var trs = doc.querySelectorAll(_AG_TRIG_SEL);
@@ -608,7 +620,7 @@
           }
         }
         if (trigOuterSpan && trigOuterSpan !== trigEffSpan) {
-          trigOuterSpan.removeAttribute && trigOuterSpan.removeAttribute("data-ces-orch-eff-label");
+          _clrTrigLbl(trigOuterSpan);
         }
         if (trigEffSpan) {
           _sa(trigEffSpan, "data-ces-part", "trigger-effort");
@@ -622,22 +634,30 @@
           var hasTailEff = /(?:^|[\s(])(?:auto|off|minimal|low|medium|high|xhigh|extra|max|\u81ea\u52a8|\u4f4e|\u4e2d|\u9ad8|\u6781\u9ad8|\u8d85\u9ad8)\)?$/i;
           if (!profile.isOrchestrator) {
             trigEffSpan.removeAttribute && trigEffSpan.removeAttribute("data-ces-orch-eff-label");
-            if (effDisp && (rawEffTxt || !profile.locked)) _sa(trigEffSpan, "data-ces-eff-label", effDisp);
-            else trigEffSpan.removeAttribute && trigEffSpan.removeAttribute("data-ces-eff-label");
+            if (effDisp && (rawEffTxt || !profile.locked)) {
+              _sa(trigEffSpan, "data-ces-eff-label", effDisp);
+              _sa(trigEffSpan, "data-ces-eff-src", _effSrcKey(rawEffTxt));
+            } else {
+              _clrTrigLbl(trigEffSpan);
+            }
           } else if (isPureEff && effDisp) {
             trigEffSpan.removeAttribute && trigEffSpan.removeAttribute("data-ces-orch-eff-label");
             _sa(trigEffSpan, "data-ces-eff-label", effDisp);
+            _sa(trigEffSpan, "data-ces-eff-src", _effSrcKey(rawEffTxt));
           } else if (effDisp && rawEffTxt && !hasTailEff.test(rawEffTxt)) {
             trigEffSpan.removeAttribute && trigEffSpan.removeAttribute("data-ces-eff-label");
             _sa(trigEffSpan, "data-ces-orch-eff-label", effDisp);
+            _sa(trigEffSpan, "data-ces-eff-src", _effSrcKey(rawEffTxt));
           } else {
-            trigEffSpan.removeAttribute && trigEffSpan.removeAttribute("data-ces-eff-label");
-            trigEffSpan.removeAttribute && trigEffSpan.removeAttribute("data-ces-orch-eff-label");
+            _clrTrigLbl(trigEffSpan);
           }
         } else if (profile.isOrchestrator && effDisp && trigOuterSpan) {
           var outerRaw = String(trigOuterSpan.textContent || "").trim();
           if (outerRaw && !/(?:^|[\s(])(?:auto|off|minimal|low|medium|high|xhigh|extra|max|\u81ea\u52a8|\u4f4e|\u4e2d|\u9ad8|\u6781\u9ad8|\u8d85\u9ad8)\)?$/i.test(outerRaw)) {
             _sa(trigOuterSpan, "data-ces-orch-eff-label", effDisp);
+            _sa(trigOuterSpan, "data-ces-eff-src", _effSrcKey(outerRaw));
+          } else {
+            _clrTrigLbl(trigOuterSpan);
           }
         }
       }
@@ -1235,8 +1255,58 @@
       activeSection = activeRow = activeValueEl = activeHostEl = activePanel = activeBaseOverride = _actOptOvr = _orchPlanOvr = null;
     }
 
+    function _findModelListContainer(panel) {
+      if (!panel) return null;
+      var cand = panel.firstElementChild;
+      if (cand && cand.classList && cand.classList.contains("ces-ag-section")) {
+        cand = cand.nextElementSibling;
+      }
+      if (!cand) return null;
+      var role = cand.getAttribute && cand.getAttribute("role");
+      if (role === "menuitem" || role === "menuitemradio" || role === "menuitemcheckbox" || role === "separator") return null;
+      if (cand.getAttribute && (cand.getAttribute("data-ag-owned") === "1" || cand.getAttribute("data-testid") === "model-selector-orchestrator")) return null;
+      var hasRows = cand.querySelector && Boolean(
+        cand.querySelector('[data-testid="model-selector-effort-group"], [data-testid="model-selector-orchestrator"], [data-testid="model-selector-item"], [role="menuitem"]')
+      );
+      return hasRows ? cand : null;
+    }
+
+    function _syncModelList(panel) {
+      if (!panel) return null;
+      var listEl = _findModelListContainer(panel);
+      var prev = panel.querySelectorAll ? panel.querySelectorAll('[data-ag-ui-model-list]') : [];
+      for (var i = 0; i < prev.length; i += 1) {
+        if (prev[i] !== listEl && prev[i].removeAttribute) prev[i].removeAttribute("data-ag-ui-model-list");
+      }
+      if (listEl) {
+        if (listEl.getAttribute("data-ag-ui-model-list") !== "1") listEl.setAttribute("data-ag-ui-model-list", "1");
+        if (panel.getAttribute("data-ag-ui-model-list") !== "host") panel.setAttribute("data-ag-ui-model-list", "host");
+      } else if (panel.removeAttribute && panel.hasAttribute && panel.hasAttribute("data-ag-ui-model-list")) {
+        panel.removeAttribute("data-ag-ui-model-list");
+      }
+      return listEl;
+    }
+
+    function _pruneStaleTrigLabels(clearAll) {
+      if (!doc || !doc.querySelectorAll) return;
+      var nodes = doc.querySelectorAll("[data-ces-eff-label], [data-ces-orch-eff-label], [data-ces-eff-src]");
+      for (var i = 0; i < nodes.length; i += 1) {
+        var el = nodes[i];
+        if (clearAll) {
+          _clrTrigLbl(el);
+          continue;
+        }
+        var exp = el.getAttribute && el.getAttribute("data-ces-eff-src");
+        var cur = _effSrcKey(el.textContent);
+        if (exp == null || cur !== exp) {
+          _clrTrigLbl(el);
+        }
+      }
+    }
+
     function _mntSec(panel, ctx) {
       panel.classList.add("ces-ag-panel-enhanced");
+      _syncModelList(panel);
       _bindPnl(panel);
       var mk = function (t, c, p) {
         var e = doc.createElement(t);
@@ -1253,6 +1323,7 @@
 
       var row = mk("div", "ces-ag-effort-row");
       row.setAttribute("data-ces-effort-row", "true");
+      // Explicit visibility marker: keeps the 5-level section visible under Orchestrator Auto planners
       row.setAttribute("data-row-hidden", "false");
       var head = mk("div", "ces-ag-effort-head");
       var title = mk("span", "ces-ag-effort-title");
@@ -1371,6 +1442,7 @@
           var lp = ctx && _isOrch(effModel) ? _resOrch(ctx) : null;
           if (!ctx || !_isOrch(effModel) || (lp && lp.opt && lp.opt.value === _orchPlanOvr.value)) _orchPlanOvr = null;
         }
+        _pruneStaleTrigLabels(!ctx);
         var panel = findAntigravityPanel(doc);
         if (!panel) {
           activeSection || activePanel ? _unmntSec() : _setReady(false);
@@ -1378,6 +1450,7 @@
           return;
         }
         if (!_hasValidCtx(ctx)) {
+          _pruneStaleTrigLabels(true);
           activeSection || activePanel ? _unmntSec() : _setReady(false);
           return;
         }
@@ -1385,6 +1458,7 @@
           _unmntSec();
           _mntSec(panel, ctx);
         } else {
+          _syncModelList(panel);
           _setTxt(activeSection.querySelector(".ces-ag-effort-title"), resolveEffortTitle(doc, win));
           activeMount && activeMount.refresh && activeMount.refresh();
         }

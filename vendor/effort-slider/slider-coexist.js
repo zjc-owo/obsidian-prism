@@ -247,17 +247,19 @@
 
     function clrTint(doc) {
       if (!doc) return;
-      for (const sp of qa(doc, '[data-ces-part="trigger-effort"], [data-ces-eff-label], [data-ces-orch-eff-label], [data-testid="model-selector-trigger"] span[style]')) {
+      for (const sp of qa(doc, '[data-ces-part="trigger-effort"], [data-ces-eff-label], [data-ces-orch-eff-label], [data-ces-eff-src], [data-testid="model-selector-trigger"] span[style]')) {
         if (sp.style) sp.style.color = sp.style.opacity = sp.style.fontWeight = '';
         ra(sp, 'data-ces-part');
         ra(sp, 'data-ces-eff-label');
         ra(sp, 'data-ces-orch-eff-label');
+        ra(sp, 'data-ces-eff-src');
       }
       for (const p of qa(doc, '.ces-ag-panel-enhanced')) p.classList?.remove?.('ces-ag-panel-enhanced');
       for (const attr of [
         'data-ces-model-selected',
         'data-ag-ui-model-row',
         'data-ag-ui-effort-group-row',
+        'data-ag-ui-model-list',
         'data-ag-cs-effort-submenu',
         'data-ag-cs-model-submenu',
         'data-ag-cs-orch-l2',
