@@ -146,8 +146,8 @@
     var allCls = _getIconClasses(sp, svg);
     var dataIcon = String((svg && svg.getAttribute && svg.getAttribute("data-icon")) || "").toLowerCase();
     if (allCls.indexOf("chevron") >= 0 || dataIcon.indexOf("chevron") >= 0) return "chevron";
-    if (/\blucide-check\b/.test(allCls) || dataIcon === "check") return "check";
-    if (/\blucide-(?!check\b|chevron)[a-z0-9-]+/.test(allCls)) return "other";
+    if (/\blucide-check(?![\w-])/.test(allCls) || dataIcon === "check") return "check";
+    if (/\blucide-(?!check(?![\w-])|chevron)[a-z0-9-]+/.test(allCls)) return "other";
     if (dataIcon && dataIcon !== "check" && dataIcon.indexOf("chevron") < 0) return "other";
     if (/\b(?:lock|warn|warning|alert|error|info|external|link|shield|star|sparkle|crown|badge|ban|prohibit)\b/.test(allCls)) return "other";
     var hasHoverHide = allCls.indexOf("group-hover:hidden") >= 0 || allCls.indexOf("group-focus:hidden") >= 0;
@@ -179,7 +179,7 @@
     var svg = _getIconSvg(sp);
     if (!svg) return false;
     var allCls = _getIconClasses(sp, svg);
-    if (/\blucide-(?!check\b|chevron)[a-z0-9-]+/.test(allCls)) return false;
+    if (/\blucide-(?!check(?![\w-])|chevron)[a-z0-9-]+/.test(allCls)) return false;
     if (/\b(?:lock|warn|warning|alert|error|info|external|link|shield|star|sparkle|crown|badge|ban|prohibit)\b/.test(allCls)) return false;
     var shapes = _getSvgShapes(svg);
     if (shapes.length !== 1) return false;

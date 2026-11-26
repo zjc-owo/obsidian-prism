@@ -1253,6 +1253,18 @@ test('JS row icon tagging marks real live-DOM trailing check/chevron spans robus
   unknownSingleRow.appendChild(unkContent);
   unknownSingleRow.appendChild(unkCustom);
 
+  // Compound lucide-check-* / lucide-circle-check* classes must classify as "other" (never misclassified as check)
+  const lucideCompoundRow = new env.MiniEl('div', { role: 'menuitem', 'data-testid': 'model-selector-item', class: 'agy-overlay-item group' });
+  lucideCompoundRow.appendChild(new env.MiniEl('span', {}, 'Gemini 4 Neon High'));
+  const lucideCircleCheck = mkSvgSpan('flex shrink-0 pl-1', 'M22 11.08V12', { viewBox: '0 0 24 24', svgClass: 'lucide lucide-circle-check' });
+  const lucideCheckCircle = mkSvgSpan('flex shrink-0 pl-1', 'M22 11.08V12', { viewBox: '0 0 24 24', svgClass: 'lucide lucide-check-circle' });
+  const lucideCheckCheck = mkSvgSpan('flex shrink-0 pl-1', 'M18 6 7 17', { viewBox: '0 0 24 24', svgClass: 'lucide lucide-check-check' });
+  const lucideCircleCheckBig = mkSvgSpan('flex shrink-0 pl-1', 'M21.8 10A10', { viewBox: '0 0 24 24', svgClass: 'lucide lucide-circle-check-big' });
+  lucideCompoundRow.appendChild(lucideCircleCheck);
+  lucideCompoundRow.appendChild(lucideCheckCircle);
+  lucideCompoundRow.appendChild(lucideCheckCheck);
+  lucideCompoundRow.appendChild(lucideCircleCheckBig);
+
   // L2 submenu with a direct <svg> chevron child (not wrapped in <span>)
   const l2Menu = new env.MiniEl('div', { role: 'menu' });
   const l2DirectSvgRow = new env.MiniEl('div', { role: 'menuitem', 'aria-haspopup': 'menu', 'data-model-base': 'Claude Opus 5.5' });
@@ -1271,6 +1283,7 @@ test('JS row icon tagging marks real live-DOM trailing check/chevron spans robus
   listWrap.appendChild(warnRow);
   listWrap.appendChild(extLinkRow);
   listWrap.appendChild(unknownSingleRow);
+  listWrap.appendChild(lucideCompoundRow);
   panel.appendChild(listWrap);
   panel.__reactFiber$test = { memoizedProps: { value: selectorCtx }, return: null };
   env.body.appendChild(panel);
@@ -1303,6 +1316,15 @@ test('JS row icon tagging marks real live-DOM trailing check/chevron spans robus
   assert.equal(matExt.hasAttribute('data-ag-ui-row-check'), false, 'Material external-link on selected single row must NOT be dyed as check');
   assert.equal(matExt.hasAttribute('data-ag-ui-row-chevron'), false, 'Material external-link must NOT be hidden as chevron');
   assert.equal(extLinkRow.hasAttribute('data-ag-ui-row-check'), false, 'Selected row with only external-link must fall back to ::after check');
+  for (const [name, el] of [
+    ['lucide-circle-check', lucideCircleCheck],
+    ['lucide-check-circle', lucideCheckCircle],
+    ['lucide-check-check', lucideCheckCheck],
+    ['lucide-circle-check-big', lucideCircleCheckBig],
+  ]) {
+    assert.equal(el.hasAttribute('data-ag-ui-row-check'), false, `${name} must NOT be misclassified as row check`);
+    assert.equal(el.hasAttribute('data-ag-ui-row-chevron'), false, `${name} must NOT be misclassified as row chevron`);
+  }
 
   // 5) Orchestrator with 1 recognized check + 1 unrecognized span -> position assigns both when selected
   selectedModel = OPT.orch;
