@@ -1309,10 +1309,11 @@
     const win = (doc?.defaultView) || (typeof window !== 'undefined' ? window : null);
     let hostSleep = false;
     let inspectState = null;
-    let wb = false;
     const WB = 'data-ag-cs-win-blur';
     const PM = 'data-ag-prism-mode';
     const isDocHidden = () => !!(doc?.hidden);
+    const hasDocFocus = () => isFn(doc?.hasFocus);
+    let wb = hasDocFocus() ? !doc.hasFocus() : false;
     const isAttrB = () => {
       const root = doc?.documentElement;
       if (!root) return false;
@@ -1321,8 +1322,19 @@
       if (val === '0') return false;
       return Boolean(isFn(root.hasAttribute) && root.hasAttribute(WB));
     };
-    const isWindowBlurred = () => isDocHidden() || isAttrB() || wb ||
-      (isFn(doc?.hasFocus) && !doc.hasFocus());
+    const syncFocusLatch = () => {
+      if (isDocHidden()) return;
+      if (hasDocFocus()) {
+        if (doc.hasFocus()) wb = false;
+      } else if (!isAttrB()) {
+        wb = false;
+      }
+    };
+    const isWindowBlurred = () => {
+      if (isDocHidden()) return true;
+      if (hasDocFocus()) return !doc.hasFocus() || wb;
+      return isAttrB() || wb;
+    };
     const isHostSleeping = () => {
       if (hostSleep) return true;
       const root = doc?.documentElement;
@@ -4341,6 +4353,7 @@
       ) || !!reboundTm;
     const syncPwr = () => {
       if (disposed) return;
+      syncFocusLatch();
       if (isHostDetached() || parked) {
         syncHeartbeat();
         reclaimStageVram();
@@ -4468,6 +4481,7 @@
     }
 
     function markActivity() {
+      syncFocusLatch();
       const blurred = isWindowBlurred();
       if (!blurred) lastActivityAt = nowMs();
       if (dozing && !isHostSleeping() && !blurred) wakeUp();
@@ -4905,12 +4919,12 @@
     }
     const onVisibilityChange = () => {
       if (disposed) return;
-      syncHeartbeat();
-      if (isVramSleepState()) {
-        reclaimStageVram();
-      } else if (!isWindowBlurred()) {
-        renderAllFrames();
+      if (!isDocHidden()) {
+        syncPwr();
+        return;
       }
+      syncHeartbeat();
+      if (isVramSleepState()) reclaimStageVram();
     };
     if (doc && isFn(doc.addEventListener)) {
       doc.addEventListener('visibilitychange', onVisibilityChange);

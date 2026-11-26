@@ -367,6 +367,7 @@
       expirableClasses.clear();
       errorObserver?.disconnect();
       errorObserver = null;
+      errorObserverActive = false;
       runBaselineErrs.clear();
       wasRunning = false;
       runStartAt = 0;
@@ -1073,10 +1074,11 @@
     // Historical banners are carried forward from the last idle sync until they change.
     const runBaselineErrs = new Map();
     let errorObserver = null;
+    let errorObserverActive = false;
     const isVisibleErrNode = (el) => {
       if (!el || el.hidden === true || !isConn(el)) return false;
       const st = el.style;
-      if (st && (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0')) return false;
+      if (st && (st.display === 'none' || st.visibility === 'hidden' || st.visibility === 'collapse' || st.opacity === '0')) return false;
       if (closestOf(el, '[hidden], .hidden')) return false;
       if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
       return true;
@@ -1138,9 +1140,32 @@
       }
     };
     const snapshotIdleErrors = (visible) => {
+      if (visible.size === 0) {
+        if (errorObserverActive) {
+          errorObserver?.disconnect();
+          errorObserverActive = false;
+        }
+        runBaselineErrs.clear();
+        return;
+      }
+      const pending = errorObserverActive ? errorObserver?.takeRecords?.() : null;
+      if (pending && pending.length) trackErrorEdges(pending);
+      if (
+        runBaselineErrs.size === visible.size &&
+        (errorObserverActive || typeof MutationObserver !== 'function')
+      ) {
+        let same = true;
+        for (const [banner, sig] of visible) {
+          if (!runBaselineErrs.has(banner) || runBaselineErrs.get(banner) !== sig) {
+            same = false;
+            break;
+          }
+        }
+        if (same) return;
+      }
       errorObserver?.disconnect();
+      errorObserverActive = false;
       runBaselineErrs.clear();
-      if (visible.size === 0) return;
       const watchNodes = new Set();
       for (const [banner, sig] of visible) {
         runBaselineErrs.set(banner, sig);
@@ -1158,6 +1183,7 @@
           childList: true, subtree: isBanner, characterData: isBanner, characterDataOldValue: isBanner,
         });
       }
+      errorObserverActive = true;
     };
 
     const syncHeroCCaustics = (measuredHeaders) => {

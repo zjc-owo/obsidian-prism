@@ -1434,6 +1434,7 @@ test('Config refresh budgets cover a small fixture and full config with the larg
     else process.env.LC_ALL = originalLocale;
   }
   // Measured 6,234 B for auto with ja and the en fallback.
+  // Keep 6,600 B as the Batch 1 ratchet; raise it deliberately when later batches add config keys or locale entries.
   assert.ok(largest < 6_600, `Full config refresh exceeds budget: ${largest} B`);
 });
 
@@ -1534,8 +1535,10 @@ test('ui-runtime pointermove respects real document.hasFocus(), hidden, drag, 25
   const realEnv = createRuntimeHarness({ hasFocus: true });
   realEnv.doc.defaultView = realEnv.sandbox;
   let mountedStage = null;
+  let mountedHostEl = null;
   realEnv.sandbox.__agDualMascotRig = {
     mountDualMascotStage: (hostEl, initState) => {
+      mountedHostEl = hostEl;
       mountedStage = rig.mountDualMascotStage(hostEl, { ...initState, reducedMotion: false, miniPileEnabled: false });
       return mountedStage;
     },
@@ -1543,7 +1546,7 @@ test('ui-runtime pointermove respects real document.hasFocus(), hidden, drag, 25
   const rp = realEnv.makePane('pane-real-rig', 'Gemini 4 Neon (High)');
   realEnv.body.appendChild(rp.tilingPane);
   vm.runInContext(expr, realEnv.sandbox);
-  assert.ok(mountedStage, 'Real dual-mascot-rig must mount inside ui-runtime');
+  assert.ok(mountedStage && mountedHostEl, 'Real dual-mascot-rig must mount inside ui-runtime');
   try {
     mountedStage.triggerDemo('doze');
     assert.equal(mountedStage.getLayoutSnapshot().dozing, true, 'Mascot enters dozing state');
@@ -1556,15 +1559,17 @@ test('ui-runtime pointermove respects real document.hasFocus(), hidden, drag, 25
     assert.equal(mountedStage.getLayoutSnapshot().perf.timerIntervalMs, 0, 'Blurred mascot must pause heartbeat to 0fps');
     assert.equal(mountedStage.getLayoutSnapshot().dozing, true);
 
-    // Move mouse over blurred window repeatedly -> must stay dozing & 0fps!
+    // Move mouse over blurred window & directly hover the mascot host -> UI blur clears, rig stays dozing at 0fps
     for (let i = 0; i < 5; i++) {
       realEnv.advanceNow(500);
       for (const fn of realEnv.winListeners.get('pointermove') || []) fn({ clientX: 100 + i * 20, clientY: 150 });
     }
+    mountedHostEl.dispatch('pointerenter', { clientX: 180, clientY: 150 });
+    mountedHostEl.dispatch('pointermove', { clientX: 184, clientY: 150 });
     const stillBlurSnap = mountedStage.getLayoutSnapshot();
     assert.equal(realEnv.html.getAttribute('data-ag-cs-win-blur'), null, 'Blurred pointermove must clear the sidebar animation pause');
-    assert.equal(stillBlurSnap.dozing, true, 'Blurred pointermove must NOT wake dozing mascot');
-    assert.equal(stillBlurSnap.perf.timerIntervalMs, 0, 'Blurred pointermove must NOT restore mascot heartbeat');
+    assert.equal(stillBlurSnap.dozing, true, 'Blurred pointermove and hover must NOT wake dozing mascot');
+    assert.equal(stillBlurSnap.perf.timerIntervalMs, 0, 'Blurred pointermove and hover must NOT restore mascot heartbeat');
     assert.equal(stillBlurSnap.perf.timerPaused, true);
 
     realEnv.doc.hidden = true;
@@ -1588,14 +1593,317 @@ test('ui-runtime pointermove respects real document.hasFocus(), hidden, drag, 25
   }
 });
 
+function createRealRigFocusEnv({ withHasFocus = true, initialFocused = true } = {}) {
+  let focused = initialFocused;
+  const winListeners = new Map();
+  const docListeners = new Map();
+  const htmlAttrs = new Map();
+  let moCb = null;
+
+  const mockHtml = {
+    getAttribute: (k) => (htmlAttrs.has(k) ? htmlAttrs.get(k) : null),
+    hasAttribute: (k) => htmlAttrs.has(k),
+    setAttribute(k, v) {
+      htmlAttrs.set(k, String(v));
+      if (moCb) moCb([{ type: 'attributes', attributeName: k }]);
+    },
+    removeAttribute(k) {
+      htmlAttrs.delete(k);
+      if (moCb) moCb([{ type: 'attributes', attributeName: k }]);
+    },
+  };
+
+  const mockWin = {
+    devicePixelRatio: 1,
+    matchMedia: () => ({ matches: false }),
+    MutationObserver: class {
+      constructor(cb) { moCb = cb; }
+      observe() {}
+      disconnect() { moCb = null; }
+    },
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, new Set());
+      winListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) { winListeners.get(type)?.delete(fn); },
+    dispatch(type, evt = {}) {
+      for (const fn of [...(winListeners.get(type) || [])]) fn({ type, ...evt });
+    },
+  };
+
+  const makeCtx = () => ({
+    imageSmoothingEnabled: false,
+    fillStyle: '',
+    save() {}, restore() {}, setTransform() {}, clearRect() {},
+    beginPath() {}, rect() {}, clip() {}, translate() {}, scale() {}, rotate() {},
+    fillRect() {}, drawImage() {},
+  });
+
+  const makeEl = (tag, docRef) => {
+    const attrs = new Map();
+    const listeners = new Map();
+    const children = [];
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      ownerDocument: docRef,
+      parentNode: null,
+      isConnected: true,
+      clientWidth: 720,
+      width: 96,
+      height: 84,
+      className: '',
+      dataset: {},
+      style: { display: '', zIndex: '', transform: '', transition: '', cursor: '', pointerEvents: '' },
+      children,
+      get firstChild() { return children[0] || null; },
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      hasAttribute(k) { return attrs.has(k); },
+      removeAttribute(k) { attrs.delete(k); },
+      appendChild(c) { c.parentNode = el; children.push(c); return c; },
+      removeChild(c) { const i = children.indexOf(c); if (i >= 0) children.splice(i, 1); return c; },
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 720, bottom: 84, width: 720, height: 84 }),
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type).add(fn);
+      },
+      removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+      dispatch(type, evt = {}) {
+        for (const fn of [...(listeners.get(type) || [])]) fn({ type, ...evt });
+      },
+      getContext: (kind) => (kind === '2d' ? makeCtx() : null),
+    };
+    return el;
+  };
+
+  const mockDoc = {
+    hidden: false,
+    documentElement: mockHtml,
+    defaultView: mockWin,
+    createElement(tag) { return makeEl(tag, mockDoc); },
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, new Set());
+      docListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) { docListeners.get(type)?.delete(fn); },
+    dispatch(type, evt = {}) {
+      for (const fn of [...(docListeners.get(type) || [])]) fn({ type, ...evt });
+    },
+  };
+  if (withHasFocus) {
+    mockDoc.hasFocus = () => focused;
+  }
+
+  const rig = require(path.join(ROOT, 'dual-mascot-rig.js'));
+  const hostEl = mockDoc.createElement('div');
+  const stage = rig.mountDualMascotStage(hostEl, {
+    camp: 'gemini',
+    streaming: false,
+    miniPileEnabled: false,
+    reducedMotion: false,
+  });
+
+  return {
+    stage,
+    hostEl,
+    mockDoc,
+    mockHtml,
+    mockWin,
+    setFocused: (v) => { focused = Boolean(v); },
+  };
+}
+
+test('dual-mascot-rig focus latch wb reconciles across missing focus events, no-hasFocus fallback, focus/blur-attr race, initial unfocused mount + visibilitychange, and stays dozing on unfocused hover', () => {
+  // 1) Real focus restored (doc.hasFocus() === true) WITHOUT window.focus event:
+  //    syncPowerState, MutationObserver blur-attr removal, and host hover/markActivity must all clear wb and wake mascot.
+  {
+    const env = createRealRigFocusEnv({ withHasFocus: true, initialFocused: true });
+    try {
+      // 1a) syncPowerState path (e.g. clearWinBlur -> syncPowerState)
+      env.stage.triggerDemo('doze');
+      env.setFocused(false);
+      env.mockWin.dispatch('blur');
+      env.mockHtml.setAttribute('data-ag-cs-win-blur', '1');
+      assert.equal(env.stage.getLayoutSnapshot().dozing, true);
+      assert.equal(env.stage.getLayoutSnapshot().perf.timerIntervalMs, 0);
+
+      env.setFocused(true); // no window.focus dispatched
+      env.stage.syncPowerState();
+      let snap = env.stage.getLayoutSnapshot();
+      assert.equal(snap.dozing, false, 'syncPowerState must reset wb and wake mascot when doc.hasFocus() is true');
+      assert.equal(snap.perf.timerIntervalMs, 100);
+      assert.equal(snap.perf.timerPaused, false);
+
+      // 1b) MutationObserver removal of data-ag-cs-win-blur path
+      env.stage.triggerDemo('doze');
+      env.setFocused(false);
+      env.mockWin.dispatch('blur');
+      env.mockHtml.setAttribute('data-ag-cs-win-blur', '1');
+      assert.equal(env.stage.getLayoutSnapshot().perf.timerIntervalMs, 0);
+
+      env.setFocused(true); // no window.focus dispatched
+      env.mockHtml.removeAttribute('data-ag-cs-win-blur');
+      snap = env.stage.getLayoutSnapshot();
+      assert.equal(snap.dozing, false, 'MutationObserver blur-attr removal must reset wb when doc.hasFocus() is true');
+      assert.equal(snap.perf.timerIntervalMs, 100);
+      assert.equal(snap.perf.timerPaused, false);
+
+      // 1c) markActivity / onApproach path (host pointerenter)
+      env.stage.triggerDemo('doze');
+      env.setFocused(false);
+      env.mockWin.dispatch('blur');
+      assert.equal(env.stage.getLayoutSnapshot().perf.timerIntervalMs, 0);
+
+      env.setFocused(true); // no window.focus dispatched
+      env.hostEl.dispatch('pointerenter');
+      snap = env.stage.getLayoutSnapshot();
+      assert.equal(snap.dozing, false, 'onApproach / markActivity must reset wb when doc.hasFocus() is true');
+      assert.equal(snap.perf.timerIntervalMs, 100);
+      assert.equal(snap.perf.timerPaused, false);
+    } finally {
+      env.stage.dispose();
+    }
+  }
+
+  // 2) Environment without doc.hasFocus: falls back to !isAttrB() so onWBlur does not permanently trap the mascot
+  {
+    const env = createRealRigFocusEnv({ withHasFocus: false });
+    try {
+      assert.equal(env.mockDoc.hasFocus, undefined);
+      assert.equal(env.stage.getLayoutSnapshot().perf.timerIntervalMs, 100);
+
+      env.stage.triggerDemo('doze');
+      env.mockWin.dispatch('blur');
+      env.mockHtml.setAttribute('data-ag-cs-win-blur', '1');
+      assert.equal(env.stage.getLayoutSnapshot().dozing, true);
+      assert.equal(env.stage.getLayoutSnapshot().perf.timerIntervalMs, 0);
+
+      // While blur attr is still present, hover/syncPowerState must stay dozing at 0Hz
+      env.hostEl.dispatch('pointerenter');
+      env.stage.syncPowerState();
+      assert.equal(env.stage.getLayoutSnapshot().dozing, true);
+      assert.equal(env.stage.getLayoutSnapshot().perf.timerIntervalMs, 0);
+
+      // Removing blur attr without window.focus must reset wb and wake mascot
+      env.mockHtml.removeAttribute('data-ag-cs-win-blur');
+      let snap = env.stage.getLayoutSnapshot();
+      assert.equal(snap.dozing, false, 'No-hasFocus fallback must reset wb when blur attr is removed');
+      assert.equal(snap.perf.timerIntervalMs, 100);
+      assert.equal(snap.perf.timerPaused, false);
+
+      // After onWBlur with no blur attr set, markActivity / onApproach also clears wb
+      env.stage.triggerDemo('doze');
+      env.mockWin.dispatch('blur');
+      assert.equal(env.stage.getLayoutSnapshot().perf.timerIntervalMs, 0);
+      env.hostEl.dispatch('pointermove');
+      snap = env.stage.getLayoutSnapshot();
+      assert.equal(snap.dozing, false, 'No-hasFocus markActivity must reset wb when blur attr is absent');
+      assert.equal(snap.perf.timerIntervalMs, 100);
+      assert.equal(snap.perf.timerPaused, false);
+    } finally {
+      env.stage.dispose();
+    }
+  }
+
+  // 3) Race: native focus fired (and doc.hasFocus() === true) while data-ag-cs-win-blur="1" has not cleared yet
+  {
+    const env = createRealRigFocusEnv({ withHasFocus: true, initialFocused: true });
+    try {
+      env.stage.triggerDemo('doze');
+      env.setFocused(false);
+      env.mockWin.dispatch('blur');
+      env.mockHtml.setAttribute('data-ag-cs-win-blur', '1');
+      assert.equal(env.stage.getLayoutSnapshot().dozing, true);
+      assert.equal(env.stage.getLayoutSnapshot().perf.timerIntervalMs, 0);
+
+      // Native focus arrives before ui-runtime clears data-ag-cs-win-blur
+      env.setFocused(true);
+      env.mockWin.dispatch('focus');
+      assert.equal(env.mockHtml.getAttribute('data-ag-cs-win-blur'), '1');
+      const snap = env.stage.getLayoutSnapshot();
+      assert.equal(snap.dozing, false, 'Native focus with doc.hasFocus()===true must wake mascot even if blur attr is still set');
+      assert.equal(snap.perf.timerIntervalMs, 100);
+      assert.equal(snap.perf.timerPaused, false);
+    } finally {
+      env.stage.dispose();
+    }
+  }
+
+  // 4) Initial mount while already unfocused (!doc.hasFocus()) + visibilitychange delegates to syncPwr()
+  {
+    const env = createRealRigFocusEnv({ withHasFocus: true, initialFocused: false });
+    try {
+      // Initial wb must be true from !doc.hasFocus() even without window.blur or blur attr
+      let snap = env.stage.getLayoutSnapshot();
+      assert.equal(snap.perf.timerIntervalMs, 0, 'Unfocused initial mount must start paused at 0Hz');
+      assert.equal(snap.perf.timerPaused, true);
+
+      env.stage.triggerDemo('doze');
+      env.mockDoc.hidden = true;
+      env.mockDoc.dispatch('visibilitychange');
+      assert.equal(env.stage.getLayoutSnapshot().perf.timerIntervalMs, 0);
+
+      // Document becomes visible while still unfocused -> stays dozing at 0Hz
+      env.mockDoc.hidden = false;
+      env.mockDoc.dispatch('visibilitychange');
+      snap = env.stage.getLayoutSnapshot();
+      assert.equal(snap.dozing, true, 'Visible transition while still unfocused must stay dozing');
+      assert.equal(snap.perf.timerIntervalMs, 0);
+      assert.equal(snap.perf.timerPaused, true);
+
+      // Document regains real focus without window.focus and transitions hidden -> visible -> wakes via syncPwr()
+      env.mockDoc.hidden = true;
+      env.mockDoc.dispatch('visibilitychange');
+      env.setFocused(true);
+      env.mockDoc.hidden = false;
+      env.mockDoc.dispatch('visibilitychange');
+      snap = env.stage.getLayoutSnapshot();
+      assert.equal(snap.dozing, false, 'visibilitychange to visible with doc.hasFocus()===true must clear wb and wake mascot');
+      assert.equal(snap.perf.timerIntervalMs, 100);
+      assert.equal(snap.perf.timerPaused, false);
+    } finally {
+      env.stage.dispose();
+    }
+  }
+
+  // 5) Regression: unfocused hover on mascot host keeps mascot dozing at 0Hz even after blur attr clears
+  {
+    const env = createRealRigFocusEnv({ withHasFocus: true, initialFocused: true });
+    try {
+      env.stage.triggerDemo('doze');
+      env.setFocused(false);
+      env.mockWin.dispatch('blur');
+      env.mockHtml.setAttribute('data-ag-cs-win-blur', '1');
+      assert.equal(env.stage.getLayoutSnapshot().dozing, true);
+      assert.equal(env.stage.getLayoutSnapshot().perf.timerIntervalMs, 0);
+
+      // Shared UI clears blur attr on pointermove, and pointer hovers mascot stage directly
+      env.mockHtml.removeAttribute('data-ag-cs-win-blur');
+      env.hostEl.dispatch('pointerenter');
+      env.hostEl.dispatch('pointermove');
+      env.stage.notify('activity');
+
+      const snap = env.stage.getLayoutSnapshot();
+      assert.equal(env.mockHtml.getAttribute('data-ag-cs-win-blur'), null);
+      assert.equal(snap.dozing, true, 'Hovering mascot in an unfocused window must keep mascot dozing');
+      assert.equal(snap.perf.timerIntervalMs, 0, 'Hovering mascot in an unfocused window must not resume heartbeat');
+      assert.equal(snap.perf.timerPaused, true);
+    } finally {
+      env.stage.dispose();
+    }
+  }
+});
+
 test('stream-choreography emits streamDone({ error: true }) for legacy error selectors and reused banners without stale pollution, while ignoring hidden/subagent errors', () => {
   const env = createRuntimeHarness();
   const events = [];
   const observedErrors = new Map();
   const queuedErrorRecords = [];
+  let observeCalls = 0;
+  let disconnectCalls = 0;
   env.sandbox.MutationObserver = class {
-    observe(node, options) { observedErrors.set(node, options); }
-    disconnect() { observedErrors.clear(); queuedErrorRecords.length = 0; }
+    observe(node, options) { observeCalls++; observedErrors.set(node, options); }
+    disconnect() { disconnectCalls++; observedErrors.clear(); queuedErrorRecords.length = 0; }
     takeRecords() { return queuedErrorRecords.splice(0); }
   };
   let running = false;
@@ -1763,6 +2071,47 @@ test('stream-choreography emits streamDone({ error: true }) for legacy error sel
   conv.hidden = false;
   hiddenPaneErr.hidden = false;
   ctl.syncHeroCCaustics([]);
+  assert.ok(observedErrors.size > 0);
+
+  // 5) Idle syncs with unchanged historical error banners skip disconnect and re-observe
+  const obsBeforeIdle = observeCalls;
+  const discBeforeIdle = disconnectCalls;
+  ctl.syncHeroCCaustics([]);
+  ctl.syncHeroCCaustics([]);
+  assert.equal(disconnectCalls, discBeforeIdle, 'Unchanged idle historical banners must skip errorObserver.disconnect()');
+  assert.equal(observeCalls, obsBeforeIdle, 'Unchanged idle historical banners must skip errorObserver.observe()');
+  hiddenPaneErr.remove();
+  ctl.syncHeroCCaustics([]);
+  assert.equal(observedErrors.size, 0, 'Removing all banners must disconnect errorObserver');
+
+  // 6) visibility: collapse is treated as invisible by isVisibleErrNode (symmetric with wasHidden)
+  events.length = 0;
+  const collapsedErr = new env.MiniEl('div', { 'data-testid': 'agent-error-banner' }, 'Collapsed error');
+  collapsedErr.style.visibility = 'collapse';
+  conv.appendChild(collapsedErr);
+  running = true;
+  ctl.syncHeroCCaustics([]);
+  env.advanceNow(1000);
+  running = false;
+  ctl.syncHeroCCaustics([]);
+  assert.equal(
+    events.some((e) => e.type === 'streamDone' && e.payload?.error === true),
+    false,
+    'visibility:collapse error banner must be treated as invisible'
+  );
+
+  // Uncollapsing the banner during a run triggers streamDone({ error: true })
+  events.length = 0;
+  running = true;
+  ctl.syncHeroCCaustics([]);
+  collapsedErr.style.visibility = '';
+  env.advanceNow(1000);
+  running = false;
+  ctl.syncHeroCCaustics([]);
+  assert.ok(
+    events.some((e) => e.type === 'streamDone' && e.payload?.error === true),
+    'Revealing a previously visibility:collapse banner must emit streamDone({ error: true })'
+  );
   assert.ok(observedErrors.size > 0);
   ctl.clearTransientTimers();
   assert.equal(observedErrors.size, 0, 'Teardown must release the error observer targets');
