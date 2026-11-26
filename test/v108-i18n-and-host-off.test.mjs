@@ -1133,8 +1133,10 @@ test('Pre-release hardening: Ch1->Ch9 brand-mark slimming, Mascot cleanup select
     'style.css must suppress v2.35.1 orchestrator-picker-effort L3 submenu via data-ag-cs-orch-l3 without :has()'
   );
   assert.ok(
-    upSliderSrc.includes('orchestrator-picker-effort') && upSliderSrc.includes('m.matches(_S_OE)'),
-    'effort-slider _isL3/_sySubs must detect v2.35.1 orchestrator-picker-effort nodes'
+    upSliderSrc.includes('var _OP_E = "orchestrator-picker-effort"') &&
+    upSliderSrc.includes('var _S_OE = \'[data-testid="\' + _OP_E + \'"]\'') &&
+    upSliderSrc.includes('m.matches(_S_OE)'),
+    'effort-slider _isL3/_sySubs must construct _S_OE === \'[data-testid="orchestrator-picker-effort"]\' and detect v2.35.1 orchestrator-picker-effort nodes'
   );
 });
 

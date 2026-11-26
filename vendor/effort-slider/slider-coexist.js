@@ -247,9 +247,11 @@
 
     function clrTint(doc) {
       if (!doc) return;
-      for (const sp of qa(doc, '[data-ces-part="trigger-effort"], [data-testid="model-selector-trigger"] span[style]')) {
+      for (const sp of qa(doc, '[data-ces-part="trigger-effort"], [data-ces-eff-label], [data-ces-orch-eff-label], [data-testid="model-selector-trigger"] span[style]')) {
         if (sp.style) sp.style.color = sp.style.opacity = sp.style.fontWeight = '';
         ra(sp, 'data-ces-part');
+        ra(sp, 'data-ces-eff-label');
+        ra(sp, 'data-ces-orch-eff-label');
       }
       for (const p of qa(doc, '.ces-ag-panel-enhanced')) p.classList?.remove?.('ces-ag-panel-enhanced');
       for (const attr of [

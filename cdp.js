@@ -12164,6 +12164,8 @@ const REMOVE_EXPRESSION = `(() => {
     'data-ag-cs-orch-l3',
     'data-ces-orch-row',
     'data-ces-model-selected',
+    'data-ces-eff-label',
+    'data-ces-orch-eff-label',
     'data-ag-cs-row-running',
     'data-ag-row-stagger',
     'data-ces-orch-b',

@@ -147,6 +147,7 @@ test('GLSL minifyGlsl preserves preprocessor directives, interfaces, structs, sw
       }
     });
   }
+  // Threshold lowered from 12000 -> 6000 after crystal-prism-core.js (3 shaders) was retired in Direction A Batch 2, leaving vial-core.js (2 shaders)
   assert.ok(totalRawBytes - totalMinBytes > 6000, `Expected significant GLSL size reduction, got ${totalRawBytes} -> ${totalMinBytes}`);
 });
 
@@ -846,8 +847,8 @@ test('Main bundle budget <= 704,000 B (< 690 KiB / 706,560 B CI hard limit), sid
     'Compiled style.css must retain data-ces-slider-ready=1 gated effort submenu suppression without :has()'
   );
   assert.ok(
-    injectedCss.includes('html[data-ces-slider-ready="1"] [data-ag-ui-effort-group-row="1"]>.group-hover'),
-    'Compiled style.css must retain data-ces-slider-ready=1 gated menuitem group-hover suppression without :has()'
+    injectedCss.includes('html[data-ces-slider-ready="1"] [data-ag-ui-effort-group-row="1"]>.group-hover\\:hidden{display:flex'),
+    'Compiled style.css must keep .group-hover\\:hidden visible (display:flex) on effort-group rows while slider-ready=1 without :has()'
   );
   assert.equal(injectedCss.includes(':has('), false, 'Compiled bundle CSS must contain 0 :has() selectors');
   assert.equal(injectedCss.includes('.ces-set-head'), false, 'Dead .ces-set* settings modal CSS must remain stripped');

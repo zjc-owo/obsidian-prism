@@ -656,6 +656,218 @@ test('Segmented UI interaction: unsupported slots disabled, switching keeps menu
   obs2.stop();
 });
 
+test('unmount cleanup strips panel/row attrs when Fiber ctx becomes invalid while panel stays open', () => {
+  const env = createMiniDom({ lang: 'zh-CN' });
+  const OPT = {
+    orch: { label: 'Orchestrator (Opus 5.5)', modelId: 'orch', value: 10 },
+    neonMed: { label: 'Gemini 4 Neon (Medium)', modelId: 'neon-m', value: 20 },
+    neonHigh: { label: 'Gemini 4 Neon (High)', modelId: 'neon-h', value: 21 },
+  };
+  const effIdx = new Map([
+    ['Gemini 4 Neon', new Map([['medium', OPT.neonMed], ['high', OPT.neonHigh]])],
+  ]);
+  const selectorCtx = {
+    effortIndex: effIdx,
+    modelOptions: [OPT.orch, OPT.neonMed, OPT.neonHigh],
+    selectedModel: OPT.neonHigh,
+  };
+  const panel = new env.MiniEl('div', { 'data-testid': 'model-selector-panel', role: 'menu' });
+  const neonRow = new env.MiniEl('div', { role: 'menuitem' });
+  neonRow.appendChild(new env.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': 'Gemini 4 Neon' }, 'Gemini 4 Neon'));
+  neonRow.appendChild(new env.MiniEl('span', {}, 'High'));
+  panel.appendChild(neonRow);
+  panel.__reactFiber$test = { memoizedProps: { value: selectorCtx }, return: null };
+  env.body.appendChild(panel);
+
+  const obs = upstreamClient.installAntigravityObserver({
+    document: env.doc,
+    window: env.win,
+    MutationObserver: env.win.MutationObserver,
+  });
+  assert.equal(env.html.getAttribute('data-ces-slider-ready'), '1');
+  assert.equal(panel.classList.contains('ces-ag-panel-enhanced'), true);
+  assert.equal(neonRow.getAttribute('data-ag-ui-effort-group-row'), '1');
+  assert.equal(neonRow.getAttribute('data-ag-ui-model-row'), '1');
+  assert.equal(neonRow.getAttribute('data-ces-model-selected'), 'true');
+
+  // Panel remains open in DOM, but Fiber ctx becomes invalid (e.g. host re-render / schema shift)
+  panel.__reactFiber$test = null;
+  obs.rescan();
+
+  assert.equal(env.html.hasAttribute('data-ces-slider-ready'), false, 'data-ces-slider-ready must clear when ctx invalid');
+  assert.equal(panel.querySelector('.ces-ag-section'), null, '.ces-ag-section must unmount');
+  assert.equal(panel.classList.contains('ces-ag-panel-enhanced'), false, 'ces-ag-panel-enhanced must clear');
+  assert.equal(panel.hasAttribute('data-ces-orch-tunable'), false);
+  assert.equal(neonRow.hasAttribute('data-ag-ui-effort-group-row'), false, 'data-ag-ui-effort-group-row must clear so host chevron returns');
+  assert.equal(neonRow.hasAttribute('data-ag-ui-model-row'), false, 'data-ag-ui-model-row must clear');
+  assert.equal(neonRow.hasAttribute('data-ces-model-selected'), false, 'data-ces-model-selected must clear so checkmark does not linger');
+  obs.stop();
+});
+
+test('trigger presentation-layer effort label keeps host English text node intact across normal, Orchestrator, out-of-range, and language switch', () => {
+  const env = createMiniDom({ lang: 'zh-CN' });
+  const OPT = {
+    orch: { label: 'Orchestrator (Opus 5.5)', modelId: 'orch', value: 10 },
+    opusHigh: { label: 'Claude Opus 5.5 (High)', modelId: 'opus-h', value: 11 },
+    opusMax: { label: 'Claude Opus 5.5 (Max)', modelId: 'opus-x', value: 12 },
+    neonOff: { label: 'Gemini 4 Neon (Off)', modelId: 'neon-o', value: 20 },
+    neonLow: { label: 'Gemini 4 Neon (Low)', modelId: 'neon-l', value: 21 },
+    neonHigh: { label: 'Gemini 4 Neon (High)', modelId: 'neon-h', value: 22 },
+  };
+  const effIdx = new Map([
+    ['Claude Opus 5.5', new Map([['high', OPT.opusHigh], ['max', OPT.opusMax]])],
+    ['Gemini 4 Neon', new Map([['off', OPT.neonOff], ['low', OPT.neonLow], ['high', OPT.neonHigh]])],
+  ]);
+  let selectedModel = OPT.neonHigh;
+  const orchPick = { model: OPT.opusHigh.value, select(v) { orchPick.model = v; } };
+  const selectorCtx = {
+    effortIndex: effIdx,
+    modelOptions: Object.values(OPT),
+    get selectedModel() { return selectedModel; },
+    orchestratorPlanners: [OPT.opusHigh, OPT.opusMax],
+    orchestratorPlannerIndex: effIdx,
+    orchestratorDefaultPlanner: OPT.opusHigh,
+    orchestratorPick: orchPick,
+  };
+  const fiber = { memoizedProps: { value: selectorCtx }, return: null };
+
+  const trig = new env.MiniEl('button', { 'data-testid': 'model-selector-trigger' });
+  const outer = new env.MiniEl('span', { class: 'min-w-0' }, 'Gemini 4 Neon');
+  const effSpan = new env.MiniEl('span', { class: 'opacity-70' }, ' High');
+  outer.appendChild(effSpan);
+  trig.appendChild(outer);
+  trig.__reactFiber$test = fiber;
+  env.body.appendChild(trig);
+
+  const obs = upstreamClient.installAntigravityObserver({
+    document: env.doc,
+    window: env.win,
+    MutationObserver: env.win.MutationObserver,
+  });
+
+  // 1) Normal model: English text node preserved, zh-CN localized attr stamped
+  assert.equal(effSpan.textContent, ' High', 'Host text node must stay English (never overwritten with Chinese)');
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), '高');
+  assert.equal(effSpan.hasAttribute('data-ces-orch-eff-label'), false);
+
+  // 2) Language switch zh-CN -> en -> ja updates presentation attr only
+  env.html.setAttribute('data-ag-cs-lang', 'en');
+  obs.rescan();
+  assert.equal(effSpan.textContent, ' High');
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), 'High');
+
+  env.html.setAttribute('data-ag-cs-lang', 'ja');
+  obs.rescan();
+  assert.equal(effSpan.textContent, ' High');
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), locales.getUiStrings('ja').effortHigh);
+
+  // 3) Out-of-range value ('off') on normal model displays faithful host label
+  env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
+  selectedModel = OPT.neonOff;
+  effSpan.textContent = ' Off';
+  obs.rescan();
+  assert.equal(effSpan.textContent, ' Off');
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), 'Off');
+
+  // 4) Orchestrator with planner-name-only span (' Opus 5.5'): uses data-ces-orch-eff-label so planner name stays visible
+  selectedModel = OPT.orch;
+  outer.firstChild.nodeValue = 'Orchestrator';
+  effSpan.textContent = ' Opus 5.5';
+  obs.rescan();
+  assert.equal(effSpan.textContent, ' Opus 5.5');
+  assert.equal(effSpan.hasAttribute('data-ces-eff-label'), false);
+  assert.equal(effSpan.getAttribute('data-ces-orch-eff-label'), '高');
+
+  // Orchestrator planner switches to Max + language switch to en
+  orchPick.model = OPT.opusMax.value;
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-orch-eff-label'), '极高');
+  env.html.setAttribute('data-ag-cs-lang', 'en');
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-orch-eff-label'), 'Max');
+
+  // 5) Orchestrator with pure-effort span (' Max'): uses data-ces-eff-label
+  env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
+  effSpan.textContent = ' Max';
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), '极高');
+  assert.equal(effSpan.hasAttribute('data-ces-orch-eff-label'), false);
+
+  // 6) Orchestrator with unsplit planner+effort string (' Opus 5.5 Max'): leaves host text untouched (no duplicate suffix)
+  effSpan.textContent = ' Opus 5.5 Max';
+  obs.rescan();
+  assert.equal(effSpan.hasAttribute('data-ces-eff-label'), false);
+  assert.equal(effSpan.hasAttribute('data-ces-orch-eff-label'), false);
+
+  // 7) Teardown clears presentation attributes cleanly
+  effSpan.textContent = ' Opus 5.5';
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-orch-eff-label'), '极高');
+  obs.stop();
+  assert.equal(effSpan.hasAttribute('data-ces-eff-label'), false);
+  assert.equal(effSpan.hasAttribute('data-ces-orch-eff-label'), false);
+});
+
+test('legacy effortMemory JSON (without auto) reads back and restores cleanly', () => {
+  const legacyPayload = JSON.stringify({
+    v: 1,
+    models: { 'Gemini 4 Neon': 'high', 'Claude Opus 5.5': 'low' },
+    orch: { 'Claude Opus 5.5': 'medium' },
+  });
+  const storage = new Map([['ag.prism.effortMemory.v1', legacyPayload]]);
+  const env = createMiniDom({ lang: 'zh-CN', storage });
+  const loaded = effortCore._loadEffMem(env.win);
+  assert.equal(loaded.models.get('Gemini 4 Neon'), 'high');
+  assert.equal(loaded.models.get('Claude Opus 5.5'), 'low');
+  assert.equal(loaded.orch.get('Claude Opus 5.5'), 'medium');
+
+  const OPT = {
+    neonLow: { label: 'Gemini 4 Neon (Low)', modelId: 'neon-l', value: 1 },
+    neonHigh: { label: 'Gemini 4 Neon (High)', modelId: 'neon-h', value: 2 },
+    opusLow: { label: 'Claude Opus 5.5 (Low)', modelId: 'opus-l', value: 3 },
+    opusHigh: { label: 'Claude Opus 5.5 (High)', modelId: 'opus-h', value: 4 },
+  };
+  const effIdx = new Map([
+    ['Gemini 4 Neon', new Map([['low', OPT.neonLow], ['high', OPT.neonHigh]])],
+    ['Claude Opus 5.5', new Map([['low', OPT.opusLow], ['high', OPT.opusHigh]])],
+  ]);
+  let selectedModel = OPT.opusHigh;
+  const panel = new env.MiniEl('div', { 'data-testid': 'model-selector-panel', role: 'menu' });
+  const neonRow = new env.MiniEl('div', { role: 'menuitem' });
+  neonRow.appendChild(new env.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': 'Gemini 4 Neon' }, 'Gemini 4 Neon'));
+  neonRow.appendChild(new env.MiniEl('span', {}, 'Low'));
+  panel.appendChild(neonRow);
+  panel.__reactFiber$test = {
+    memoizedProps: {
+      value: {
+        effortIndex: effIdx,
+        modelOptions: Object.values(OPT),
+        get selectedModel() { return selectedModel; },
+      },
+    },
+    return: {
+      memoizedProps: {
+        modelOptions: Object.values(OPT),
+        get selectedModel() { return selectedModel; },
+        open: true,
+        setIsOpen() {},
+        setSelectedModel(o) { selectedModel = o; },
+      },
+      return: null,
+    },
+  };
+  env.body.appendChild(panel);
+
+  const obs = upstreamClient.installAntigravityObserver({
+    document: env.doc,
+    window: env.win,
+    MutationObserver: env.win.MutationObserver,
+  });
+  neonRow.click();
+  assert.equal(selectedModel, OPT.neonHigh, 'Legacy effortMemory entry must restore Gemini 4 Neon -> High');
+  obs.stop();
+});
+
 test('i18n covers all 8 languages + yue alias across i18n-locales.js, effort-core.js, and Ch1 CH1_RUNTIME_UI_KEYS', () => {
   const keys = ['effortTitle', 'effortAuto', 'effortLow', 'effortMedium', 'effortHigh', 'effortMax', 'effortFixed', 'effortUnsupported'];
   for (const k of keys) {
@@ -755,6 +967,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   }
 
   const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  assert.equal(/\.mock-/.test(css), false, 'Production style.css must not contain any .mock-* class selectors');
   const evalScript = `(() => {
     const style = document.createElement('style');
     style.textContent = ${JSON.stringify(css + '\n*,*::before,*::after{transition:none !important;animation:none !important;}')};
@@ -765,6 +978,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     html.setAttribute('data-ag-cs-palette', 'obsidian');
     html.setAttribute('data-ag-cs-composer', 'on');
     html.setAttribute('data-ag-cs-model-menu', '1');
+    html.setAttribute('data-ces-slider-ready', '1');
 
     const footer = document.createElement('div');
     footer.className = 'agy-composer-footer';
@@ -772,19 +986,38 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     trig.setAttribute('data-testid', 'model-selector-trigger');
     const dot = document.createElement('span');
     dot.className = 'ag-cs-model-glyph';
-    const nameSpan = document.createElement('span');
-    nameSpan.textContent = 'Claude Opus 5.5';
+    const outerSpan = document.createElement('span');
+    outerSpan.className = 'min-w-0';
+    outerSpan.appendChild(document.createTextNode('Claude Opus 5.5'));
     const subSpan = document.createElement('span');
+    subSpan.className = 'opacity-70';
     subSpan.setAttribute('data-ces-part', 'trigger-effort');
-    subSpan.textContent = ' · 高';
-    trig.append(dot, nameSpan, subSpan);
-    footer.appendChild(trig);
+    subSpan.setAttribute('data-ces-eff-label', '高');
+    subSpan.textContent = ' High';
+    outerSpan.appendChild(subSpan);
+    trig.append(dot, outerSpan);
+
+    const orchTrig = document.createElement('button');
+    orchTrig.setAttribute('data-testid', 'model-selector-trigger');
+    const orchOuter = document.createElement('span');
+    orchOuter.className = 'min-w-0';
+    orchOuter.appendChild(document.createTextNode('Orchestrator'));
+    const orchSub = document.createElement('span');
+    orchSub.className = 'opacity-70';
+    orchSub.setAttribute('data-ces-part', 'trigger-effort');
+    orchSub.setAttribute('data-ces-orch-eff-label', '高');
+    orchSub.textContent = ' Opus 5.5';
+    orchOuter.appendChild(orchSub);
+    orchTrig.appendChild(orchOuter);
+
+    footer.append(trig, orchTrig);
     document.body.appendChild(footer);
 
     const ov = document.createElement('div');
     ov.className = 'agy-overlay';
     ov.setAttribute('data-ag-cs-model-overlay', '1');
     const panel = document.createElement('div');
+    panel.className = 'ces-ag-panel-enhanced';
     panel.setAttribute('role', 'menu');
     panel.setAttribute('data-testid', 'model-selector-panel');
     panel.style.width = '316px';
@@ -821,18 +1054,52 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     sec.append(effRow, sep);
     panel.appendChild(sec);
 
+    const NS = 'http://www.w3.org/2000/svg';
+    const mkChev = () => {
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('class', 'lucide lucide-chevron-right');
+      svg.setAttribute('width', '14');
+      svg.setAttribute('height', '14');
+      return svg;
+    };
+
+    const listWrap = document.createElement('div');
     const rowSel = document.createElement('div');
     rowSel.setAttribute('role', 'menuitem');
     rowSel.className = 'agy-overlay-item';
     rowSel.setAttribute('data-ag-ui-model-row', '1');
+    rowSel.setAttribute('data-ag-ui-effort-group-row', '1');
     rowSel.setAttribute('data-ces-model-selected', 'true');
+    rowSel.style.display = 'flex';
+    rowSel.style.alignItems = 'center';
+    rowSel.style.justifyContent = 'space-between';
+    const rowMain = document.createElement('div');
     const rowTitle = document.createElement('span');
     rowTitle.setAttribute('data-testid', 'model-selector-effort-group');
     rowTitle.textContent = 'Claude Opus 5.5';
     const rowDesc = document.createElement('div');
-    rowDesc.className = 'mock-row-desc';
+    rowDesc.className = 'text-muted-foreground text-xs';
     rowDesc.textContent = 'Deep reasoning';
-    rowSel.append(rowTitle, rowDesc);
+    rowMain.append(rowTitle, rowDesc);
+    const groupHoverEl = document.createElement('span');
+    groupHoverEl.className = 'group-hover:hidden';
+    groupHoverEl.textContent = 'High';
+    const groupChev = mkChev();
+    rowSel.append(rowMain, groupHoverEl, groupChev);
+
+    const orchRowSel = document.createElement('div');
+    orchRowSel.setAttribute('role', 'menuitem');
+    orchRowSel.className = 'agy-overlay-item';
+    orchRowSel.setAttribute('data-testid', 'model-selector-orchestrator');
+    orchRowSel.setAttribute('data-ag-ui-model-row', '1');
+    orchRowSel.setAttribute('data-ces-model-selected', 'true');
+    orchRowSel.style.display = 'flex';
+    orchRowSel.style.alignItems = 'center';
+    orchRowSel.style.justifyContent = 'space-between';
+    const orchName = document.createElement('span');
+    orchName.textContent = 'Orchestrator';
+    const orchChev = mkChev();
+    orchRowSel.append(orchName, orchChev);
 
     const rowIdle = document.createElement('div');
     rowIdle.setAttribute('role', 'menuitem');
@@ -841,9 +1108,27 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     rowIdle.setAttribute('data-ces-model-selected', 'false');
     rowIdle.textContent = 'Gemini 4 Neon';
 
-    panel.append(rowSel, rowIdle);
+    listWrap.append(orchRowSel, rowSel, rowIdle);
+    panel.appendChild(listWrap);
+
+    const footerSep = document.createElement('div');
+    footerSep.setAttribute('role', 'separator');
+    const usageRow = document.createElement('div');
+    usageRow.setAttribute('role', 'menuitem');
+    usageRow.textContent = 'View Usage';
+    panel.append(footerSep, usageRow);
+
     ov.appendChild(panel);
     document.body.appendChild(ov);
+
+    // L2 planner row nested chevron check
+    const l2Row = document.createElement('div');
+    l2Row.setAttribute('data-ces-orch-row', '1');
+    const l2Wrap = document.createElement('span');
+    const l2Chev = mkChev();
+    l2Wrap.appendChild(l2Chev);
+    l2Row.appendChild(l2Wrap);
+    document.body.appendChild(l2Row);
 
     // Per-pane camp dot check
     const pane = document.createElement('div');
@@ -855,6 +1140,8 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
 
     const snap = () => {
       const pCs = getComputedStyle(panel);
+      const secCs = getComputedStyle(sec);
+      const lwCs = getComputedStyle(listWrap);
       const ovCs = getComputedStyle(ov);
       const gCs = getComputedStyle(group);
       const bAct = getComputedStyle(segBtns[3]);
@@ -864,9 +1151,15 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
       const rSelBefore = getComputedStyle(rowSel, '::before');
       const rSelAfter = getComputedStyle(rowSel, '::after');
       const tCs = getComputedStyle(trig);
+      const subCs = getComputedStyle(subSpan);
+      const subAfterCs = getComputedStyle(subSpan, '::after');
+      const orchSubCs = getComputedStyle(orchSub);
+      const orchSubAfterCs = getComputedStyle(orchSub, '::after');
       const dCs = getComputedStyle(dot);
       const pdCs = getComputedStyle(paneDot);
       const sepCs = getComputedStyle(sep);
+      const orchRowRect = orchRowSel.getBoundingClientRect();
+      const orchChevRect = orchChev.getBoundingClientRect();
       return {
         panel: {
           bg: pCs.backgroundColor,
@@ -876,6 +1169,13 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
           padding: pCs.paddingTop,
           shadow: pCs.boxShadow,
           backdrop: pCs.backdropFilter,
+          display: pCs.display,
+          flexDirection: pCs.flexDirection,
+          maxHeight: pCs.maxHeight,
+          overflowY: pCs.overflowY,
+          secFlexShrink: secCs.flexShrink,
+          listOverflowY: lwCs.overflowY,
+          listMinHeight: lwCs.minHeight,
         },
         overlay: { bg: ovCs.backgroundColor, padding: ovCs.paddingTop, borderWidth: ovCs.borderTopWidth },
         header: {
@@ -906,6 +1206,15 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
           afterWidth: rSelAfter.width,
           afterHeight: rSelAfter.height,
           afterBg: rSelAfter.backgroundColor,
+          groupHoverDisplay: getComputedStyle(groupHoverEl).display,
+          groupChevDisplayReady: getComputedStyle(groupChev).display,
+          l2ChevDisplayReady: getComputedStyle(l2Chev).display,
+        },
+        orchRowSel: {
+          chevDisplay: getComputedStyle(orchChev).display,
+          afterWidth: getComputedStyle(orchRowSel, '::after').width,
+          chevRight: orchChevRect.right,
+          checkLeft: orchRowRect.right - 24,
         },
         trigger: {
           height: tCs.height,
@@ -914,7 +1223,12 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
           borderWidth: tCs.borderTopWidth,
           borderColor: tCs.borderTopColor,
           shadow: tCs.boxShadow,
-          subColor: getComputedStyle(subSpan).color,
+          subColor: subCs.color,
+          subFontSize: subCs.fontSize,
+          subAfterContent: subAfterCs.content,
+          subAfterFontSize: subAfterCs.fontSize,
+          orchSubFontSize: orchSubCs.fontSize,
+          orchSubAfterContent: orchSubAfterCs.content,
         },
         dot: { width: dCs.width, height: dCs.height, radius: dCs.borderTopLeftRadius, bg: dCs.backgroundColor, shadow: dCs.boxShadow, filter: dCs.filter },
         paneDotBg: pdCs.backgroundColor,
@@ -924,6 +1238,11 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     html.setAttribute('data-ag-cs-theme', 'dark');
     html.setAttribute('data-ag-cs-model-camp', 'claude');
     const darkClaude = snap();
+
+    html.removeAttribute('data-ces-slider-ready');
+    const groupChevDisplayUnready = getComputedStyle(groupChev).display;
+    const l2ChevDisplayUnready = getComputedStyle(l2Chev).display;
+    html.setAttribute('data-ces-slider-ready', '1');
 
     html.setAttribute('data-ag-cs-model-camp', 'gemini');
     const darkGeminiDot = getComputedStyle(dot).backgroundColor;
@@ -935,7 +1254,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     html.setAttribute('data-ag-cs-model-camp', 'deepseek');
     const lightDeepseekDot = getComputedStyle(dot).backgroundColor;
 
-    return { darkClaude, darkGeminiDot, lightClaude, lightDeepseekDot };
+    return { darkClaude, darkGeminiDot, lightClaude, lightDeepseekDot, groupChevDisplayUnready, l2ChevDisplayUnready };
   })()`;
 
   const res = await runInHeadlessChromium(evalScript, chromeBin);
@@ -947,6 +1266,13 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(d.panel.radius, '12px');
   assert.equal(d.panel.padding, '6px');
   assert.equal(d.panel.backdrop, 'none');
+  assert.equal(d.panel.display, 'flex');
+  assert.equal(d.panel.flexDirection, 'column');
+  assert.equal(d.panel.overflowY, 'hidden');
+  assert.ok(d.panel.maxHeight && d.panel.maxHeight !== 'none', `Enhanced panel must have max-height cap, got ${d.panel.maxHeight}`);
+  assert.equal(d.panel.secFlexShrink, '0', 'Segmented effort section must remain pinned at top');
+  assert.equal(d.panel.listOverflowY, 'auto', 'Model list container must scroll via overflow-y:auto');
+  assert.equal(d.panel.listMinHeight, '0px');
   assert.ok(d.panel.shadow.includes('rgba(0, 0, 0, 0.45)'), `Dark popover shadow must be neutral --ag-ui-shadow-pop, got ${d.panel.shadow}`);
   assert.equal(d.overlay.padding, '0px');
   assert.equal(d.overlay.borderWidth, '0px');
@@ -976,10 +1302,26 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(d.rowSel.afterWidth, '14px');
   assert.equal(d.rowSel.afterHeight, '14px');
   assert.deepEqual(toRgb(d.rowSel.afterBg), [224, 138, 95], 'Selected row 14px checkmark must use Claude --ag-ui-accent (#E08A5F)');
+  assert.equal(d.rowSel.groupHoverDisplay, 'flex', '.group-hover\\:hidden must stay display:flex on effort-group rows while slider-ready=1');
+  assert.equal(d.rowSel.groupChevDisplayReady, 'none', 'effort-group row chevron must hide while slider-ready=1');
+  assert.notEqual(res.groupChevDisplayUnready, 'none', 'effort-group row chevron must restore when slider-ready is removed');
+  assert.equal(d.rowSel.l2ChevDisplayReady, 'none', 'L2 planner nested chevron must hide while slider-ready=1');
+  assert.notEqual(res.l2ChevDisplayUnready, 'none', 'L2 planner nested chevron must restore when slider-ready is removed');
+  assert.notEqual(d.orchRowSel.chevDisplay, 'none', 'Selected Orchestrator row must keep its > chevron visible');
+  assert.equal(d.orchRowSel.afterWidth, '14px', 'Selected Orchestrator row must show 14px checkmark');
+  assert.ok(
+    d.orchRowSel.chevRight <= d.orchRowSel.checkLeft + 0.5,
+    `Selected Orchestrator > chevron (right=${d.orchRowSel.chevRight}) must sit to the left of checkmark (left=${d.orchRowSel.checkLeft})`
+  );
   assert.equal(d.trigger.height, '32px');
   assert.equal(d.trigger.borderWidth, '1px');
   assert.equal(toAlpha(d.trigger.bg), 0, 'Model trigger button must have transparent background');
   assert.equal(d.trigger.shadow, 'none');
+  assert.equal(d.trigger.subFontSize, '0px', 'Normal model trigger effort span raw text must be visually hidden via font-size:0');
+  assert.equal(d.trigger.subAfterContent, '" \u00B7 高"', `Normal model trigger ::after must render " · 高", got ${d.trigger.subAfterContent}`);
+  assert.equal(d.trigger.subAfterFontSize, '13px');
+  assert.equal(d.trigger.orchSubFontSize, '13px', 'Orchestrator planner-name span must stay visible at 13px');
+  assert.equal(d.trigger.orchSubAfterContent, '" \u00B7 高"', `Orchestrator trigger ::after must append " · 高", got ${d.trigger.orchSubAfterContent}`);
   assert.equal(d.dot.width, '6px');
   assert.equal(d.dot.height, '6px');
   assert.equal(d.dot.radius, '999px');

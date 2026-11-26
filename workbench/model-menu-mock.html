@@ -97,7 +97,7 @@
       gap: 6px;
       min-width: 0;
     }
-    .mock-row-desc {
+    .text-muted-foreground {
       font-size: 12px;
       line-height: 16px;
       color: #8e8e97;
@@ -105,7 +105,7 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    body.theme-light .mock-row-desc {
+    body.theme-light .text-muted-foreground {
       color: #6b6b74;
     }
     .mock-row-effort {
@@ -113,11 +113,13 @@
       color: #a1a1aa;
       flex-shrink: 0;
     }
-    .mock-row-right {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
+    .lucide-chevron-right {
       flex-shrink: 0;
+      color: #8e8e97;
+      display: block;
+    }
+    body.theme-light .lucide-chevron-right {
+      color: #6b6b74;
     }
     .mock-sep {
       height: 1px;
@@ -240,13 +242,16 @@
         flashMin: { label: 'Gemini 3.8 Flash (Minimal)', modelId: 'gemini-3-8-flash-min', value: 401 },
         flashMed: { label: 'Gemini 3.8 Flash (Medium)', modelId: 'gemini-3-8-flash-med', value: 402 },
         flashHigh: { label: 'Gemini 3.8 Flash (High)', modelId: 'gemini-3-8-flash-high', value: 403 },
-        gptFixed: { label: 'GPT-OSS 120B (Medium)', modelId: 'gpt-oss-120b', value: 501 },
+        gptLow: { label: 'GPT-OSS 120B (Low)', modelId: 'gpt-oss-120b-low', value: 500 },
+        gptMed: { label: 'GPT-OSS 120B (Medium)', modelId: 'gpt-oss-120b-medium', value: 501 },
+        gptHigh: { label: 'GPT-OSS 120B (High)', modelId: 'gpt-oss-120b-high', value: 502 },
       };
 
       const effortIndex = new Map([
         ['Claude Opus 5.5', new Map([['auto', OPT.opusAuto], ['low', OPT.opusLow], ['medium', OPT.opusMed], ['high', OPT.opusHigh], ['max', OPT.opusMax]])],
         ['Gemini 4 Neon', new Map([['low', OPT.neonLow], ['medium', OPT.neonMed], ['high', OPT.neonHigh], ['xhigh', OPT.neonXHigh]])],
         ['Gemini 3.8 Flash', new Map([['minimal', OPT.flashMin], ['medium', OPT.flashMed], ['high', OPT.flashHigh]])],
+        ['GPT-OSS 120B', new Map([['low', OPT.gptLow], ['medium', OPT.gptMed], ['high', OPT.gptHigh]])],
       ]);
       const planners = [OPT.opusAuto, OPT.opusLow, OPT.opusMed, OPT.opusHigh, OPT.opusMax, OPT.neonLow, OPT.neonMed, OPT.neonHigh, OPT.neonXHigh];
       const modelOptions = [
@@ -254,7 +259,7 @@
         OPT.opusAuto, OPT.opusLow, OPT.opusMed, OPT.opusHigh, OPT.opusMax,
         OPT.neonLow, OPT.neonMed, OPT.neonHigh, OPT.neonXHigh,
         OPT.flashMin, OPT.flashMed, OPT.flashHigh,
-        OPT.gptFixed,
+        OPT.gptLow, OPT.gptMed, OPT.gptHigh,
       ];
 
       let selectedModel = initMode === 'orchestrator' ? OPT.orch : OPT.neonHigh;
@@ -312,15 +317,12 @@
           base = 'Orchestrator';
           const act = planners.find((p) => p.value === orchPick.model) || OPT.opusHigh;
           const m = /^(.*?)\s*\(([^)]+)\)$/.exec(act.label);
-          const zhMap = { Auto: '自动', Low: '低', Medium: '中', High: '高', Max: '极高', XHigh: '极高' };
-          const effLbl = m ? (lang.startsWith('zh') ? (zhMap[m[2]] || m[2]) : m[2]) : (lang.startsWith('zh') ? '高' : 'High');
-          sub = m ? ('\u3000' + m[1].replace(/^Claude\s+|^Gemini\s+/, '') + ' · ' + effLbl) : ('\u3000Opus 5.5 · ' + effLbl);
+          sub = m ? (' ' + m[1].replace(/^Claude\s+|^Gemini\s+/, '')) : ' Opus 5.5';
         } else {
           const m = /^(.*?)\s*\(([^)]+)\)$/.exec(selectedModel.label);
           if (m) {
             base = m[1];
-            const zhMap = { Auto: '自动', Low: '低', Medium: '中', High: '高', Max: '极高', XHigh: '极高', Minimal: '低' };
-            sub = ' · ' + (lang.startsWith('zh') ? (zhMap[m[2]] || m[2]) : m[2]);
+            sub = ' ' + m[2];
           }
         }
         const glyph = trig.querySelector('.ag-cs-model-glyph');
@@ -337,6 +339,24 @@
         }
         trig.appendChild(span);
         trig.__reactFiber$mock = makeFiber();
+      }
+
+      function makeChevronSvg() {
+        const NS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(NS, 'svg');
+        svg.setAttribute('class', 'lucide lucide-chevron-right shrink-0');
+        svg.setAttribute('width', '14');
+        svg.setAttribute('height', '14');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        const path = document.createElementNS(NS, 'path');
+        path.setAttribute('d', 'm9 18 6-6-6-6');
+        svg.appendChild(path);
+        return svg;
       }
 
       function buildPanel() {
@@ -375,16 +395,13 @@
           main.appendChild(line);
           if (desc) {
             const descEl = document.createElement('div');
-            descEl.className = 'mock-row-desc';
+            descEl.className = 'text-muted-foreground text-xs';
             descEl.textContent = desc;
             main.appendChild(descEl);
           }
           row.appendChild(main);
           if (!isSingle) {
-            const right = document.createElement('span');
-            right.className = 'mock-row-right shrink-0';
-            right.textContent = '›';
-            row.appendChild(right);
+            row.appendChild(makeChevronSvg());
           }
           return row;
         };
@@ -413,11 +430,10 @@
           isGroup: true,
         }));
         listWrap.appendChild(mkRow({
-          testid: 'model-selector-item',
-          base: 'GPT-OSS 120B (Medium)',
-          label: 'GPT-OSS 120B (Medium)',
-          desc: 'Fixed reasoning budget',
-          isSingle: true,
+          base: 'GPT-OSS 120B',
+          effort: 'Medium',
+          desc: 'Open-weight reasoning model',
+          isGroup: true,
         }));
 
         panel.appendChild(listWrap);

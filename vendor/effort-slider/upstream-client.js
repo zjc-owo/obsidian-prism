@@ -97,11 +97,13 @@
 
   function _clrAgDom(doc) {
     if (!doc || !doc.querySelectorAll) return;
-    var sps = doc.querySelectorAll('[data-ces-part="trigger-effort"], [data-testid="model-selector-trigger"] span[style]');
+    var sps = doc.querySelectorAll('[data-ces-part="trigger-effort"], [data-ces-eff-label], [data-ces-orch-eff-label], [data-testid="model-selector-trigger"] span[style]');
     for (var i = 0; i < sps.length; i += 1) {
       var sp = sps[i];
       if (sp.style) sp.style.color = sp.style.opacity = sp.style.fontWeight = "";
       sp.removeAttribute && sp.removeAttribute("data-ces-part");
+      sp.removeAttribute && sp.removeAttribute("data-ces-eff-label");
+      sp.removeAttribute && sp.removeAttribute("data-ces-orch-eff-label");
       delete sp.__cesLastText;
     }
     var trs = doc.querySelectorAll(_AG_TRIG_SEL);
@@ -591,12 +593,51 @@
           }
         }
         var trigEffSpan = triggerBtn.querySelector("span.opacity-70, [data-ces-part='trigger-effort']");
+        var trigOuterSpan = triggerBtn.querySelector("span.min-w-0");
+        var effStrs = resolveEffortStrings(doc, win);
+        var trigMapped = mapEffortProfileTo5Slots(profile, effStrs, { triggerLocked: _isTrigLocked(doc, triggerBtn) });
+        var effDisp = "";
+        if (!profile.locked && trigMapped && trigMapped.displayValue) {
+          effDisp = trigMapped.displayValue;
+        } else if (profile.isOrchestrator && trigMapped && trigMapped.isOrchAutoOnly && trigMapped.displayValue) {
+          effDisp = trigMapped.displayValue;
+        } else if (profile.locked && profile.modelOption) {
+          var lockedParsed = parseModelLabel(profile.modelOption.label);
+          if (lockedParsed && lockedParsed.effort) {
+            effDisp = effStrs[lockedParsed.effort] || lockedParsed.effortLabel || "";
+          }
+        }
+        if (trigOuterSpan && trigOuterSpan !== trigEffSpan) {
+          trigOuterSpan.removeAttribute && trigOuterSpan.removeAttribute("data-ces-orch-eff-label");
+        }
         if (trigEffSpan) {
           _sa(trigEffSpan, "data-ces-part", "trigger-effort");
           if (trigEffSpan.style) {
             if (trigEffSpan.style.color) trigEffSpan.style.color = "";
             if (trigEffSpan.style.opacity) trigEffSpan.style.opacity = "";
             if (trigEffSpan.style.fontWeight) trigEffSpan.style.fontWeight = "";
+          }
+          var rawEffTxt = String(trigEffSpan.textContent || "").trim();
+          var isPureEff = Boolean(rawEffTxt && _normEffTxt(rawEffTxt));
+          var hasTailEff = /(?:^|[\s(])(?:auto|off|minimal|low|medium|high|xhigh|extra|max|\u81ea\u52a8|\u4f4e|\u4e2d|\u9ad8|\u6781\u9ad8|\u8d85\u9ad8)\)?$/i;
+          if (!profile.isOrchestrator) {
+            trigEffSpan.removeAttribute && trigEffSpan.removeAttribute("data-ces-orch-eff-label");
+            if (effDisp && (rawEffTxt || !profile.locked)) _sa(trigEffSpan, "data-ces-eff-label", effDisp);
+            else trigEffSpan.removeAttribute && trigEffSpan.removeAttribute("data-ces-eff-label");
+          } else if (isPureEff && effDisp) {
+            trigEffSpan.removeAttribute && trigEffSpan.removeAttribute("data-ces-orch-eff-label");
+            _sa(trigEffSpan, "data-ces-eff-label", effDisp);
+          } else if (effDisp && rawEffTxt && !hasTailEff.test(rawEffTxt)) {
+            trigEffSpan.removeAttribute && trigEffSpan.removeAttribute("data-ces-eff-label");
+            _sa(trigEffSpan, "data-ces-orch-eff-label", effDisp);
+          } else {
+            trigEffSpan.removeAttribute && trigEffSpan.removeAttribute("data-ces-eff-label");
+            trigEffSpan.removeAttribute && trigEffSpan.removeAttribute("data-ces-orch-eff-label");
+          }
+        } else if (profile.isOrchestrator && effDisp && trigOuterSpan) {
+          var outerRaw = String(trigOuterSpan.textContent || "").trim();
+          if (outerRaw && !/(?:^|[\s(])(?:auto|off|minimal|low|medium|high|xhigh|extra|max|\u81ea\u52a8|\u4f4e|\u4e2d|\u9ad8|\u6781\u9ad8|\u8d85\u9ad8)\)?$/i.test(outerRaw)) {
+            _sa(trigOuterSpan, "data-ces-orch-eff-label", effDisp);
           }
         }
       }
@@ -1174,6 +1215,15 @@
       if (activePanel) {
         try { if (typeof activePanel.__cesAgResetUsageHover === "function") activePanel.__cesAgResetUsageHover(); } catch (e) {}
         try { if (typeof activePanel.__cesAgUnbindPanel === "function") activePanel.__cesAgUnbindPanel(); } catch (e) {}
+        try { activePanel.classList && activePanel.classList.remove("ces-ag-panel-enhanced"); } catch (e) {}
+        for (var pa = 0; pa < _PANEL_CLEAN_ATTRS.length; pa += 1) {
+          var pAttr = _PANEL_CLEAN_ATTRS[pa];
+          try { activePanel.removeAttribute && activePanel.removeAttribute(pAttr); } catch (e) {}
+          var pNodes = activePanel.querySelectorAll ? activePanel.querySelectorAll("[" + pAttr + "]") : [];
+          for (var pm = 0; pm < pNodes.length; pm += 1) {
+            try { pNodes[pm].removeAttribute && pNodes[pm].removeAttribute(pAttr); } catch (e) {}
+          }
+        }
       }
       if (doc && doc.activeElement && activeSection && activeSection.contains(doc.activeElement)) {
         try { doc.activeElement.blur(); } catch (e) {}
@@ -1203,6 +1253,7 @@
 
       var row = mk("div", "ces-ag-effort-row");
       row.setAttribute("data-ces-effort-row", "true");
+      row.setAttribute("data-row-hidden", "false");
       var head = mk("div", "ces-ag-effort-head");
       var title = mk("span", "ces-ag-effort-title");
       var strings = resolveEffortStrings(doc, win);

@@ -45,7 +45,7 @@ Defined in [style.css](../../style.css) (after the root palette block, before bu
 ## Redesign Batch Roadmap
 
 - **Batch 1 (Done — Foundation)**: Removed Periodic Model Picker (Ch8) and ambient background shader/canvas effects, reclaimed ~95 KB of Ch1 headroom, introduced the `--ag-ui-*` token layer, and synced `data-ag-cs-model-camp` / `[data-ag-ui-camp]` in [ui-runtime.js](../../ui-runtime.js).
-- **Batch 2 (Done — Model Menu & 5-Level Reasoning Effort)**: Extracted the host-bridge layer (`_rdAgFiber`, `_commitAgOpt`, `effortMemory`, capture-phase panel interception) into [vendor/effort-slider/effort-core.js](../../vendor/effort-slider/effort-core.js); replaced the slider, inline `<style>` tags, and WebGL crystal bar ([crystal-prism-core.js](../../crystal-prism-core.js) deleted) with a neutral Direction A model list and 5-level segmented control in [style.css](../../style.css); replaced the composer crystal glyph with a 6px `--ag-ui-accent` dot; retired `ambientIntensity`.
+- **Batch 2 (Done — Model Menu & 5-Level Reasoning Effort)**: Extracted the core bridge helpers (`_rdAgFiber`, `_commitAgOpt`, `effortMemory`, 5-slot mapping, i18n, and HostText utilities) into [vendor/effort-slider/effort-core.js](../../vendor/effort-slider/effort-core.js) while keeping panel and submenu interception (`_bindPnl`, `_bdSub`) in [vendor/effort-slider/upstream-client.js](../../vendor/effort-slider/upstream-client.js); replaced the slider, inline `<style>` tags, and WebGL crystal bar ([crystal-prism-core.js](../../crystal-prism-core.js) deleted) with a neutral Direction A model list and 5-level segmented control in [style.css](../../style.css); replaced the composer crystal glyph with a 6px `--ag-ui-accent` dot; retired `ambientIntensity`.
 - **Batch 3**: Composer bottom bar & context usage popover.
 - **Batch 4**: Side-by-side thought translation card.
 - **Batch 5**: Home studio dashboard.
@@ -64,6 +64,11 @@ The host exposes `off / minimal / low / medium / high / xhigh / max` plus `auto 
 - `fixed`-only models disable all 5 segments and display localized `Fixed` (`固定`) on the right.
 - If the host is currently on a tier outside the 5 mapped slots (e.g. `off`, or `minimal` when `low` is also supported), the right-hand label displays the host tier faithfully and no segment is highlighted.
 - Orchestrator planners (`orchestrator-picker-effort` / `orchestratorPlanners`) share the exact same 5-level segmented control. Switching a tier takes effect immediately without closing the menu and persists via `localStorage['ag.prism.effortMemory.v1']`.
+- **Intentional bottom-layer deviations vs `main`**:
+  - `_EFF_V`, `AG_MODEL_LABEL_RE`, `_L3_RE`, and `_mPlan` now recognize `auto` so models exposing `(Auto)` group into their model family and participate in the 5-level `Auto` slot (instead of being treated as standalone ungrouped items).
+  - `localStorage['ag.prism.effortMemory.v1']` now accepts and persists `'auto'` alongside legacy effort keys while staying backwards-compatible with pre-Batch-2 entries without `'auto'`.
+  - `_commitAgOpt`'s catch block no longer calls `tracePush` (keeps `effort-core.js` free of runtime telemetry globals).
+  - Trigger button localized effort labels (`模型名 · 高`) are rendered purely in the presentation layer via `data-ces-eff-label` / `data-ces-orch-eff-label` + CSS `::after` (`\0020\00B7\0020`) so the host DOM text nodes stay untouched in English (`AG_EFFORT_LABELS`) for `selMatch`, `readButtonLabelWithoutGlyph`, and React 19 HostText safety.
 
 ## Local Verification & Workbench Preview
 

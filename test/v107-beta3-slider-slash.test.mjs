@@ -790,7 +790,7 @@ test('7. upstream-client (P1-2): Orchestrator L2 planner switch triggers __agPri
   assert.ok(activeRow, 'effort row must mount');
   assert.equal(trigger.getAttribute('data-ces-orch-b'), 'gemini');
   assert.equal(panel.getAttribute('data-ces-orch-tunable'), 'true');
-  assert.notEqual(activeRow.getAttribute('data-row-hidden'), 'true');
+  assert.equal(activeRow.getAttribute('data-row-hidden'), 'false');
 
   // Mount L2 submenu with Claude planner and non-tunable Gemini Auto planner
   const subOverlay = env.makeEl('div', { className: 'agy-overlay' });
@@ -823,7 +823,7 @@ test('7. upstream-client (P1-2): Orchestrator L2 planner switch triggers __agPri
   subMenu.dispatchEvent({ type: 'click', target: subAuto });
   assert.equal(panel.hasAttribute('data-ces-orch-tunable'), false, 'data-ces-orch-tunable must be removed for non-tunable planner');
   assert.equal(panel.hasAttribute('data-ag-cs-orch-active'), false, 'retired data-ag-cs-orch-active must not be set');
-  assert.notEqual(activeRow.getAttribute('data-row-hidden'), 'true', 'Direction A 5-level section remains visible for Orchestrator Auto planner');
+  assert.equal(activeRow.getAttribute('data-row-hidden'), 'false', 'Direction A 5-level section remains visible for Orchestrator Auto planner');
   assert.equal(sliderRoot.getAttribute('data-ces-active-slot'), 'auto');
   assert.equal(sliderRoot.getAttribute('data-ces-locked'), 'true');
   assert.ok(prismSyncCalls > syncBeforeAuto, 'switching to Auto planner must invoke win.__agPrism.sync()');
