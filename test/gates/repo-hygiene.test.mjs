@@ -48,7 +48,6 @@ const ALLOWED_ROOT_FILES = new Set([
   'style.css',
   'ui-runtime.js',
   'usage-core.js',
-  'vial-core.js',
 ]);
 
 // Existing legacy version-stamped test files grandfathered until Phase 3 consolidation.

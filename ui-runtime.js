@@ -1008,7 +1008,7 @@
     const inHero = !!(qs(D, '.agy-home [data-testid="home-greeting"]'));
     if (inHero && cfg.homeLayout === 'studio' && !getHomeStudioMod()) requestHomeStudioChannelIfNeeded();
     homeStudioCtl.syncGreeting(inHero);
-    if (inHero && cfg.homeLayout === 'studio') { homeStudioCtl.renderHomePanel(true); const hp = qs(D, '.ag-cs-home-panel'); if (hp) { setAttrIfChanged(hp, A_PB, '1'); setAttrIfChanged(hp, A_PM, '1'); } }
+    if (inHero && cfg.homeLayout === 'studio') { homeStudioCtl.renderHomePanel(true); }
     syncComposers(null);
     ensureSettingsSection();
     try { hostEnhancerCtl.onThemeChange?.(false); hostEnhancerCtl.sync?.(); } catch {}
@@ -1330,18 +1330,11 @@
     const allow = cfg.composerRestyle !== false && ga(de(), 'data-ag-prism-mode') !== 'chat', AR = 'data-ag-cs-prism-reflect';
     for (const q of qCards) {
       if (allow && !cl(q, S_SUB)) {
-        setAttrIfChanged(q, A_PB, '1'); setAttrIfChanged(q, AR, 'bottom');
-      } else if (ha(q, A_PB) || ha(q, AR)) {
-        ra(q, A_PB); ra(q, AR); rp(q, '--ag-px'); rp(q, '--ag-py');
+        setAttrIfChanged(q, AR, 'bottom');
+      } else if (ha(q, AR)) {
+        ra(q, AR);
       }
-    }
-  };
-  const syncPopupOverlayMirrors = () => {
-    const ovs = qa(D, '.agy-overlay');
-    if (!ovs?.length) return;
-    for (const ov of ovs) {
-      if (ha(ov, 'data-hover-card-popup') || tidOf(ov) === 'model-selector-panel' || (ga(ov, 'role') !== 'menu' && !clHas(ov, 'max-h-48'))) continue;
-      setAttrIfChanged(ov, A_PB, '1'); setAttrIfChanged(ov, A_PM, '1');
+      if (ha(q, A_PB)) { ra(q, A_PB); rp(q, '--ag-px'); rp(q, '--ag-py'); }
     }
   };
 
@@ -1368,12 +1361,7 @@
     for (const card of cards) {
       const inputBox = cl(card, S_IB), zLayer = cl(inputBox, '.z-10'), isPrimary = card === primaryCard, inSubCard = !!cl(card, S_SUB);
       if (zLayer) setAttrIfChanged(zLayer, 'data-ag-cs-input-layer', '1');
-      const wantPrismBox = !inSubCard && cfg.composerRestyle !== false && !card.hidden && card.style?.display !== 'none';
-      if (wantPrismBox) {
-        setAttrIfChanged(card, A_PB, '1');
-      } else if (ha(card, A_PB)) {
-        ra(card, A_PB); rp(card, '--ag-px'); rp(card, '--ag-py');
-      }
+      if (ha(card, A_PB)) { ra(card, A_PB); rp(card, '--ag-px'); rp(card, '--ag-py'); }
       syncCrabClearance(card, inputBox, mascotOn && isPrimary, isPrimary, cPlan.byCard.get(card) || null);
       const p = qs(card, 'div.relative.w-full p.pointer-events-none');
       if (p) {
@@ -2292,8 +2280,6 @@
           homeStudioCtl.unmountPanelSeat();
         } else if (measured.inHero) {
           homeStudioCtl.renderHomePanel();
-          const hp = qs(D, '.ag-cs-home-panel');
-          if (hp && (ga(hp, A_PB) !== '1' || ga(hp, A_PM) !== '1')) { setAttrIfChanged(hp, A_PB, '1'); setAttrIfChanged(hp, A_PM, '1'); }
         } else {
           homeStudioCtl.parkPanelSeat();
         }
@@ -2321,7 +2307,6 @@
       }
       if (flags.f || flags.o) {
         streamChoreoCtl.syncLensOverlayOrigins(measured.lensOverlays);
-        syncPopupOverlayMirrors();
       }
 
       if (deferHeavyConvWork) {

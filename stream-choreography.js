@@ -1780,8 +1780,6 @@
         const p = peOf(el);
         if (p && tagOf(p) === 'DIV') {
           setAttrIfChanged(p, 'data-ag-cs-overview-shell', '1');
-          setAttrIfChanged(p, 'data-ag-cs-prism-box', '1');
-          setAttrIfChanged(p, 'data-ag-cs-prism-mirror', '1');
         }
       }
       if (!isMotionStandardOrUltra()) return;

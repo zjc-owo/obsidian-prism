@@ -7138,7 +7138,6 @@ const RUNTIME_PARTS = [
   'animated-icons.js',
   'motion-engine.js',
   'smooth-caret.js',
-  'vial-core.js',
   'pulse-vial-bridge.js',
   'vendor/pulse-dashboard/inline-fallback.js',
   'vendor/effort-slider/effort-core.js',
@@ -8018,9 +8017,10 @@ const LEGACY_RETIRED_CLEANUP = Object.freeze({
     '__agPrismRimCanvas',
     '__agCsRippleCore',
     '__agCrystalPrismCore',
+    '__agVialCore',
   ],
   selectors:
-    '#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap,.ag-cs-ripple-layer,.ag-cs-ripple-host,.ag-cs-ripple-canvas,.ag-cs-brand-glow,.ag-cs-conv-aura-host,.ag-cs-conv-glow,.ag-cs-prism-rim-cv,.ag-cs-orch-canvas,.ag-cs-orch-track,[data-testid="orchestrator-effort-bar"],canvas[data-orch-crystal-canvas="true"],.ag-cs-panel-row-glyph,#ag-prism-effort-slider-hide,#ag-codex-effort-slider-styles[data-ag-prism-slider="1"]',
+    '#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap,.ag-cs-ripple-layer,.ag-cs-ripple-host,.ag-cs-ripple-canvas,.ag-cs-brand-glow,.ag-cs-conv-aura-host,.ag-cs-conv-glow,.ag-cs-prism-rim-cv,.ag-cs-orch-canvas,.ag-cs-orch-track,[data-testid="orchestrator-effort-bar"],canvas[data-orch-crystal-canvas="true"],.ag-cs-panel-row-glyph,#ag-prism-effort-slider-hide,#ag-codex-effort-slider-styles[data-ag-prism-slider="1"],canvas[data-vial-canvas="true"],.pv-rail,.pv-bw,.pv-btn',
   htmlAttrs: [
     'data-ag-prism-periodic-picker',
     'data-ag-pp-open',
@@ -8033,8 +8033,18 @@ const LEGACY_RETIRED_CLEANUP = Object.freeze({
     'data-ag-cs-conv-ripple',
     'data-ag-cs-conv-ripple-host',
     'data-ag-cs-prism-cv',
+    'data-ag-cs-prism-box',
+    'data-ag-cs-prism-mirror',
     'data-ag-orch-p',
     'data-ag-cs-orch-active',
+    'data-ag-pulse-vial-mode',
+    'data-pv-mode',
+    'data-pv-motion',
+    'data-pv-light',
+    'data-pv-preset',
+    'data-pv-pal',
+    'data-pv-accent',
+    'data-pv-corners',
   ],
 });
 
@@ -8047,9 +8057,17 @@ function buildLegacyRetiredCleanupFunction() {
       const keys = ${JSON.stringify(deleteGlobals)};
       const retiredNodes = ${JSON.stringify(selectors)}, retiredAttrs = ${JSON.stringify(attrSelector)};
       const rootAttrs = ${JSON.stringify([...htmlAttrs, ...nodeAttrs])};
+      const getShadowRoots = () => {
+        const out = [];
+        for (const h of D.querySelectorAll?.('#ag-prism-pulse-bar,#ag-pulse-status-bar,[data-ag-prism-pulse-bar],[data-ag-pulse-bar="true"]') || []) {
+          if (h?.shadowRoot) out.push(h.shadowRoot);
+        }
+        return out;
+      };
       const hasRetiredState = () => keys.some(k => k in W || k in G)
         || rootAttrs.some(a => root?.hasAttribute?.(a))
-        || D.querySelector?.(retiredNodes + ',' + retiredAttrs);
+        || Boolean(D.querySelector?.(retiredNodes + ',' + retiredAttrs))
+        || getShadowRoots().some(sr => Boolean(sr.querySelector?.(retiredNodes + ',' + retiredAttrs)));
       if (!force && !hasRetiredState()) return;
       const api = W.__agPrism || W.__agClaudeStyle || G.__agPrism;
       if (destroyLegacy && api && (!D.__agPrismRetiredCleanup || api.codeHash !== D.__agPrismRetiredCleanup.codeHash)
@@ -8067,16 +8085,21 @@ function buildLegacyRetiredCleanupFunction() {
           (canvas.getContext?.('webgl2') || canvas.getContext?.('webgl'))?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
         } catch {}
       };
-      for (const node of D.querySelectorAll?.(retiredNodes) || []) {
-        if (node.isConnected === false) continue;
-        if (node.tagName === 'CANVAS') zeroCanvas(node);
-        else for (const canvas of node.querySelectorAll?.('canvas') || []) zeroCanvas(canvas);
-        node.remove?.();
+      const scopes = [D, ...getShadowRoots()];
+      for (const sc of scopes) {
+        for (const node of sc.querySelectorAll?.(retiredNodes) || []) {
+          if (node.isConnected === false) continue;
+          if (node.tagName === 'CANVAS') zeroCanvas(node);
+          else for (const canvas of node.querySelectorAll?.('canvas') || []) zeroCanvas(canvas);
+          node.remove?.();
+        }
       }
       for (const a of rootAttrs) root?.removeAttribute?.(a);
       const nodeAttrs = ${JSON.stringify(nodeAttrs)};
-      for (const node of D.querySelectorAll?.(retiredAttrs) || []) {
-        for (const a of nodeAttrs) node.removeAttribute?.(a);
+      for (const sc of scopes) {
+        for (const node of sc.querySelectorAll?.(retiredAttrs) || []) {
+          for (const a of nodeAttrs) node.removeAttribute?.(a);
+        }
       }
       for (const k of keys) {
         try { delete W[k]; } catch {}

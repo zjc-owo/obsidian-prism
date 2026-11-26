@@ -461,7 +461,6 @@ html[data-ag-cs-style][data-ag-cs-accent="mono"] :is(.ag-cs-settings-brand-svg,.
 .ag-cs-quota-win[data-warn="1"] .ag-cs-qbar-solid{background:linear-gradient(90deg,#d97706,#fbbf24);}
 .ag-cs-quota-win[data-warn="2"] .ag-cs-qbar-solid{background:linear-gradient(90deg,#dc2626,#f87171);}
 
-[data-ag-cs-prism-box="1"]{--ag-px:-9999px;--ag-py:-9999px;}
 html[data-ag-cs-style][data-ag-cs-composer="on"]{
 & #antigravity\.agentSidePanelInputBox{
 background:transparent !important;border:0 !important;box-shadow:none !important;padding:0 !important;border-radius:0 !important;overflow:visible !important;
