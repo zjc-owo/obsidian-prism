@@ -61,7 +61,6 @@ const DEFAULT_CONFIG = {
   cornerStyle: 'balanced',
   codeFont: 'default',
   codeLigatures: false,
-  ambientIntensity: '100',
   thoughtView: 'immersive',
   omniModule: 'on',
   linkTarget: 'builtin',
@@ -104,7 +103,6 @@ const VALIDATORS = {
   cornerStyle: ['sharp', 'balanced', 'soft'],
   codeFont: ['default', 'jetbrains', 'cascadia', 'sfmono'],
   codeLigatures: 'boolean',
-  ambientIntensity: ['0', '35', '70', '100'],
   thoughtView: ['immersive', 'bilingual'],
   omniModule: ['on', 'off'],
   linkTarget: ['builtin', 'external'],
@@ -194,7 +192,7 @@ function reconcileConfigAliases(raw) {
     out.homeLayout = out.homeMode;
   }
 
-  for (const deprecatedKey of ['periodicModelPicker', 'homeRipple', 'convRipple', 'ripple', 'darkAura', 'darkAuraStyle']) {
+  for (const deprecatedKey of ['periodicModelPicker', 'homeRipple', 'convRipple', 'ripple', 'darkAura', 'darkAuraStyle', 'ambientIntensity']) {
     if (has(deprecatedKey)) delete out[deprecatedKey];
   }
 
@@ -7137,7 +7135,6 @@ const DEFERRED_ROOT_MODULES = [
 const RUNTIME_PARTS = [
   'i18n-core.js',
   'usage-core.js',
-  'crystal-prism-core.js',
   'animated-icons.js',
   'motion-engine.js',
   'smooth-caret.js',
@@ -8020,20 +8017,24 @@ const LEGACY_RETIRED_CLEANUP = Object.freeze({
     '__agPrismConvAura',
     '__agPrismRimCanvas',
     '__agCsRippleCore',
+    '__agCrystalPrismCore',
   ],
   selectors:
-    '#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap,.ag-cs-ripple-layer,.ag-cs-ripple-host,.ag-cs-ripple-canvas,.ag-cs-brand-glow,.ag-cs-conv-aura-host,.ag-cs-conv-glow,.ag-cs-prism-rim-cv',
+    '#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap,.ag-cs-ripple-layer,.ag-cs-ripple-host,.ag-cs-ripple-canvas,.ag-cs-brand-glow,.ag-cs-conv-aura-host,.ag-cs-conv-glow,.ag-cs-prism-rim-cv,.ag-cs-orch-canvas,.ag-cs-orch-track,[data-testid="orchestrator-effort-bar"],canvas[data-orch-crystal-canvas="true"],.ag-cs-panel-row-glyph,#ag-prism-effort-slider-hide,#ag-codex-effort-slider-styles[data-ag-prism-slider="1"]',
   htmlAttrs: [
     'data-ag-prism-periodic-picker',
     'data-ag-pp-open',
     'data-ag-pp-holding',
     'data-ag-cs-dark-aura',
     'data-ag-cs-dark-aura-style',
+    'data-ag-cs-ambient',
   ],
   nodeAttrs: [
     'data-ag-cs-conv-ripple',
     'data-ag-cs-conv-ripple-host',
     'data-ag-cs-prism-cv',
+    'data-ag-orch-p',
+    'data-ag-cs-orch-active',
   ],
 });
 

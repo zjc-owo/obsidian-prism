@@ -25,6 +25,7 @@ const DEFAULT_TOKENS = {
   prismStrength: 1,
 };
 
+const VENDOR_EFFORT_CORE_PATH = path.join(REPO_ROOT, 'vendor', 'effort-slider', 'effort-core.js');
 const VENDOR_SLIDER_PATH = path.join(REPO_ROOT, 'vendor', 'effort-slider', 'upstream-client.js');
 const CDP_MODULE_PATH = path.join(REPO_ROOT, 'cdp.js');
 const HOST_MIRROR_DIR = path.join(REPO_ROOT, '.antigravity', 'host-mirror');
@@ -45,14 +46,15 @@ const PRISM_CACHE_SOURCE_PATHS = Array.from(
   new Set([
     CDP_MODULE_PATH,
     ...ROOT_WATCH_FILES.map((rel) => path.join(REPO_ROOT, rel)),
+    VENDOR_EFFORT_CORE_PATH,
     VENDOR_SLIDER_PATH,
+    path.join(REPO_ROOT, 'vendor', 'effort-slider', 'slider-coexist.js'),
     path.join(REPO_ROOT, 'i18n-locales.js'),
     path.join(REPO_ROOT, 'context-menu-btw.js'),
     path.join(REPO_ROOT, 'vial-core.js'),
     path.join(REPO_ROOT, 'motion-engine.js'),
     path.join(REPO_ROOT, 'animated-icons.js'),
     path.join(REPO_ROOT, 'model-glyph-crystal.js'),
-    path.join(REPO_ROOT, 'crystal-prism-core.js'),
     path.join(REPO_ROOT, 'vendor', 'omni-viewer', 'omni-client.js'),
     path.join(REPO_ROOT, 'vendor', 'omni-viewer', 'workbench-page.mjs'),
   ])
@@ -140,11 +142,6 @@ function parseReplicaPrismConfig(searchParams) {
     if (v === '1' || v === 'true') cfg[bk] = true;
     else if (v === '0' || v === 'false') cfg[bk] = false;
   }
-  const amb = searchParams.get('ambientIntensity');
-  if (amb !== null && amb !== '') {
-    const n = Number(amb);
-    if (Number.isFinite(n)) cfg.ambientIntensity = Math.max(0, Math.min(2, n));
-  }
   return cfg;
 }
 
@@ -154,7 +151,7 @@ const SHARED_MODULE_MAP = {
   '/shared/animated-icons.js': path.join(REPO_ROOT, 'animated-icons.js'),
   '/shared/dual-mascot-rig.js': path.join(REPO_ROOT, 'dual-mascot-rig.js'),
   '/shared/vial-core.js': path.join(REPO_ROOT, 'vial-core.js'),
-  '/shared/crystal-prism-core.js': path.join(REPO_ROOT, 'crystal-prism-core.js'),
+  '/shared/effort-core.js': VENDOR_EFFORT_CORE_PATH,
   '/shared/effort-slider-client.js': VENDOR_SLIDER_PATH,
   '/shared/inline-diff-client.js': path.join(REPO_ROOT, 'vendor', 'inline-diff', 'inline-diff-client.js'),
   '/shared/sidebar-state-machine.mjs': SIDEBAR_STATE_MACHINE_PATH,

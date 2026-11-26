@@ -1550,22 +1550,6 @@
       'Aktiviert Programmier-Ligaturen (=>, !==, >=) in Codeblöcken.',
     ],
 
-    setAmbientIntensityTitle: ['环境氛围光浓度', '環境氛圍光濃度', 'Ambient Glow Intensity', '環境グロー強度', '주변 광채 강도', 'Intensidad de brillo ambiental', 'Intensité de lueur ambiante', 'Umgebungsleucht-Intensität'],
-    setAmbientIntensityDesc: [
-      '精细控制背景极光与边缘折射光晕的不透明度比例。',
-      '精細控制背景極光與邊緣折射光暈的不透明度比例。',
-      'Control opacity scale of ambient aurora and edge refraction glow.',
-      '背景オーロラおよびエッジ屈折グローの不透明度を調整します。',
-      '배경 오로라와 테두리 굴절 광채의 불투명도 비율을 세밀하게 조절합니다.',
-      'Controla la opacidad de la aurora ambiental y el brillo de refracción en bordes.',
-      'Contrôle l’opacité de l’aurore ambiante et de la lueur de réfraction.',
-      'Steuert die Deckkraft von Hintergrund-Aurora und Kantenbrechungsglühen.',
-    ],
-    optAmb0: ['关闭 (0%)', '關閉 (0%)', '0%', 'オフ (0%)', '꺼짐 (0%)', '0%', '0 %', '0 %'],
-    optAmb35: ['微光 (35%)', '微光 (35%)', '35%', '控えめ (35%)', '은은함 (35%)', '35%', '35 %', '35 %'],
-    optAmb70: ['柔和 (70%)', '柔和 (70%)', '70%', '標準 (70%)', '부드러움 (70%)', '70%', '70 %', '70 %'],
-    optAmb100: ['标准 (100%)', '標準 (100%)', '100%', 'フル (100%)', '표준 (100%)', '100%', '100 %', '100 %'],
-
     setThoughtViewTitle: ['译文排版视图', '譯文排版檢視', 'Translated Thought View', '翻訳表示レイアウト', '번역 보기 레이아웃', 'Vista de traducción', 'Vue de traduction', 'Übersetzungsansicht'],
     setThoughtViewDesc: [
       '在「沉浸纯译文」与「中英段落上下双语对照」之间切换。',

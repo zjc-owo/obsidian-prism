@@ -177,7 +177,6 @@
   };
 
   let vialControllers = [];
-  let crystalControllers = [];
   let sliderControllers = [];
   let mascotControllers = [];
   let masterRafId = 0;
@@ -610,27 +609,17 @@
     return `
       <div class="ag-v2-popover ${isFloating ? 'ag-v2-popover-docked is-left' : ''}" data-testid="model-selector-panel">
         <div class="ag-v2-popover-inner">
-          <div class="ag-v2-model-list">${listHtml}</div>
           <div class="ces-ag-section" data-effort-slot="true">
-            <div class="ces-ag-effort-row" data-ces-effort-row="true" data-row-hidden="${isOrch}" aria-hidden="${isOrch}">
+            <div class="ces-ag-effort-row" data-ces-effort-row="true">
               <div class="ces-ag-effort-head">
                 <span class="ces-ag-effort-title">推理等级</span>
-                <span class="ces-ag-effort-value">${escapeHtml(curMeta.label)}</span>
+                <span class="ces-ag-effort-value">${escapeHtml(isOrch ? '自动' : curMeta.label)}</span>
               </div>
               <div class="ces-inline" data-workbench-ces-mount="true" data-effort="${escapeHtml(curEffortId)}"></div>
             </div>
-            <div class="ces-ag-effort-row ag-v2-orch-row" data-testid="orchestrator-effort-bar" data-row-hidden="${!isOrch}" aria-hidden="${!isOrch}">
-              <div class="ces-ag-effort-head">
-                <span class="ces-ag-effort-title">推理等级</span>
-                <span class="ces-ag-effort-value ag-v2-orch-value">Auto</span>
-              </div>
-              <div class="ces-inline">
-                <div class="ag-v2-orch-track" role="status" title="Orchestrator 固定切割光学水晶托管（Plan ⇄ Exec 自动调度，鼠标靠近触发小范围棱镜色散）" aria-label="Orchestrator 固定切割水晶棱镜推理条（Auto）">
-                  <canvas class="ag-v2-orch-canvas" data-orch-crystal-canvas="true" aria-hidden="true"></canvas>
-                </div>
-              </div>
-            </div>
+            <div role="separator" class="ag-ui-menu-sep"></div>
           </div>
+          <div class="ag-v2-model-list">${listHtml}</div>
         </div>
       </div>`;
   }
@@ -2148,10 +2137,6 @@
       trackEl.style.setProperty('--orch-px', `${Math.round(x - rect.left)}px`);
       trackEl.style.setProperty('--orch-py', `${Math.round(y - rect.top)}px`);
     });
-
-    for (const c of crystalControllers) {
-      c.setPointerClient(x, y);
-    }
   }
 
   function schedulePrismUpdate(clientX, clientY) {
@@ -2206,26 +2191,6 @@
         sp.innerHTML = buildBrandMarkSvg(brand, 13, '', { tier: st === 'error' ? 'low' : 'auto', monochrome: st === 'error' });
       }
     });
-    // 同一 64px 槽位内交叉淡化：两行叠放于单格网格，高度恒定 0px 跳变
-    let switchedToOrch = false;
-    document.querySelectorAll('[data-ces-effort-row="true"]').forEach((el) => {
-      el.setAttribute('data-row-hidden', String(isOrch));
-      el.setAttribute('aria-hidden', String(isOrch));
-    });
-    document.querySelectorAll('[data-testid="orchestrator-effort-bar"]').forEach((el) => {
-      if (isOrch && el.getAttribute('data-row-hidden') === 'true') switchedToOrch = true;
-      el.setAttribute('data-row-hidden', String(!isOrch));
-      el.setAttribute('aria-hidden', String(!isOrch));
-    });
-    if (isOrch) {
-      for (const c of crystalControllers) {
-        c.setPointerClient(lastPointerPos.x, lastPointerPos.y);
-        c.step(0.016);
-        // 光学唤醒：切入 Orchestrator 时播放一次冷白扫光（引擎支持时）
-        if (switchedToOrch && typeof c.wake === 'function') c.wake();
-      }
-    }
-
     document.querySelectorAll('.ag-v2-model-option').forEach((opt) => {
       const sel = opt.getAttribute('data-model-id') === model.id;
       const wasSel = opt.getAttribute('data-selected') === 'true';
@@ -2498,45 +2463,6 @@
     });
   }
 
-  /* ── Orchestrator Cut Optical Crystal Prism Bar (WebGL2 Facets + Near-Field Dispersion) ── */
-  function mountCrystalBars() {
-    const crystalCore = globalThis.__agCrystalPrismCore;
-    if (!crystalCore || typeof crystalCore.mountCrystalPrismBar !== 'function') return;
-
-    const reduceMotion =
-      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const canvases = document.querySelectorAll('canvas[data-orch-crystal-canvas="true"]');
-
-    canvases.forEach((canvas) => {
-      const stageEl = canvas.closest('.ag-v2-stage');
-      if (!stageEl || canvas.dataset.mounted === '1') return;
-      canvas.dataset.mounted = '1';
-
-      const getState = () => {
-        const isDark = stageEl.getAttribute('data-theme') !== 'light';
-        const rawStrength = Number.parseFloat(getComputedStyle(stageEl).getPropertyValue('--ag-prism-strength'));
-        const prismStrength = Number.isFinite(rawStrength) ? rawStrength : (state.tokens.prismStrength ?? 1);
-        return {
-          isDark,
-          prismStrength,
-        };
-      };
-
-      const inst = crystalCore.mountCrystalPrismBar(canvas, {
-        reduceMotion,
-        getState,
-      });
-      if (!inst) return;
-
-      if (lastPointerPos.x > -1000) {
-        inst.setPointerClient(lastPointerPos.x, lastPointerPos.y);
-      }
-      inst.step(0.016);
-      inst.__hostEl = canvas;
-      crystalControllers.push(inst);
-    });
-  }
-
   function mountMascots() {
     const rigMod = globalThis.__agDualMascotRig;
     if (!rigMod || typeof rigMod.mountDualMascotStage !== 'function') return;
@@ -2570,9 +2496,7 @@
   function computePerfSleepSnapshot() {
     const vialSleep =
       vialControllers.length === 0 || vialControllers.every((v) => (typeof v.isSleeping === 'function' ? v.isSleeping() : true));
-    const crystalSleep =
-      crystalControllers.length === 0 || state.activeModelId !== 'orchestrator' || state.openPopover !== 'effort';
-    const allSleep = vialSleep && crystalSleep;
+    const allSleep = vialSleep;
     return {
       allSleep,
       vialSleeping: vialSleep,
@@ -2613,9 +2537,6 @@
 
       if (!document.hidden && !windowBlurredLong) {
         for (const v of vialControllers) v.step(dtSec);
-        if (state.activeModelId === 'orchestrator' && state.openPopover === 'effort') {
-          for (const c of crystalControllers) c.step(dtSec);
-        }
       }
 
       const snap = updatePerfSleepIndicators();
@@ -2641,10 +2562,6 @@
       try { vial.dispose(); } catch {}
     }
     vialControllers = [];
-    for (const crystal of crystalControllers) {
-      try { crystal.dispose(); } catch {}
-    }
-    crystalControllers = [];
     for (const sl of sliderControllers) {
       try { sl.dispose(); } catch {}
     }
@@ -2734,7 +2651,6 @@
     syncTopbarControls();
     syncInspectorControls();
     mountVials();
-    mountCrystalBars();
     mountEffortSliders();
     mountMascots();
     requestAnimationFrame(syncMascotsState);
@@ -2748,13 +2664,6 @@
     vialControllers = vialControllers.filter((v) => {
       if (v.el && !v.el.isConnected) {
         try { v.dispose(); } catch {}
-        return false;
-      }
-      return true;
-    });
-    crystalControllers = crystalControllers.filter((c) => {
-      if (c.__hostEl && !c.__hostEl.isConnected) {
-        try { c.dispose(); } catch {}
         return false;
       }
       return true;
@@ -2833,7 +2742,6 @@
       }
     });
     mountVials();
-    mountCrystalBars();
     mountEffortSliders();
     syncPopoverTriggers();
     notifyMascots('popover', { side: state.openPopover === 'effort' ? 'left' : state.openPopover === 'dashboard' ? 'right' : null });
@@ -3811,9 +3719,6 @@
           state.openPopover = 'effort';
           swapPopovers();
           syncComposerTriggerDom();
-          if (state.activeModelId === 'orchestrator') {
-            crystalControllers.forEach((c) => typeof c.wake === 'function' && c.wake());
-          }
         }
         if (hadOverlay) swapOverlay();
       } else if (action === 'toggle-dash-pop') {
@@ -4044,9 +3949,6 @@
       },
       getVialState() {
         return vialControllers.map((v) => v.getDebugState());
-      },
-      getCrystalState() {
-        return crystalControllers.map((c) => c.getDebugState());
       },
       spawnVialDroplet() {
         vialControllers.forEach((v) => v.spawnDroplet());

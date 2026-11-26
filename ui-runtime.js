@@ -29,7 +29,6 @@
   const i18nCore = GT.__agCsI18nCore;
   const getLocalesMod = () => GT.__agCsLocales || W.__agCsLocales || null;
   const getDualMascotRig = () => GT.__agDualMascotRig || W.__agDualMascotRig || null;
-  const crystalPrismCore = GT.__agCrystalPrismCore;
   const motionEngine = GT.__agMotionEngine;
   const animatedIcons = GT.__agAnimatedIcons;
   const pulseVialBridgeMod = GT.__agCsPulseVialBridge;
@@ -151,7 +150,6 @@
     out.accentTone = pickOf(out.accentTone, 'follow|cobalt|iris|amber|mono', 'follow');
     out.cornerStyle = pickOf(out.cornerStyle, 'sharp|balanced|soft', 'balanced');
     out.codeFont = pickOf(out.codeFont, 'default|jetbrains|cascadia|sfmono', 'default');
-    out.ambientIntensity = pickOf(String(out.ambientIntensity ?? '100'), '0|35|70|100', '100');
     for (const k of ['omniModule', 'effortMemory']) out[k] = out[k] === 'off' || out[k] === false ? 'off' : 'on';
     for (const [k, a, b] of [['lightPreset','alabaster','crystal'],['thoughtTrigger','expand','preload'],['scrollBottomMotion','instant','smooth'],['thoughtView','bilingual','immersive'],['linkTarget','external','builtin'],['updateChannel','beta','stable']]) out[k] = out[k] === a ? a : b;
     const migrateLegacyLang = (v) => {
@@ -278,7 +276,7 @@
   const routeConfigDirtyFlags = (prevCfg, nextCfg, patch) => {
     dirtyFlags.g = true;
     const any = (s) => s.split('|').some((k) => prevCfg[k] !== nextCfg[k] || O.hasOwn(patch, k));
-    if (any('palette|lightPreset|accentTone|ambientIntensity|cornerStyle|codeFont|codeLigatures')) dirtyFlags.t = true;
+    if (any('palette|lightPreset|accentTone|cornerStyle|codeFont|codeLigatures')) dirtyFlags.t = true;
     if (any('accentTone|composerRestyle|placeholderStyle|mascot|smoothCaret|telemetryModule|motionLevel|language')) dirtyFlags.c = true;
     if (any('homeLayout|motionLevel|language')) dirtyFlags.r = true;
     if (any('sidebarRestyle|sidebarCompact|sidebarNavFold')) dirtyFlags.s = true;
@@ -366,9 +364,6 @@
   const getCodeFont = () => pickOf(cfg.codeFont, 'jetbrains|cascadia|sfmono', 'default');
   const isCodeLigaturesEnabled = () => cfg.codeLigatures === true || cfg.codeLigatures === 'on';
   const isContextMenuEnabled = () => cfg.contextMenu !== false && cfg.contextMenu !== 'off';
-  const getAmbientIntensitySetting = () => pickOf(String(cfg.ambientIntensity ?? '100'), '0|35|70|100', '100');
-  const getAmbientFloat = () => Number(getAmbientIntensitySetting()) / 100;
-  const getAmbientCssValue = () => String(getAmbientFloat());
   const getThoughtView = () => (cfg.thoughtView === 'bilingual' ? 'bilingual' : 'immersive');
   const getOmniMode = () => onOffMode('omniModule');
   const getLinkTarget = () => (cfg.linkTarget === 'external' ? 'external' : 'builtin');
@@ -826,15 +821,8 @@
   const modelGlyphCtl = modelGlyphMod?.createModelGlyphCrystalController
     ? modelGlyphMod.createModelGlyphCrystalController({
         animatedIcons,
-        crystalPrismCore,
         isDestroyed: () => destroyed,
         isComposerRestyleEnabled: () => cfg.composerRestyle !== false,
-        isZh,
-        isDarkTheme,
-        motionReduced,
-        getMinFrameGapMs,
-        canMountRealCanvas,
-        getLastPointerPos: () => lastPointerPos,
         setAttrIfChanged,
       })
     : noopStub({
@@ -1084,7 +1072,7 @@
         'target-fps': targetFps, telemetry: telemetryMod, 'effort-slider': effortSliderMod,
         'thought-translate': getThoughtTranslateMode(), accent: getAccentTone(), corners: getCornerStyle(),
         'scroll-bottom': cfg.scrollBottomMotion, 'code-font': getCodeFont(),
-        ligatures: isCodeLigaturesEnabled() ? '1' : '0', ambient: getAmbientCssValue(),
+        ligatures: isCodeLigaturesEnabled() ? '1' : '0',
         home: cfg.homeLayout,
         composer: cfg.composer, 'logo-ink': cfg.logoInk === 'foreground' ? 'foreground' : 'accent',
         sidebar: cfg.sidebar, 'sidebar-compact': cfg.sidebarCompact ? 'on' : 'off',
@@ -1127,7 +1115,7 @@
         lastAppliedLang = lang;
         if (prevLang) refreshOpenUiForLanguage();
       }
-      const themeKey = `${palette}|${lightPreset}|${dark ? 'd' : 'l'}|${getAccentTone()}|${getAmbientIntensitySetting()}|${getCornerStyle()}`;
+      const themeKey = `${palette}|${lightPreset}|${dark ? 'd' : 'l'}|${getAccentTone()}|${getCornerStyle()}`;
       if (themeKey !== lastThemeKey) {
         lastThemeKey = themeKey;
         try { hostEnhancerCtl.onThemeChange?.(); } catch {}

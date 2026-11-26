@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Obsidian Prism — Model Menu Mock</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      font-family: 'Inter', 'PingFang SC', -apple-system, system-ui, sans-serif;
+      background: #0e0e11;
+      color: #ededef;
+      overflow: hidden;
+    }
+    body.theme-light {
+      background: #f7f7f8;
+      color: #18181b;
+    }
+    .mock-stage {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      padding: 32px 24px 48px;
+    }
+    .mock-conv {
+      width: 100%;
+      max-width: 680px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+    [data-testid="agent-input-box"] {
+      position: relative;
+      width: 100%;
+    }
+    .mock-popover-anchor {
+      position: absolute;
+      left: 12px;
+      bottom: calc(100% + 10px);
+      z-index: 60;
+    }
+    .agy-overlay {
+      width: 316px;
+      border-radius: 12px;
+      background: #1c1c21;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      padding: 6px;
+    }
+    body.theme-light .agy-overlay {
+      background: #ffffff;
+      border-color: rgba(0, 0, 0, 0.08);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+    }
+    [data-testid="model-selector-panel"] {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      width: 100%;
+    }
+    .mock-list-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    [role="menuitem"] {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      padding: 6px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 13px;
+      line-height: 18px;
+      color: inherit;
+    }
+    .mock-row-main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      flex: 1;
+      gap: 1px;
+    }
+    .mock-row-title-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .mock-row-desc {
+      font-size: 12px;
+      line-height: 16px;
+      color: #8e8e97;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    body.theme-light .mock-row-desc {
+      color: #6b6b74;
+    }
+    .mock-row-effort {
+      font-size: 12px;
+      color: #a1a1aa;
+      flex-shrink: 0;
+    }
+    .mock-row-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .mock-sep {
+      height: 1px;
+      margin: 4px 2px;
+      background: rgba(255, 255, 255, 0.08);
+    }
+    body.theme-light .mock-sep {
+      background: rgba(0, 0, 0, 0.08);
+    }
+    .surface-composer-card {
+      width: 100%;
+      border-radius: 14px;
+      background: #17171b;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 12px 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    body.theme-light .surface-composer-card {
+      background: #ffffff;
+      border-color: rgba(0, 0, 0, 0.08);
+    }
+    .mock-editor {
+      min-height: 44px;
+      font-size: 14px;
+      line-height: 22px;
+      color: #8e8e97;
+      outline: none;
+    }
+    .agy-composer-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .agy-composer-footer > div:first-child {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .mock-trig-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 999px;
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: inherit;
+      font: 500 13px/1 'Inter', 'PingFang SC', sans-serif;
+      cursor: pointer;
+    }
+    .mock-trig-btn .opacity-70 {
+      opacity: 0.72;
+      font-weight: 400;
+    }
+    .mock-send-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      border: 0;
+      background: #ededef;
+      color: #0e0e11;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    body.theme-light .mock-send-btn {
+      background: #18181b;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body class="theme-dark dark">
+  <div class="mock-stage">
+    <div class="mock-conv" data-testid="conversation-view">
+      <div data-testid="agent-input-box">
+        <div class="mock-popover-anchor" id="mock-popover-anchor"></div>
+        <div class="surface-composer-card">
+          <div class="relative w-full">
+            <div class="mock-editor" contenteditable="true" data-lexical-editor="true">Ask anything...</div>
+          </div>
+          <div class="agy-composer-footer">
+            <div>
+              <div class="flex"><div class="flex"><div class="no-focus-agent-input">
+                <button type="button" id="mock-model-trigger" class="mock-trig-btn" data-testid="model-selector-trigger" aria-expanded="true"></button>
+              </div></div></div>
+            </div>
+            <div>
+              <button type="button" class="mock-send-btn" data-testid="send-button" aria-label="Send">↑</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const qs = new URLSearchParams(location.search);
+      const theme = qs.get('theme') === 'light' ? 'light' : 'dark';
+      const initMode = qs.get('mode') === 'orchestrator' ? 'orchestrator' : 'model';
+      const lang = qs.get('lang') || 'zh-CN';
+
+      document.body.className = theme === 'light' ? 'theme-light light light-theme' : 'theme-dark dark dark-theme';
+
+      const OPT = {
+        orch: { label: 'Orchestrator (Opus 5.5)', modelId: 'orchestrator-opus', value: 100 },
+        opusAuto: { label: 'Claude Opus 5.5 (Auto)', modelId: 'claude-opus-5-5-auto', value: 200 },
+        opusLow: { label: 'Claude Opus 5.5 (Low)', modelId: 'claude-opus-5-5-low', value: 201 },
+        opusMed: { label: 'Claude Opus 5.5 (Medium)', modelId: 'claude-opus-5-5-medium', value: 202 },
+        opusHigh: { label: 'Claude Opus 5.5 (High)', modelId: 'claude-opus-5-5-high', value: 203 },
+        opusMax: { label: 'Claude Opus 5.5 (Max)', modelId: 'claude-opus-5-5-max', value: 204 },
+        neonLow: { label: 'Gemini 4 Neon (Low)', modelId: 'gemini-4-neon-low', value: 301 },
+        neonMed: { label: 'Gemini 4 Neon (Medium)', modelId: 'gemini-4-neon-medium', value: 302 },
+        neonHigh: { label: 'Gemini 4 Neon (High)', modelId: 'gemini-4-neon-high', value: 303 },
+        neonXHigh: { label: 'Gemini 4 Neon (XHigh)', modelId: 'gemini-4-neon-xhigh', value: 304 },
+        flashMin: { label: 'Gemini 3.8 Flash (Minimal)', modelId: 'gemini-3-8-flash-min', value: 401 },
+        flashMed: { label: 'Gemini 3.8 Flash (Medium)', modelId: 'gemini-3-8-flash-med', value: 402 },
+        flashHigh: { label: 'Gemini 3.8 Flash (High)', modelId: 'gemini-3-8-flash-high', value: 403 },
+        gptFixed: { label: 'GPT-OSS 120B (Medium)', modelId: 'gpt-oss-120b', value: 501 },
+      };
+
+      const effortIndex = new Map([
+        ['Claude Opus 5.5', new Map([['auto', OPT.opusAuto], ['low', OPT.opusLow], ['medium', OPT.opusMed], ['high', OPT.opusHigh], ['max', OPT.opusMax]])],
+        ['Gemini 4 Neon', new Map([['low', OPT.neonLow], ['medium', OPT.neonMed], ['high', OPT.neonHigh], ['xhigh', OPT.neonXHigh]])],
+        ['Gemini 3.8 Flash', new Map([['minimal', OPT.flashMin], ['medium', OPT.flashMed], ['high', OPT.flashHigh]])],
+      ]);
+      const planners = [OPT.opusAuto, OPT.opusLow, OPT.opusMed, OPT.opusHigh, OPT.opusMax, OPT.neonLow, OPT.neonMed, OPT.neonHigh, OPT.neonXHigh];
+      const modelOptions = [
+        OPT.orch,
+        OPT.opusAuto, OPT.opusLow, OPT.opusMed, OPT.opusHigh, OPT.opusMax,
+        OPT.neonLow, OPT.neonMed, OPT.neonHigh, OPT.neonXHigh,
+        OPT.flashMin, OPT.flashMed, OPT.flashHigh,
+        OPT.gptFixed,
+      ];
+
+      let selectedModel = initMode === 'orchestrator' ? OPT.orch : OPT.neonHigh;
+      const orchPick = {
+        model: OPT.opusHigh.value,
+        select(v) {
+          orchPick.model = v === 0 ? OPT.opusHigh.value : v;
+          renderTrigger();
+          if (window.__agClaudeStyle && window.__agClaudeStyle.sync) window.__agClaudeStyle.sync();
+        },
+      };
+
+      const selectorCtx = {
+        effortIndex,
+        modelOptions,
+        get selectedModel() { return selectedModel; },
+        orchestratorPlanners: planners,
+        orchestratorPlannerIndex: effortIndex,
+        orchestratorDefaultPlanner: OPT.opusHigh,
+        orchestratorPick: orchPick,
+      };
+      const globalModelCtx = {
+        setModelConfigByLabelForConversation(label) {
+          const hit = modelOptions.find((o) => o.label === label);
+          if (hit) selectedModel = hit;
+          renderTrigger();
+          if (window.__agClaudeStyle && window.__agClaudeStyle.sync) window.__agClaudeStyle.sync();
+        },
+      };
+      const popoverProps = {
+        modelOptions,
+        get selectedModel() { return selectedModel; },
+        open: true,
+        setIsOpen() {},
+        setSelectedModel(opt) {
+          if (opt) selectedModel = opt;
+          renderTrigger();
+        },
+      };
+
+      function makeFiber() {
+        const f4 = { memoizedProps: { value: globalModelCtx }, return: null };
+        const f3 = { memoizedProps: { conversationId: 'mock-conv-1', placement: 'top-start' }, return: f4 };
+        const f2 = { memoizedProps: popoverProps, return: f3 };
+        return { memoizedProps: { value: selectorCtx }, return: f2 };
+      }
+
+      const trig = document.getElementById('mock-model-trigger');
+      const anchor = document.getElementById('mock-popover-anchor');
+
+      function renderTrigger() {
+        let base = selectedModel.label;
+        let sub = '';
+        if (selectedModel === OPT.orch) {
+          base = 'Orchestrator';
+          const act = planners.find((p) => p.value === orchPick.model) || OPT.opusHigh;
+          const m = /^(.*?)\s*\(([^)]+)\)$/.exec(act.label);
+          const zhMap = { Auto: '自动', Low: '低', Medium: '中', High: '高', Max: '极高', XHigh: '极高' };
+          const effLbl = m ? (lang.startsWith('zh') ? (zhMap[m[2]] || m[2]) : m[2]) : (lang.startsWith('zh') ? '高' : 'High');
+          sub = m ? ('\u3000' + m[1].replace(/^Claude\s+|^Gemini\s+/, '') + ' · ' + effLbl) : ('\u3000Opus 5.5 · ' + effLbl);
+        } else {
+          const m = /^(.*?)\s*\(([^)]+)\)$/.exec(selectedModel.label);
+          if (m) {
+            base = m[1];
+            const zhMap = { Auto: '自动', Low: '低', Medium: '中', High: '高', Max: '极高', XHigh: '极高', Minimal: '低' };
+            sub = ' · ' + (lang.startsWith('zh') ? (zhMap[m[2]] || m[2]) : m[2]);
+          }
+        }
+        const glyph = trig.querySelector('.ag-cs-model-glyph');
+        trig.textContent = '';
+        if (glyph) trig.appendChild(glyph);
+        const span = document.createElement('span');
+        span.className = 'min-w-0';
+        span.appendChild(document.createTextNode(base));
+        if (sub) {
+          const eff = document.createElement('span');
+          eff.className = 'opacity-70';
+          eff.textContent = sub;
+          span.appendChild(eff);
+        }
+        trig.appendChild(span);
+        trig.__reactFiber$mock = makeFiber();
+      }
+
+      function buildPanel() {
+        anchor.textContent = '';
+        const ov = document.createElement('div');
+        ov.className = 'agy-overlay';
+        const panel = document.createElement('div');
+        panel.setAttribute('data-testid', 'model-selector-panel');
+        panel.setAttribute('role', 'menu');
+        const listWrap = document.createElement('div');
+        listWrap.className = 'mock-list-wrap';
+
+        const mkRow = ({ testid, role = 'menuitem', base, effort, desc, isGroup, isSingle, label }) => {
+          const row = document.createElement('div');
+          row.setAttribute('role', role);
+          row.className = 'agy-overlay-item';
+          if (testid) row.setAttribute('data-testid', testid);
+          if (isSingle) row.setAttribute('data-model-label', label);
+          const main = document.createElement('div');
+          main.className = 'mock-row-main';
+          const line = document.createElement('div');
+          line.className = 'mock-row-title-line';
+          const nameEl = document.createElement('span');
+          if (isGroup) {
+            nameEl.setAttribute('data-testid', 'model-selector-effort-group');
+            nameEl.setAttribute('data-model-base', base);
+          }
+          nameEl.textContent = base;
+          line.appendChild(nameEl);
+          if (isGroup && effort) {
+            const effEl = document.createElement('span');
+            effEl.className = 'mock-row-effort';
+            effEl.textContent = effort;
+            line.appendChild(effEl);
+          }
+          main.appendChild(line);
+          if (desc) {
+            const descEl = document.createElement('div');
+            descEl.className = 'mock-row-desc';
+            descEl.textContent = desc;
+            main.appendChild(descEl);
+          }
+          row.appendChild(main);
+          const right = document.createElement('span');
+          right.className = 'mock-row-right shrink-0';
+          right.textContent = '›';
+          row.appendChild(right);
+          return row;
+        };
+
+        listWrap.appendChild(mkRow({
+          testid: 'model-selector-orchestrator',
+          base: 'Orchestrator',
+          desc: 'Auto-routes planning & execution across models',
+        }));
+        listWrap.appendChild(mkRow({
+          base: 'Claude Opus 5.5',
+          effort: 'High',
+          desc: 'Deep reasoning & architectural analysis',
+          isGroup: true,
+        }));
+        listWrap.appendChild(mkRow({
+          base: 'Gemini 4 Neon',
+          effort: 'High',
+          desc: 'Flagship multimodal coding & synthesis',
+          isGroup: true,
+        }));
+        listWrap.appendChild(mkRow({
+          base: 'Gemini 3.8 Flash',
+          effort: 'Medium',
+          desc: 'Fast turnaround for lightweight edits',
+          isGroup: true,
+        }));
+        listWrap.appendChild(mkRow({
+          testid: 'model-selector-item',
+          base: 'GPT-OSS 120B (Medium)',
+          label: 'GPT-OSS 120B (Medium)',
+          desc: 'Fixed reasoning budget',
+          isSingle: true,
+        }));
+
+        panel.appendChild(listWrap);
+        const sep = document.createElement('div');
+        sep.setAttribute('role', 'separator');
+        sep.className = 'mock-sep';
+        panel.appendChild(sep);
+
+        const usage = document.createElement('div');
+        usage.setAttribute('role', 'menuitem');
+        usage.className = 'agy-overlay-item';
+        usage.textContent = 'View Usage';
+        panel.appendChild(usage);
+
+        panel.__reactFiber$mock = makeFiber();
+        ov.appendChild(panel);
+        anchor.appendChild(ov);
+      }
+
+      renderTrigger();
+      buildPanel();
+
+      const s = document.createElement('script');
+      s.src = '/api/prism-inject.js?effortSliderModule=on&language=' + encodeURIComponent(lang) + '&mascot=off&telemetryModule=off&t=' + Date.now();
+      s.onload = () => {
+        document.documentElement.setAttribute('data-ag-cs-theme', theme);
+        if (window.__agClaudeStyle && window.__agClaudeStyle.sync) {
+          window.__agClaudeStyle.sync();
+          setTimeout(() => window.__agClaudeStyle.sync(), 80);
+        }
+      };
+      document.head.appendChild(s);
+    })();
+  </script>
+</body>
+</html>
