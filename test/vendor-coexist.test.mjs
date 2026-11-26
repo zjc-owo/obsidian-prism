@@ -2157,8 +2157,8 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
 test('inline-fallback & slider-coexist v2.34 perf: win-blur poll suspension + immediate focus resume, single findExtBars per batch, TIER_CSS subagent badge width & streaming ignore selectors', async () => {
   const fbSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'pulse-dashboard', 'inline-fallback.js'), 'utf8');
   assert.ok(fbSrc.includes('[data-card="cache"], [data-card="five"], [data-card="week"], .dot'), 'Direction A TIER_CSS must hide legacy cache/five/week/dot bottom-bar chips');
-  assert.ok(fbSrc.includes(':host([data-t~="1"]) .bar > [data-card="speed"]'), 'Direction A TIER_CSS must fold speed chip at Tier 1');
-  assert.ok(fbSrc.includes(':host([data-t~="2"]) .bar > [data-card="context"] > :not(.context-ring)'), 'Direction A TIER_CSS must fold context pill to ring-only at Tier 2');
+  assert.ok(fbSrc.includes(':host([data-ag-ui-tier~="1"]) .bar > [data-card="speed"]'), 'Direction A TIER_CSS must fold speed chip at Tier 1');
+  assert.ok(fbSrc.includes(':host([data-ag-ui-tier~="2"]) .bar > [data-card="context"] > :not(.context-ring)'), 'Direction A TIER_CSS must fold context pill to ring-only at Tier 2');
 
   const env = createLightweightDom();
   const winListeners = new Map();
@@ -2732,13 +2732,13 @@ test('Issue #81: inline-fallback TIER_CSS never declares --c so external Dashboa
   const bridgeBytes = fs.statSync(bridgePath).size;
 
   assert.ok(
-    bridgeBytes <= 40000,
-    `pulse-vial-bridge.js must stay <= 40,000 B (raised from 31,000 B for readable uncompressed rewrite while Ch1 dropped < 450,000 B after retiring vial-core.js; got ${bridgeBytes})`
+    bridgeBytes <= 45000,
+    `pulse-vial-bridge.js must stay <= 45,000 B (readable uncompressed rewrite with external override CSS, warn/danger colors, and subagent row while Ch1 stays < 450,000 B after retiring vial-core.js; got ${bridgeBytes})`
   );
   assert.equal(/--c\s*:/.test(fbSrc), false, 'inline-fallback.js must not declare --c: CSS custom property');
   assert.equal(/var\(\s*--c\s*[,)]/.test(fbSrc), false, 'inline-fallback.js must not reference var(--c)');
   assert.ok(fbSrc.includes('var(--ag-ui-surface-2,'), 'Direction A inline-fallback CSS must use --ag-ui-surface-2');
-  assert.ok(fbSrc.includes(':host([data-t~="2"]) .bar > [data-card="context"]'), 'Direction A TIER_CSS must fold context pill to ring-only at Tier 2');
+  assert.ok(fbSrc.includes(':host([data-ag-ui-tier~="2"]) .bar > [data-card="context"]'), 'Direction A TIER_CSS must fold context pill to ring-only at Tier 2');
 
   // Runtime check: external #ag-pulse-status-bar receives style[data-pt="1"] without --c collision
   const telemetryMod = require(fbPath);
@@ -2767,8 +2767,8 @@ test('Issue #81: inline-fallback TIER_CSS never declares --c so external Dashboa
     assert.ok(ptStyle, 'external bar shadowRoot must receive style[data-pt="1"]');
     assert.equal(/--c\s*:/.test(ptStyle.textContent), false, 'injected style[data-pt="1"] must not define --c:');
     assert.equal(/var\(\s*--c\s*[,)]/.test(ptStyle.textContent), false, 'injected style[data-pt="1"] must not reference var(--c)');
-    assert.ok(ptStyle.textContent.includes(':host([data-t~="1"]) .bar > [data-card="speed"]'), 'injected style[data-pt="1"] must contain Direction A Tier 1 rule');
-    assert.ok(ptStyle.textContent.includes(':host([data-t~="2"]) .bar > [data-card="context"]'), 'injected style[data-pt="1"] must contain Direction A Tier 2 rule');
+    assert.ok(ptStyle.textContent.includes(':host([data-ag-ui-tier~="1"]) .bar > [data-card="speed"]'), 'injected style[data-pt="1"] must contain Direction A Tier 1 rule');
+    assert.ok(ptStyle.textContent.includes(':host([data-ag-ui-tier~="2"]) .bar > [data-card="context"]'), 'injected style[data-pt="1"] must contain Direction A Tier 2 rule');
   } finally {
     ctl.destroy();
   }

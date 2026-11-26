@@ -344,8 +344,8 @@ test('Channel 1 size budget, Channel 6 XSS/CSS hygiene, A3 attrs, and C#/Swift C
   assert.ok(ch1Bytes < 450000, `Channel 1 must stay < 450,000 B after retiring vial-core.js in Batch 3, got ${ch1Bytes} B`);
   const pvBytes = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
   assert.ok(
-    pvBytes <= 40000,
-    `pulse-vial-bridge.js must stay <= 40,000 B (raised from 31,000 B for readable uncompressed rewrite while Ch1 dropped < 450,000 B after retiring vial-core.js), got ${pvBytes} B`
+    pvBytes <= 45000,
+    `pulse-vial-bridge.js must stay <= 45,000 B (readable uncompressed rewrite with external override CSS, warn/danger colors, and subagent row while Ch1 stays < 450,000 B after retiring vial-core.js), got ${pvBytes} B`
   );
 
   // 2) style.css redlines

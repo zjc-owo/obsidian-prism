@@ -19,20 +19,23 @@ const CHROME_BIN = findChromiumBinary();
 const REQUIRE_BROWSER = shouldRequireBrowser();
 
 const COMPOSER_UI_KEYS = [
-  'composerCtxTitle',
-  'composerCtxAriaTpl',
-  'composerQuota5hTitle',
-  'composerCacheHitTpl',
-  'composerResetInTpl',
-  'composerResetSoon',
-  'composerWeeklyTpl',
-  'composerCompactBtn',
-  'composerCompactInserted',
-  'composerCompactCopied',
-  'composerSpeedTitle',
-  'composerSpeedTpsLabel',
-  'composerSpeedTtftLabel',
-  'composerSpeedModelLabel',
+  ['ctxTitle', 'composerCtxTitle'],
+  ['ctxAriaTpl', 'composerCtxAriaTpl'],
+  ['quota5hTitle', 'composerQuota5hTitle'],
+  ['quotaWeeklyTitle', 'composerQuotaWeeklyTitle'],
+  ['quotaLeftTpl', 'composerQuotaLeftTpl'],
+  ['cacheHitTpl', 'composerCacheHitTpl'],
+  ['resetInTpl', 'composerResetInTpl'],
+  ['resetSoon', 'composerResetSoon'],
+  ['weeklyTpl', 'composerWeeklyTpl'],
+  ['subagentTpl', 'composerSubagentTpl'],
+  ['compactBtn', 'composerCompactBtn'],
+  ['compactInserted', 'composerCompactInserted'],
+  ['compactCopied', 'composerCompactCopied'],
+  ['speedTitle', 'composerSpeedTitle'],
+  ['speedTpsLabel', 'composerSpeedTpsLabel'],
+  ['speedTtftLabel', 'composerSpeedTtftLabel'],
+  ['speedModelLabel', 'composerSpeedModelLabel'],
 ];
 
 const ALL_NO_TR_ATTRS = [
@@ -48,7 +51,7 @@ const ALL_NO_TR_ATTRS = [
   'data-ag-owned',
 ];
 
-function createMiniDom({ lang = 'zh-CN', footerWidth = 720 } = {}) {
+function createMiniDom({ lang = 'zh-CN', footerWidth = 720, manualRaf = false } = {}) {
   const docListeners = new Map();
   const winListeners = new Map();
   let curFooterWidth = footerWidth;
@@ -72,11 +75,16 @@ function createMiniDom({ lang = 'zh-CN', footerWidth = 720 } = {}) {
       },
       children,
       get firstChild() { return children[0] || null; },
+      get nextSibling() {
+        if (!this.parentNode) return null;
+        const i = this.parentNode.children.indexOf(this);
+        return i >= 0 ? this.parentNode.children[i + 1] || null : null;
+      },
       hidden: false,
       value: '',
       shadowRoot: null,
       get id() { return attrs.get('id') || ''; },
-      set id(v) { if (v) attrs.set('id', String(v)); else attrs.delete('id'); },
+      set id(v) { if (v) attrs.set('id', String(v)); else attrs.delete(id); },
       get className() { return attrs.get('class') || ''; },
       set className(v) { attrs.set('class', String(v || '')); },
       classList: {
@@ -144,6 +152,11 @@ function createMiniDom({ lang = 'zh-CN', footerWidth = 720 } = {}) {
         return String(sel).split(',').map((s) => s.trim()).filter(Boolean).some((p) => {
           if (p.startsWith('#')) return node.id === p.slice(1);
           if (p.startsWith('.')) return node.classList.contains(p.slice(1));
+          const notM = p.match(/^([a-z0-9_-]*):not\(\.([a-z0-9_-]+)\)$/i);
+          if (notM) {
+            if (notM[1] && node.tagName !== notM[1].toUpperCase()) return false;
+            return !node.classList.contains(notM[2]);
+          }
           const m = p.match(/^([a-z0-9_-]*)\[([^\]=]+)(?:="([^"]*)")?\]$/i);
           if (m) {
             if (m[1] && node.tagName !== m[1].toUpperCase()) return false;
@@ -221,6 +234,8 @@ function createMiniDom({ lang = 'zh-CN', footerWidth = 720 } = {}) {
   }
 
   let rafCalls = 0;
+  let rafSeq = 0;
+  const rafQueue = new Map();
   let intervalCalls = 0;
   let clipboardText = '';
   const doc = {
@@ -247,27 +262,45 @@ function createMiniDom({ lang = 'zh-CN', footerWidth = 720 } = {}) {
     __agCsUsageCore: usageCore,
     __agCsLocales: locales,
     __agCsI18nCore: i18nCore,
-    requestAnimationFrame() { rafCalls += 1; return rafCalls; },
-    cancelAnimationFrame() {},
+    requestAnimationFrame(fn) {
+      rafCalls += 1;
+      const id = ++rafSeq;
+      rafQueue.set(id, fn);
+      return id;
+    },
+    cancelAnimationFrame(id) { rafQueue.delete(id); },
     setInterval(...args) { intervalCalls += 1; return setInterval(...args); },
     clearInterval,
     addEventListener(ev, fn) { if (!winListeners.has(ev)) winListeners.set(ev, new Set()); winListeners.get(ev).add(fn); },
     removeEventListener(ev, fn) { winListeners.get(ev)?.delete(fn); },
     dispatch(ev, pl = {}) { for (const fn of [...(winListeners.get(ev) || [])]) fn({ type: ev, ...pl }); },
   };
+  const flushRafs = () => {
+    const batch = [...rafQueue.entries()];
+    rafQueue.clear();
+    for (const [, fn] of batch) fn(16);
+  };
 
   return {
     html, body, conv, inputBox, editor, footer, doc, win,
-    triggerResize(w) { curFooterWidth = w; roCb?.([{ target: footer, contentRect: { width: w, height: 32 } }]); },
+    setFooterWidth(w) { curFooterWidth = w; },
+    triggerResize(w) {
+      curFooterWidth = w;
+      roCb?.([{ target: footer, contentRect: { width: w, height: 32 } }]);
+      if (!manualRaf) flushRafs();
+    },
+    flushRafs,
+    getPendingRafCount: () => rafQueue.size,
     getFooterRectReads: () => footerRectReads,
     resetFooterRectReads: () => { footerRectReads = 0; },
     getRafCalls: () => rafCalls,
+    resetRafCalls: () => { rafCalls = 0; },
     getIntervalCalls: () => intervalCalls,
     getClipboard: () => clipboardText,
   };
 }
 
-test('Direction A Batch 3 budgets, redlines, retired vial-core.js, and 9-locale (8 langs + yue) composer i18n', () => {
+test('Direction A Batch 3 budgets, redlines, retired vial-core.js, and 8-language (+ yue) i18n drift guard across bridge & inline-fallback', () => {
   const ch1Bytes = Buffer.byteLength(cdp.buildInjectExpression(cdp.DEFAULT_CONFIG), 'utf8');
   assert.ok(ch1Bytes < 450_000, `Ch1 default bundle must stay < 450,000 B after retiring vial-core.js, got ${ch1Bytes}`);
 
@@ -283,13 +316,12 @@ test('Direction A Batch 3 budgets, redlines, retired vial-core.js, and 9-locale 
   const pvbSrc = fs.readFileSync(pvbPath, 'utf8');
   const fbSrc = fs.readFileSync(fbPath, 'utf8');
   assert.ok(
-    Buffer.byteLength(pvbSrc, 'utf8') <= 40_000,
-    `pulse-vial-bridge.js must stay <= 40,000 B (raised from 31,000 B for readable uncompressed rewrite while Ch1 dropped < 450,000 B after retiring vial-core.js), got ${Buffer.byteLength(pvbSrc, 'utf8')}`
+    Buffer.byteLength(pvbSrc, 'utf8') <= 45_000,
+    `pulse-vial-bridge.js must stay <= 45,000 B (readable uncompressed rewrite with external override CSS, warn/danger colors, and subagent row while Ch1 stays < 450,000 B after retiring vial-core.js), got ${Buffer.byteLength(pvbSrc, 'utf8')}`
   );
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(pvbSrc), false, 'pulse-vial-bridge.js must have 0 innerHTML');
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(fbSrc), false, 'inline-fallback.js must have 0 innerHTML');
   assert.equal(/\brequestAnimationFrame\b/.test(pvbSrc), false, 'pulse-vial-bridge.js must have 0 rAF');
-  assert.equal(/\brequestAnimationFrame\b/.test(fbSrc), false, 'inline-fallback.js must have 0 rAF');
   assert.equal(fs.existsSync(path.join(ROOT, 'vial-core.js')), false, 'vial-core.js must be deleted');
   assert.equal(cdp.RUNTIME_PARTS.includes('vial-core.js'), false, 'vial-core.js must be removed from RUNTIME_PARTS');
 
@@ -302,19 +334,35 @@ test('Direction A Batch 3 budgets, redlines, retired vial-core.js, and 9-locale 
   assert.equal(/\bbackground\s*:\s*var\(--ag-ui-/.test(css), false, 'style.css must have 0 background:var(--ag-ui-*) traps');
   assert.equal((css.match(/content-visibility\s*:\s*auto\b/g) || []).length, 3, 'style.css must keep exactly 3 content-visibility:auto rules');
 
-  // Verify all 8 languages + yue have non-empty strings for all 14 composer keys
-  for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+  // B5: Strict i18n parity across all 8 languages + yue for i18n-locales.js, pulse-vial-bridge (with & without __agCsLocales), and inline-fallback FB_ROWS
+  const ALL_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de'];
+  for (const lang of ALL_LANGS) {
     const ui = locales.getUiStrings(lang);
-    for (const k of COMPOSER_UI_KEYS) {
-      assert.ok(typeof ui[k] === 'string' && ui[k].trim().length > 0, `i18n-locales.js must define ${k} for ${lang}`);
+    const fakeDoc = { documentElement: { getAttribute: (k) => (k === 'data-ag-cs-lang' ? lang : null) } };
+    const withLoc = bridgeMod.resolveComposerStrings(fakeDoc, { __agCsLocales: locales, __agCsI18nCore: i18nCore });
+    const withoutLoc = bridgeMod.resolveComposerStrings(fakeDoc, { __agCsLocales: null, __agCsI18nCore: i18nCore });
+    for (const [shortKey, uiKey] of COMPOSER_UI_KEYS) {
+      assert.ok(typeof ui[uiKey] === 'string' && ui[uiKey].trim().length > 0, `i18n-locales.js must define ${uiKey} for ${lang}`);
+      assert.equal(withLoc[shortKey], ui[uiKey], `bridge(with locales).${shortKey} must match i18n-locales.${uiKey} for ${lang}`);
+      assert.equal(withoutLoc[shortKey], ui[uiKey], `bridge(fallback table).${shortKey} must match i18n-locales.${uiKey} for ${lang}`);
     }
-    if (lang === 'yue') {
-      assert.equal(ui.composerCtxTitle, locales.getUiStrings('zh-CN').composerCtxTitle, 'yue must resolve to zh-CN');
+    const fbRow = inlineFallbackMod.FB_ROWS[lang];
+    assert.ok(Array.isArray(fbRow), `inline-fallback FB_ROWS must define ${lang}`);
+    const fbWithLoc = inlineFallbackMod.resolveFbStrings(lang, { __agCsLocales: locales });
+    const fbWithoutLoc = inlineFallbackMod.resolveFbStrings(lang, { __agCsLocales: null });
+    for (let i = 0; i < inlineFallbackMod.FB_KEYS.length; i++) {
+      const [fbShort, uiKey] = inlineFallbackMod.FB_KEYS[i];
+      assert.equal(fbRow[i], ui[uiKey], `inline-fallback FB_ROWS[${lang}][${i}] (${fbShort}) must match i18n-locales.${uiKey}`);
+      assert.equal(fbWithLoc[fbShort], ui[uiKey], `inline-fallback resolveFbStrings(with locales) ${lang}.${fbShort} mismatch`);
+      assert.equal(fbWithoutLoc[fbShort], ui[uiKey], `inline-fallback resolveFbStrings(fallback) ${lang}.${fbShort} mismatch`);
     }
+  }
+  for (const alias of ['yue', 'zh', 'zh-Hans']) {
+    assert.equal(locales.getUiStrings(alias).composerCtxTitle, locales.getUiStrings('zh-CN').composerCtxTitle, `${alias} must normalize to zh-CN`);
   }
 });
 
-test('Direction A composer bar + popover: ONLY speed & context chips, 16px SVG ring & aria-label, 1 single bar (no 3-segment split), 5h+weekly quotas, cache hit show/hide, /compact, 2-tier narrow collapse, and 0fps idle/blur', async () => {
+test('Direction A composer bar + popover: speed & context chips, SVG ring, single bar, remaining quotas, subagent row, /compact, decoupled host/bar tiers, B1 resize coalescing, and 0fps idle/blur', async () => {
   const env = createMiniDom({ lang: 'zh-CN', footerWidth: 720 });
   const now = Date.now();
   let snap = {
@@ -324,6 +372,7 @@ test('Direction A composer bar + popover: ONLY speed & context chips, 16px SVG r
       latestTps: 71.9,
       ttftSeconds: 0.42,
       cacheHitRate: 0.901,
+      taskUsage: { subagents: 6, own: { totalTokens: 1180000 }, delegated: { totalTokens: 440000 }, total: { totalTokens: 1620000 } },
       context: { usedTokens: 238100, maxTokens: 512000, usedFraction: 0.46, model: 'Gemini 4 Neon' },
     },
     groups: [
@@ -339,7 +388,7 @@ test('Direction A composer bar + popover: ONLY speed & context chips, 16px SVG r
         id: 'claude-pool',
         name: 'Claude / GPT',
         windows: {
-          '5h': { available: true, remaining: 0.74, resetAt: now + (3 * 3600 + 12 * 60) * 1000 },
+          '5h': { available: true, remaining: 0.10, resetAt: now + (3 * 3600 + 12 * 60) * 1000 },
         },
       },
     ],
@@ -376,8 +425,8 @@ test('Direction A composer bar + popover: ONLY speed & context chips, 16px SVG r
     assert.equal(sr.querySelector('.dot'), null, 'Status dot must be removed from bottom bar');
 
     // Speed text & Context pill ring + aria-label
-    assert.equal(chips[0].textContent.trim(), '71.9 tok/s');
     assert.equal(sr.getElementById('tps').textContent, '71.9');
+    assert.equal(sr.querySelector('[data-card="speed"] .speed-unit').textContent, 'tok/s');
     assert.equal(chips[1].getAttribute('aria-label'), '上下文已用 46%');
     assert.equal(sr.getElementById('context-percent').textContent, '46%');
     const ringSvg = sr.querySelector('#context-ring svg');
@@ -399,12 +448,17 @@ test('Direction A composer bar + popover: ONLY speed & context chips, 16px SVG r
     assert.equal(sr.getElementById('context-tokens').textContent, '238.1k / 512k');
     assert.equal(sr.getElementById('context-fill').style.width, '46.0%');
 
+    // C3: subagent usage row visible below progress bar (nothing added to bottom bar)
+    const subRow = xCard.querySelector('[data-ag-pulse-subagents="1"]');
+    assert.equal(subRow.hidden, false);
+    assert.equal(subRow.textContent, '主会话 1.2M · 子代理(6) 440k');
+
     // Single progress bar ONLY: zero 3-segment split, zero legend, zero vial canvas
     assert.equal(xCard.querySelectorAll('#context-track > *').length, 1, 'Context track must contain strictly 1 single progress fill');
     assert.equal(xCard.querySelector('canvas'), null, 'Context popover must contain 0 vial canvases');
     assert.equal(xCard.querySelector('.pv-leg'), null, 'Context popover must contain 0 3-segment legends');
 
-    // Quota header + cache hit + 2 groups (first with weekly sub-line, second without)
+    // C1 + C2: Quota header + cache hit + remaining wording + low quota warn attr
     assert.equal(xCard.querySelector('.q-t').textContent, '5 小时额度');
     const cacheEl = xCard.querySelector('[data-ag-pulse-cache="1"]');
     assert.equal(cacheEl.hidden, false);
@@ -412,12 +466,21 @@ test('Direction A composer bar + popover: ONLY speed & context chips, 16px SVG r
     const qItems = xCard.querySelectorAll('[data-ag-pulse-qgroup]');
     assert.equal(qItems.length, 2);
     assert.equal(qItems[0].querySelector('.q-n').textContent, 'Gemini');
-    assert.ok(qItems[0].querySelector('.q-m').textContent.includes('82%'));
-    assert.ok(qItems[0].querySelector('.q-m').textContent.includes('1 小时 48 分后重置'));
+    assert.ok(qItems[0].querySelector('.q-m').textContent.includes('剩 82% · 1 小时 48 分后重置'));
     assert.equal(qItems[0].querySelector('[data-ag-pulse-quota-fill]').style.width, '82%');
-    assert.equal(qItems[0].querySelector('[data-ag-pulse-weekly="1"]').textContent, '本周 64%');
+    assert.equal(qItems[0].hasAttribute('data-quota-low'), false);
+    assert.equal(qItems[0].querySelector('[data-ag-pulse-weekly="1"]').textContent, '本周剩 64%');
     assert.equal(qItems[1].querySelector('.q-n').textContent, 'Claude / GPT');
+    assert.equal(qItems[1].getAttribute('data-quota-low'), '1', '10% remaining (<= 15%) must stamp data-quota-low="1"');
     assert.equal(qItems[1].querySelector('[data-ag-pulse-weekly="1"]'), null);
+
+    // Switch to English to verify exact C1 & C3 English strings
+    env.html.setAttribute('data-ag-cs-lang', 'en');
+    await bridge.sync();
+    assert.equal(xCard.querySelector('[data-ag-pulse-subagents="1"]').textContent, 'Main 1.2M · Subagents(6) 440k');
+    assert.ok(xCard.querySelectorAll('[data-ag-pulse-qgroup]')[0].querySelector('.q-m').textContent.includes('82% left · resets in 1h 48m'));
+    assert.equal(xCard.querySelectorAll('[data-ag-pulse-qgroup]')[0].querySelector('[data-ag-pulse-weekly="1"]').textContent, 'Weekly 64% left');
+    env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
 
     // /compact hidden below 80%, shown >= 80%, triggers original editor insert + clipboard copy
     const cmpBtn = xCard.querySelector('.pv-cmp');
@@ -426,13 +489,18 @@ test('Direction A composer bar + popover: ONLY speed & context chips, 16px SVG r
       assert.equal(cmpBtn.hasAttribute(a), true, `/compact button must carry anti-translation attr ${a}`);
     }
 
-    // Drop cacheHitRate & speed, raise context to 84%
+    // Drop cacheHitRate, speed & subagents, raise context to 84%
     snap = {
       ...snap,
-      speed: { tps: null, latestTps: null, ttftSeconds: 0.42, cacheHitRate: null, context: { usedTokens: 430080, maxTokens: 512000, usedFraction: 0.84, model: 'Gemini 4 Neon' } },
+      speed: {
+        tps: null, latestTps: null, ttftSeconds: 0.42, cacheHitRate: null,
+        taskUsage: { subagents: 0, own: { totalTokens: 430080 } },
+        context: { usedTokens: 430080, maxTokens: 512000, usedFraction: 0.84, model: 'Gemini 4 Neon' },
+      },
     };
     await tel.refresh();
     await bridge.sync();
+    assert.equal(subRow.hidden, true, 'Subagent row must hide when subagents === 0');
     assert.equal(cacheEl.hidden, true, 'Cache hit text must hide when cacheHitRate is missing');
     assert.equal(sr.getElementById('tps').textContent, '—', 'Missing speed must display em-dash');
     assert.equal(sr.querySelector('[data-card="speed"] .speed-unit').hidden, true, 'Unit suffix must hide when speed is missing');
@@ -449,40 +517,72 @@ test('Direction A composer bar + popover: ONLY speed & context chips, 16px SVG r
     assert.equal(sr.getElementById('ttft').textContent, '0.42s');
     assert.equal(sr.getElementById('speed-model').textContent, 'Gemini 4 Neon');
 
-    // Narrow 2-tier collapse with 0 sync rect reads
+    // A3: Decoupled host toolbar tiers (footer data-t at 640/515) vs pulse bar tiers (data-ag-ui-tier at 450/345)
     env.resetFooterRectReads();
-    env.triggerResize(520);
-    assert.equal(barHost.getAttribute('data-t'), '0');
+    env.triggerResize(680);
+    assert.equal(env.footer.getAttribute('data-t'), '0', '680px: host toolbar full');
+    assert.equal(barHost.getAttribute('data-ag-ui-tier'), '0', '680px: pulse bar full');
+
+    env.triggerResize(560);
+    assert.equal(env.footer.getAttribute('data-t'), '1', '560px (<640): host toolbar folds model label');
+    assert.equal(barHost.getAttribute('data-ag-ui-tier'), '0', '560px (>=450): pulse bar keeps tok/s + pill');
+
+    env.triggerResize(480);
+    assert.equal(env.footer.getAttribute('data-t'), '1 2', '480px (<515): host toolbar folds permissions/side-question');
+    assert.equal(barHost.getAttribute('data-ag-ui-tier'), '0', '480px (>=450): pulse bar keeps tok/s + pill');
+
     env.triggerResize(420);
-    assert.equal(barHost.getAttribute('data-t'), '1', 'Tier 1 (<450px) hides speed text');
+    assert.equal(env.footer.getAttribute('data-t'), '1 2');
+    assert.equal(barHost.getAttribute('data-ag-ui-tier'), '1', '420px (<450): pulse bar hides tok/s');
+
     env.triggerResize(330);
-    assert.equal(barHost.getAttribute('data-t'), '1 2', 'Tier 2 (<345px) collapses context pill to ring-only');
-    // Hysteresis +12px: 350px stays at Tier 2, 360px restores Tier 1
+    assert.equal(barHost.getAttribute('data-ag-ui-tier'), '1 2', '330px (<345): pulse bar collapses context pill to ring-only');
+
+    // Hysteresis +12px: 350 stays Tier 2, 360 restores Tier 1, 470 restores Tier 0
     env.triggerResize(350);
-    assert.equal(barHost.getAttribute('data-t'), '1 2', 'Hysteresis prevents jitter at 350px');
+    assert.equal(barHost.getAttribute('data-ag-ui-tier'), '1 2', 'Hysteresis prevents jitter at 350px');
     env.triggerResize(360);
-    assert.equal(barHost.getAttribute('data-t'), '1', 'Widening past 357px restores Tier 1');
+    assert.equal(barHost.getAttribute('data-ag-ui-tier'), '1', 'Widening past 357px restores bar Tier 1');
     env.triggerResize(470);
-    assert.equal(barHost.getAttribute('data-t'), '0', 'Widening past 462px restores Tier 0');
+    assert.equal(barHost.getAttribute('data-ag-ui-tier'), '0', 'Widening past 462px restores bar Tier 0');
+    assert.equal(env.footer.getAttribute('data-t'), '1 2', 'Footer stays data-t="1 2" at 470px (<515)');
+    env.triggerResize(530);
+    assert.equal(env.footer.getAttribute('data-t'), '1', 'Widening past 527px restores footer Tier 1');
+    env.triggerResize(660);
+    assert.equal(env.footer.getAttribute('data-t'), '0', 'Widening past 652px restores footer Tier 0');
     assert.equal(env.getFooterRectReads(), 0, 'ResizeObserver path must perform 0 getBoundingClientRect reflows');
 
-    // 0 frames when idle & blurred
-    assert.equal(env.getRafCalls(), 0, 'Idle + interactive composer bar must schedule 0 requestAnimationFrame calls');
+    // B1: Rapid window.resize storm coalesces to strictly 1 rAF & 1 rect read, then 0 rAF when idle/blurred
+    env.resetFooterRectReads();
+    env.resetRafCalls();
+    env.setFooterWidth(400);
+    for (let i = 0; i < 20; i++) env.win.dispatch('resize');
+    assert.equal(env.getRafCalls(), 1, '20 rapid window.resize events must coalesce into strictly 1 single-shot rAF');
+    assert.equal(env.getFooterRectReads(), 0, 'No sync layout read before coalesced rAF fires');
+    env.flushRafs();
+    assert.equal(env.getFooterRectReads(), 1, 'Coalesced rAF performs strictly 1 getBoundingClientRect read');
+    assert.equal(barHost.getAttribute('data-ag-ui-tier'), '1');
+    assert.equal(env.getPendingRafCount(), 0, 'Idle bar must NOT re-arm a rAF loop');
+
+    env.resetRafCalls();
     assert.equal(bridge.getDebugState().rafActive, false);
     env.html.setAttribute('data-ag-cs-win-blur', '1');
     env.win.dispatch('blur');
     assert.equal(tel.getState().pollSuspended, true, 'Telemetry poll must suspend on blur');
     assert.equal(bridge.getDebugState().pollSuspended, true, 'Bridge poll must suspend on blur');
-    assert.equal(env.getRafCalls(), 0, 'Blurred composer bar must remain strictly 0fps');
+    assert.equal(env.getRafCalls(), 0, 'Blurred composer bar schedules 0 rAF calls');
   } finally {
     bridge.destroy();
     tel.destroy();
   }
 });
 
-test('LEGACY_RETIRED_CLEANUP removes __agVialCore, shadow vial canvases, .pv-rail/.pv-bw/.pv-btn, and dead prism-box/mirror attrs on inject, same-hash refresh, and uninstall', () => {
+test('B3 + B8: LEGACY_RETIRED_CLEANUP scopes short .pv-* selectors to pulse shadowRoots only (sparing document .pv-btn), and REMOVE_EXPRESSION cleans data-pv-crit & --pv-pct', () => {
   assert.ok(cdp.LEGACY_RETIRED_CLEANUP.deleteGlobals.includes('__agVialCore'));
-  assert.ok(cdp.LEGACY_RETIRED_CLEANUP.selectors.includes('canvas[data-vial-canvas="true"]'));
+  assert.equal(cdp.LEGACY_RETIRED_CLEANUP.selectors.includes('.pv-btn'), false, 'Document selectors must NOT match short .pv-btn class');
+  assert.equal(cdp.LEGACY_RETIRED_CLEANUP.selectors.includes('.pv-rail'), false, 'Document selectors must NOT match short .pv-rail class');
+  assert.ok(cdp.LEGACY_RETIRED_CLEANUP.shadowSelectors.includes('canvas[data-vial-canvas="true"]'));
+  assert.ok(cdp.LEGACY_RETIRED_CLEANUP.shadowSelectors.includes('.pv-btn'));
   assert.ok(cdp.LEGACY_RETIRED_CLEANUP.nodeAttrs.includes('data-ag-cs-prism-box'));
   assert.ok(cdp.LEGACY_RETIRED_CLEANUP.nodeAttrs.includes('data-ag-cs-prism-mirror'));
   assert.ok(cdp.LEGACY_RETIRED_CLEANUP.nodeAttrs.includes('data-pv-mode'));
@@ -494,6 +594,9 @@ test('LEGACY_RETIRED_CLEANUP removes __agVialCore, shadow vial canvases, .pv-rai
     host.id = 'ag-prism-pulse-bar';
     host.setAttribute('data-ag-prism-pulse-bar', 'true');
     host.setAttribute('data-pv-mode', 'vial');
+    host.setAttribute('data-pv-crit', '1');
+    host.setAttribute('data-ag-ui-tier', '1');
+    host.style.setProperty('--pv-pct', '88.0%');
     const sr = host.attachShadow();
     const canvas = env.doc.createElement('canvas');
     canvas.setAttribute('data-vial-canvas', 'true');
@@ -502,9 +605,18 @@ test('LEGACY_RETIRED_CLEANUP removes __agVialCore, shadow vial canvases, .pv-rai
     canvas.getContext = () => ({ getExtension: () => ({ loseContext() { loseCalls += 1; } }) });
     const rail = env.doc.createElement('div');
     rail.className = 'pv-rail';
+    const shBtn = env.doc.createElement('button');
+    shBtn.className = 'pv-btn';
     sr.appendChild(canvas);
     sr.appendChild(rail);
+    sr.appendChild(shBtn);
     env.conv.appendChild(host);
+
+    // Unrelated host/extension document button with short class .pv-btn must be SPARED
+    const docPvBtn = env.doc.createElement('button');
+    docPvBtn.className = 'pv-btn';
+    docPvBtn.id = 'unrelated-host-pv-btn';
+    env.body.appendChild(docPvBtn);
 
     const card = env.doc.createElement('div');
     card.setAttribute('data-ag-cs-prism-box', '1');
@@ -522,19 +634,23 @@ test('LEGACY_RETIRED_CLEANUP removes __agVialCore, shadow vial canvases, .pv-rai
 
     if (mode === 'uninstall') {
       vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
-    } else if (mode === 'refresh') {
-      // Simulate same-hash refresh calling D.__agPrismRetiredCleanup() from buildInjectExpression + config refresh
-      vm.runInNewContext(cdp.PERIODIC_PICKER_REMOVE_EXPRESSION, sandbox);
     } else {
       vm.runInNewContext(cdp.PERIODIC_PICKER_REMOVE_EXPRESSION, sandbox);
     }
     assert.equal('__agVialCore' in sandbox, false, `${mode}: must delete __agVialCore global`);
     assert.equal(sr.querySelector('canvas[data-vial-canvas="true"]'), null, `${mode}: must remove shadow vial canvas`);
     assert.equal(sr.querySelector('.pv-rail'), null, `${mode}: must remove retired .pv-rail in shadowRoot`);
+    assert.equal(sr.querySelector('.pv-btn'), null, `${mode}: must remove retired .pv-btn in shadowRoot`);
+    assert.ok(env.doc.getElementById('unrelated-host-pv-btn'), `${mode}: must NEVER delete document-level .pv-btn outside pulse shadowRoot`);
     assert.equal(canvas.width, 0, `${mode}: must shrink retired canvas width to 0`);
     assert.equal(host.hasAttribute('data-pv-mode'), false, `${mode}: must remove retired data-pv-mode`);
     assert.equal(card.hasAttribute('data-ag-cs-prism-box'), false, `${mode}: must remove dead data-ag-cs-prism-box`);
     assert.equal(card.hasAttribute('data-ag-cs-prism-mirror'), false, `${mode}: must remove dead data-ag-cs-prism-mirror`);
+    if (mode === 'uninstall') {
+      assert.equal(host.hasAttribute('data-pv-crit'), false, 'REMOVE_EXPRESSION must clean data-pv-crit');
+      assert.equal(host.hasAttribute('data-ag-ui-tier'), false, 'REMOVE_EXPRESSION must clean data-ag-ui-tier');
+      assert.equal(host.style.getPropertyValue('--pv-pct'), '', 'REMOVE_EXPRESSION must clean inline --pv-pct');
+    }
   };
 
   runScenario('refresh');
@@ -543,7 +659,7 @@ test('LEGACY_RETIRED_CLEANUP removes __agVialCore, shadow vial canvases, .pv-rai
 });
 
 test(
-  'Chromium computed styles verify Direction A composer bottom bar, 16px SVG ring, context/speed popovers, neutral quota bars, and 2-tier narrow collapse in BOTH dark and light themes',
+  'Chromium computed styles verify Direction A dark/light tokens, C2 warn/crit/low-quota colors, C3 subagent row, A3 narrow collapse, and A1 external inline-widget.cjs non-duplication',
   async (t) => {
     if (!CHROME_BIN) {
       if (REQUIRE_BROWSER) assert.fail('Chromium binary required when CI or PRISM_REQUIRE_BROWSER=1 is set');
@@ -582,32 +698,33 @@ test(
       const footer = document.createElement('div');
       footer.className = 'agy-composer-footer';
       footer.style.width = '680px';
-      const left = document.createElement('div');
-      const right = document.createElement('div');
-      footer.appendChild(left);
-      footer.appendChild(right);
+      footer.appendChild(document.createElement('div'));
+      footer.appendChild(document.createElement('div'));
       card.appendChild(footer);
       box.appendChild(card);
       conv.appendChild(box);
       document.body.appendChild(conv);
 
       const now = Date.now();
-      const snap = {
+      let snap = {
         connection: 'live',
         speed: {
-          tps: 71.9,
-          latestTps: 71.9,
-          ttftSeconds: 0.42,
-          cacheHitRate: 0.901,
+          tps: 71.9, latestTps: 71.9, ttftSeconds: 0.42, cacheHitRate: 0.901,
+          taskUsage: { subagents: 6, own: { totalTokens: 1180000 }, delegated: { totalTokens: 440000 }, total: { totalTokens: 1620000 } },
           context: { usedTokens: 238100, maxTokens: 512000, usedFraction: 0.46, model: 'Gemini 4 Neon' },
         },
         groups: [
           {
-            id: 'gemini-pool',
-            name: 'Gemini',
+            id: 'gemini-pool', name: 'Gemini',
             windows: {
               '5h': { available: true, remaining: 0.82, resetAt: now + (1 * 3600 + 48 * 60) * 1000 },
               weekly: { available: true, remaining: 0.64, resetAt: now + 4 * 86400 * 1000 },
+            },
+          },
+          {
+            id: 'claude-pool', name: 'Claude / GPT',
+            windows: {
+              '5h': { available: true, remaining: 0.10, resetAt: now + (3 * 3600 + 12 * 60) * 1000 },
             },
           },
         ],
@@ -642,33 +759,28 @@ test(
         const track = sr.getElementById('context-track');
         const fill = sr.getElementById('context-fill');
         const ring = sr.getElementById('context-ring');
-        const ringTrack = sr.querySelector('.ag-ring-track');
         const ringFill = sr.querySelector('.ag-ring-fill');
-        const qBar = sr.querySelector('.q-b');
-        const qFill = sr.querySelector('.q-f');
-        const qWeekly = sr.querySelector('.q-w');
+        const pillPct = sr.getElementById('context-percent');
         const ctxPct = sr.getElementById('context-summary');
+        const subRow = sr.querySelector('[data-ag-pulse-subagents="1"]');
+        const qRows = sr.querySelectorAll('[data-ag-pulse-qgroup]');
         const cs = (el) => getComputedStyle(el);
         return {
           barButtons: sr.querySelectorAll('.bar button').length,
           speedColor: cs(sChip).color,
           speedFontSize: cs(sChip).fontSize,
-          speedBg: cs(sChip).backgroundColor,
           speedNum: cs(sChip).fontVariantNumeric,
           pillHeight: cs(xChip).height,
           pillRadius: cs(xChip).borderRadius,
           pillBorder: cs(xChip).borderTopWidth,
-          pillBg: cs(xChip).backgroundColor,
-          pillColor: cs(xChip).color,
           pillFontSize: cs(xChip).fontSize,
           pillFontFamily: cs(xChip).fontFamily,
+          pillPctColor: cs(pillPct).color,
           ringWidth: cs(ring).width,
           ringHeight: cs(ring).height,
-          ringTrackStroke: cs(ringTrack).stroke,
           ringFillStroke: cs(ringFill).stroke,
           ringStrokeWidth: cs(ringFill).strokeWidth,
           cardBg: cs(xCard).backgroundColor,
-          cardBorder: cs(xCard).borderTopColor,
           cardRadius: cs(xCard).borderRadius,
           cardPadding: cs(xCard).paddingTop,
           cardGap: cs(xCard).rowGap,
@@ -679,49 +791,191 @@ test(
           trackRadius: cs(track).borderRadius,
           fillBg: cs(fill).backgroundColor,
           fillBgImage: cs(fill).backgroundImage,
-          qBarHeight: cs(qBar).height,
-          qFillBg: cs(qFill).backgroundColor,
-          qWeeklyColor: cs(qWeekly).color,
-          qWeeklyFontSize: cs(qWeekly).fontSize,
+          subFontSize: cs(subRow).fontSize,
+          subColor: cs(subRow).color,
+          qBarHeight: cs(qRows[0].querySelector('.q-b')).height,
+          qNormFillBg: cs(qRows[0].querySelector('.q-f')).backgroundColor,
+          qNormMetaColor: cs(qRows[0].querySelector('.q-m')).color,
+          qLowFillBg: cs(qRows[1].querySelector('.q-f')).backgroundColor,
+          qLowMetaColor: cs(qRows[1].querySelector('.q-m')).color,
+          qWeeklyFontSize: cs(qRows[0].querySelector('.q-w')).fontSize,
         };
       };
 
       const dark = readTheme();
 
-      // Switch to Light theme (wait >120ms for color transition to settle)
+      // C2: Warn state (82%) in dark
+      snap = { ...snap, speed: { ...snap.speed, context: { ...snap.speed.context, usedTokens: 419840, usedFraction: 0.82 } } };
+      await window.__agPrismTelemetry.refresh();
+      await bInst.sync();
+      await new Promise((r) => setTimeout(r, 40));
+      const darkWarn = readTheme();
+
+      // C2: Critical state (88%) in dark
+      snap = { ...snap, speed: { ...snap.speed, context: { ...snap.speed.context, usedTokens: 450560, usedFraction: 0.88 } } };
+      await window.__agPrismTelemetry.refresh();
+      await bInst.sync();
+      await new Promise((r) => setTimeout(r, 40));
+      const darkCrit = readTheme();
+
+      // Switch to Light theme (check normal, warn, crit)
       document.documentElement.setAttribute('data-ag-cs-theme', 'light');
       document.documentElement.setAttribute('data-ag-cs-palette', 'warm');
+      snap = { ...snap, speed: { ...snap.speed, context: { ...snap.speed.context, usedTokens: 238100, usedFraction: 0.46 } } };
+      await window.__agPrismTelemetry.refresh();
+      await bInst.sync();
       await new Promise((r) => setTimeout(r, 200));
       const light = readTheme();
 
-      // Test narrow 2-tier collapse computed display
-      host.setAttribute('data-t', '1');
+      snap = { ...snap, speed: { ...snap.speed, context: { ...snap.speed.context, usedTokens: 419840, usedFraction: 0.82 } } };
+      await window.__agPrismTelemetry.refresh();
+      await bInst.sync();
+      await new Promise((r) => setTimeout(r, 40));
+      const lightWarn = readTheme();
+
+      snap = { ...snap, speed: { ...snap.speed, context: { ...snap.speed.context, usedTokens: 450560, usedFraction: 0.88 } } };
+      await window.__agPrismTelemetry.refresh();
+      await bInst.sync();
+      await new Promise((r) => setTimeout(r, 40));
+      const lightCrit = readTheme();
+
+      // A3: Narrow 2-tier pulse bar collapse via data-ag-ui-tier
+      host.setAttribute('data-ag-ui-tier', '1');
       const tier1SpeedDisplay = getComputedStyle(sChip).display;
       const tier1PctDisplay = getComputedStyle(sr.getElementById('context-percent')).display;
-      host.setAttribute('data-t', '1 2');
+      host.setAttribute('data-ag-ui-tier', '1 2');
       const tier2PillWidth = getComputedStyle(xChip).width;
       const tier2PctDisplay = getComputedStyle(sr.getElementById('context-percent')).display;
 
-      return { dark, light, tier1SpeedDisplay, tier1PctDisplay, tier2PillWidth, tier2PctDisplay };
+      // A1: External Pulse Dashboard (inline-widget.cjs DOM structure) non-duplication check with DIRECTION_A_CSS active
+      bInst.destroy();
+      window.__agPrismTelemetry.destroy();
+      document.documentElement.setAttribute('data-ag-cs-theme', 'dark');
+      const extHost = document.createElement('div');
+      extHost.setAttribute('data-ag-pulse-bar', 'true');
+      extHost.setAttribute('data-scope', 'main');
+      const extSr = extHost.attachShadow({ mode: 'open' });
+      const extStyle = document.createElement('style');
+      extStyle.textContent = '.card{width:260px;background:#000;}.context-hero,.context-hero-row,.quota-bar-head,.quota-details{display:flex;}';
+      extSr.appendChild(extStyle);
+      const extBar = document.createElement('div');
+      extBar.className = 'bar';
+      const extSpd = document.createElement('button');
+      extSpd.className = 'chip';
+      extSpd.setAttribute('data-card', 'speed');
+      const catSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      catSvg.setAttribute('class', 'cat-badge');
+      const extTps = document.createElement('strong');
+      extTps.id = 'tps';
+      extTps.textContent = '71.9';
+      const extUnit = document.createElement('span');
+      extUnit.textContent = 'tok/s';
+      extSpd.append(catSvg, extTps, extUnit);
+      const extCtx = document.createElement('button');
+      extCtx.className = 'chip';
+      extCtx.setAttribute('data-card', 'context');
+      const extRing = document.createElement('span');
+      extRing.id = 'context-ring';
+      extRing.className = 'context-ring';
+      const extPct = document.createElement('strong');
+      extPct.id = 'context-percent';
+      extPct.textContent = '46%';
+      extCtx.append(extRing, extPct);
+      extBar.append(extSpd, extCtx);
+      extSr.appendChild(extBar);
+
+      const extCard = document.createElement('section');
+      extCard.id = 'context-card';
+      extCard.className = 'card context-card';
+      const hero = document.createElement('div');
+      hero.className = 'heading context-hero';
+      const heroRow = document.createElement('div');
+      heroRow.className = 'context-hero-row';
+      const trk = document.createElement('div');
+      trk.id = 'context-track';
+      trk.className = 'track';
+      const fl = document.createElement('i');
+      fl.id = 'context-fill';
+      trk.appendChild(fl);
+      const qbh = document.createElement('div');
+      qbh.className = 'quota-bar-head';
+      const qd = document.createElement('div');
+      qd.className = 'quota-details';
+      const fSec = document.createElement('section');
+      fSec.id = 'five-quota-section';
+      const wSec = document.createElement('section');
+      wSec.id = 'week-quota-section';
+      qd.append(fSec, wSec);
+      const sib = document.createElement('div');
+      sib.id = 'quota-siblings';
+      extCard.append(hero, heroRow, trk, qbh, qd, sib);
+      extSr.appendChild(extCard);
+      footer.appendChild(extHost);
+
+      window.agPulseHost = { getMetrics: async () => snap };
+      const extBridge = window.__agCsPulseVialBridge.mountPulseVialBridge({ win: window, doc: document, autoPoll: false, allowMultiple: true });
+      await extBridge.sync();
+      const extVis = {
+        nativeHeroDisplay: getComputedStyle(hero).display,
+        nativeHeroRowDisplay: getComputedStyle(heroRow).display,
+        nativeQuotaHeadDisplay: getComputedStyle(qbh).display,
+        nativeQuotaDetailsDisplay: getComputedStyle(qd).display,
+        nativeCatBadgeDisplay: getComputedStyle(catSvg).display,
+        injectedHeadDisplay: getComputedStyle(extCard.querySelector('.ctx-h')).display,
+        trackDisplay: getComputedStyle(trk).display,
+        injectedSubDisplay: getComputedStyle(extCard.querySelector('.ctx-sub')).display,
+        injectedQuotaDisplay: getComputedStyle(extCard.querySelector('.q-sec')).display,
+        extCardWidth: getComputedStyle(extCard).width,
+      };
+      extBridge.destroy();
+
+      return { dark, darkWarn, darkCrit, light, lightWarn, lightCrit, tier1SpeedDisplay, tier1PctDisplay, tier2PillWidth, tier2PctDisplay, extVis };
     })()`;
 
     const out = await runInHeadlessChromium(evalScript, CHROME_BIN);
 
-    // Dark theme assertions (Direction A dark --ag-ui-* tokens)
+    // Dark normal assertions
     assert.equal(out.dark.barButtons, 2);
-    assert.deepEqual(toRgb(out.dark.cardBg), [28, 28, 33], `Dark context card bg must be --ag-ui-surface-2 (#1C1C21), got ${out.dark.cardBg}`);
-    assert.deepEqual(toRgb(out.dark.fillBg), [110, 160, 247], `Dark context fill must be --ag-ui-accent (#6EA0F7), got ${out.dark.fillBg}`);
-    assert.deepEqual(toRgb(out.dark.ctxPctColor), [110, 160, 247], `Dark context % text must be --ag-ui-accent (#6EA0F7), got ${out.dark.ctxPctColor}`);
-    assert.deepEqual(toRgb(out.dark.ringFillStroke), [110, 160, 247], `Dark SVG ring fill must be --ag-ui-accent (#6EA0F7), got ${out.dark.ringFillStroke}`);
-    assert.deepEqual(toRgb(out.dark.qFillBg), [161, 161, 170], `Dark quota bar fill must be neutral --ag-ui-fg-secondary (#A1A1AA), NOT accent; got ${out.dark.qFillBg}`);
-    assert.deepEqual(toRgb(out.dark.speedColor), [142, 142, 151], `Dark speed text must be --ag-ui-fg-muted (#8E8E97), got ${out.dark.speedColor}`);
+    assert.deepEqual(toRgb(out.dark.cardBg), [28, 28, 33]);
+    assert.deepEqual(toRgb(out.dark.fillBg), [110, 160, 247]);
+    assert.deepEqual(toRgb(out.dark.ctxPctColor), [110, 160, 247]);
+    assert.deepEqual(toRgb(out.dark.ringFillStroke), [110, 160, 247]);
+    assert.deepEqual(toRgb(out.dark.qNormFillBg), [161, 161, 170], 'Normal quota bar stays neutral --ag-ui-fg-secondary');
+    assert.deepEqual(toRgb(out.dark.qLowFillBg), [226, 163, 54], 'Low quota (<=15%) bar uses dark --ag-ui-warn (#E2A336)');
+    assert.deepEqual(toRgb(out.dark.qLowMetaColor), [226, 163, 54], 'Low quota (<=15%) right text uses dark --ag-ui-warn (#E2A336)');
+    assert.deepEqual(toRgb(out.dark.speedColor), [142, 142, 151]);
+    assert.equal(out.dark.subFontSize, '12px');
+    assert.deepEqual(toRgb(out.dark.subColor), [142, 142, 151]);
 
-    // Light theme assertions (Direction A light --ag-ui-* tokens penetrating open Shadow DOM)
-    assert.deepEqual(toRgb(out.light.cardBg), [255, 255, 255], `Light context card bg must be --ag-ui-surface-2 (#FFFFFF), got ${out.light.cardBg}`);
-    assert.deepEqual(toRgb(out.light.fillBg), [47, 107, 216], `Light context fill must be --ag-ui-accent (#2F6BD8), got ${out.light.fillBg}`);
-    assert.deepEqual(toRgb(out.light.ringFillStroke), [47, 107, 216], `Light SVG ring fill must be --ag-ui-accent (#2F6BD8), got ${out.light.ringFillStroke}`);
-    assert.deepEqual(toRgb(out.light.qFillBg), [82, 82, 91], `Light quota bar fill must be neutral --ag-ui-fg-secondary (#52525B), NOT accent; got ${out.light.qFillBg}`);
-    assert.deepEqual(toRgb(out.light.speedColor), [107, 107, 116], `Light speed text must be --ag-ui-fg-muted (#6B6B74), got ${out.light.speedColor}`);
+    // C2: Dark warn (82%) & critical (88%)
+    assert.deepEqual(toRgb(out.darkWarn.ringFillStroke), [226, 163, 54], 'Dark warn ring uses --ag-ui-warn (#E2A336)');
+    assert.deepEqual(toRgb(out.darkWarn.pillPctColor), [226, 163, 54], 'Dark warn pill % uses --ag-ui-warn (#E2A336)');
+    assert.deepEqual(toRgb(out.darkWarn.ctxPctColor), [226, 163, 54], 'Dark warn title % uses --ag-ui-warn (#E2A336)');
+    assert.deepEqual(toRgb(out.darkWarn.fillBg), [226, 163, 54], 'Dark warn bar fill uses --ag-ui-warn (#E2A336)');
+
+    assert.deepEqual(toRgb(out.darkCrit.ringFillStroke), [224, 108, 101], 'Dark crit ring uses --ag-ui-danger (#E06C65)');
+    assert.deepEqual(toRgb(out.darkCrit.pillPctColor), [224, 108, 101], 'Dark crit pill % uses --ag-ui-danger (#E06C65)');
+    assert.deepEqual(toRgb(out.darkCrit.ctxPctColor), [224, 108, 101], 'Dark crit title % uses --ag-ui-danger (#E06C65)');
+    assert.deepEqual(toRgb(out.darkCrit.fillBg), [224, 108, 101], 'Dark crit bar fill uses --ag-ui-danger (#E06C65)');
+
+    // Light normal, warn & critical
+    assert.deepEqual(toRgb(out.light.cardBg), [255, 255, 255]);
+    assert.deepEqual(toRgb(out.light.fillBg), [47, 107, 216]);
+    assert.deepEqual(toRgb(out.light.ringFillStroke), [47, 107, 216]);
+    assert.deepEqual(toRgb(out.light.qNormFillBg), [82, 82, 91]);
+    assert.deepEqual(toRgb(out.light.qLowFillBg), [168, 98, 0], 'Light low quota (<=15%) bar uses --ag-ui-warn (#A86200)');
+    assert.deepEqual(toRgb(out.light.qLowMetaColor), [168, 98, 0], 'Light low quota (<=15%) text uses --ag-ui-warn (#A86200)');
+    assert.deepEqual(toRgb(out.light.speedColor), [107, 107, 116]);
+
+    assert.deepEqual(toRgb(out.lightWarn.ringFillStroke), [168, 98, 0], 'Light warn ring uses --ag-ui-warn (#A86200)');
+    assert.deepEqual(toRgb(out.lightWarn.pillPctColor), [168, 98, 0], 'Light warn pill % uses --ag-ui-warn (#A86200)');
+    assert.deepEqual(toRgb(out.lightWarn.ctxPctColor), [168, 98, 0], 'Light warn title % uses --ag-ui-warn (#A86200)');
+    assert.deepEqual(toRgb(out.lightWarn.fillBg), [168, 98, 0], 'Light warn bar fill uses --ag-ui-warn (#A86200)');
+
+    assert.deepEqual(toRgb(out.lightCrit.ringFillStroke), [201, 59, 59], 'Light crit ring uses --ag-ui-danger (#C93B3B)');
+    assert.deepEqual(toRgb(out.lightCrit.pillPctColor), [201, 59, 59], 'Light crit pill % uses --ag-ui-danger (#C93B3B)');
+    assert.deepEqual(toRgb(out.lightCrit.ctxPctColor), [201, 59, 59], 'Light crit title % uses --ag-ui-danger (#C93B3B)');
+    assert.deepEqual(toRgb(out.lightCrit.fillBg), [201, 59, 59], 'Light crit bar fill uses --ag-ui-danger (#C93B3B)');
 
     // Geometry, typography & zero-gradient/zero-monospace invariants
     for (const [label, th] of [['dark', out.dark], ['light', out.light]]) {
@@ -747,10 +1001,22 @@ test(
       assert.equal(th.qWeeklyFontSize, '12px', `${label}: weekly sub-line must be 12px`);
     }
 
-    // 2-tier narrow collapse computed styles
-    assert.equal(out.tier1SpeedDisplay, 'none', 'Tier 1 must hide speed button');
-    assert.notEqual(out.tier1PctDisplay, 'none', 'Tier 1 must keep context percentage visible');
-    assert.equal(out.tier2PillWidth, '32px', 'Tier 2 must collapse context pill to 32px ring-only');
-    assert.equal(out.tier2PctDisplay, 'none', 'Tier 2 must hide context percentage label');
+    // A3: 2-tier narrow collapse computed styles
+    assert.equal(out.tier1SpeedDisplay, 'none', 'Bar Tier 1 must hide speed button');
+    assert.notEqual(out.tier1PctDisplay, 'none', 'Bar Tier 1 must keep context percentage visible');
+    assert.equal(out.tier2PillWidth, '32px', 'Bar Tier 2 must collapse context pill to 32px ring-only');
+    assert.equal(out.tier2PctDisplay, 'none', 'Bar Tier 2 must hide context percentage label');
+
+    // A1: External inline-widget.cjs non-duplication computed styles
+    assert.equal(out.extVis.nativeHeroDisplay, 'none', 'External .context-hero must be hidden');
+    assert.equal(out.extVis.nativeHeroRowDisplay, 'none', 'External .context-hero-row must be hidden');
+    assert.equal(out.extVis.nativeQuotaHeadDisplay, 'none', 'External .quota-bar-head must be hidden');
+    assert.equal(out.extVis.nativeQuotaDetailsDisplay, 'none', 'External .quota-details must be hidden');
+    assert.equal(out.extVis.nativeCatBadgeDisplay, 'none', 'External speed chip .cat-badge must be hidden');
+    assert.notEqual(out.extVis.injectedHeadDisplay, 'none', 'Injected .ctx-h must be visible');
+    assert.notEqual(out.extVis.trackDisplay, 'none', 'Shared #context-track must be visible');
+    assert.notEqual(out.extVis.injectedSubDisplay, 'none', 'Injected .ctx-sub must be visible');
+    assert.notEqual(out.extVis.injectedQuotaDisplay, 'none', 'Injected .q-sec must be visible');
+    assert.equal(out.extVis.extCardWidth, '320px', 'External #context-card must adopt Direction A 320px width');
   }
 );

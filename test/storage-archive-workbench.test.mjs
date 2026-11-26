@@ -695,8 +695,8 @@ test('settings-panel (Ch9): lazy <details> drawer, 3-way mutually exclusive conf
   assert.ok(ch1Bytes < 450000, `Default Ch1 bundle must stay < 450,000 B after retiring vial-core.js in Batch 3, got ${ch1Bytes} B`);
   const pvbSize = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
   assert.ok(
-    pvbSize <= 40000,
-    `pulse-vial-bridge.js must stay <= 40,000 B (raised from 31,000 B for readable uncompressed rewrite while Ch1 dropped < 450,000 B after retiring vial-core.js), got ${pvbSize} B`
+    pvbSize <= 45000,
+    `pulse-vial-bridge.js must stay <= 45,000 B (readable uncompressed rewrite with external override CSS, warn/danger colors, and subagent row while Ch1 stays < 450,000 B after retiring vial-core.js), got ${pvbSize} B`
   );
   for (const rel of [
     'sidecars/daemon/conversation-archive.mjs',

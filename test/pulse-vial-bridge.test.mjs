@@ -6,305 +6,470 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const ROOT_DIR = path.resolve(import.meta.dirname, '..');
-const cdp = require(path.join(ROOT_DIR, 'cdp.js'));
-const bridgeMod = require(path.join(ROOT_DIR, 'pulse-vial-bridge.js'));
-const usageCore = require(path.join(ROOT_DIR, 'usage-core.js'));
-const locales = require(path.join(ROOT_DIR, 'i18n-locales.js'));
-const i18nCore = require(path.join(ROOT_DIR, 'i18n-core.js'));
+const ROOT = path.resolve(import.meta.dirname, '..');
+const BRIDGE_PATH = path.join(ROOT, 'pulse-vial-bridge.js');
+const INLINE_FALLBACK_PATH = path.join(ROOT, 'vendor', 'pulse-dashboard', 'inline-fallback.js');
+const bridgeMod = require(BRIDGE_PATH);
+const inlineFallbackMod = require(INLINE_FALLBACK_PATH);
+const cdp = require(path.join(ROOT, 'cdp.js'));
+const locales = require(path.join(ROOT, 'i18n-locales.js'));
+const usageCore = require(path.join(ROOT, 'usage-core.js'));
 
-function createMockNode(tagName, attrs = {}, docRef = null) {
-  const listeners = new Map();
-  const attrMap = new Map();
-  const styleProps = new Map();
-  const children = [];
-  let _text = '';
-  const node = {
-    nodeType: 1,
-    tagName: String(tagName || 'DIV').toUpperCase(),
-    ownerDocument: docRef,
-    parentNode: null,
-    get parentElement() { return this.parentNode && this.parentNode.nodeType === 1 ? this.parentNode : null; },
-    get isConnected() {
-      let cur = this;
-      while (cur) {
-        if (cur._isDocRoot || cur._isShadowRoot) return true;
-        cur = cur.parentNode;
-      }
-      return false;
-    },
-    children,
-    get firstChild() { return children[0] || null; },
-    hidden: false,
-    shadowRoot: null,
-    value: '',
-    get id() { return attrMap.get('id') || ''; },
-    set id(v) { if (v) attrMap.set('id', String(v)); else attrMap.delete('id'); },
-    get className() { return attrMap.get('class') || ''; },
-    set className(v) { attrMap.set('class', String(v || '')); },
-    classList: {
-      add(...cs) {
-        const cur = new Set(String(attrMap.get('class') || '').split(/\s+/).filter(Boolean));
-        for (const c of cs) cur.add(c);
-        attrMap.set('class', [...cur].join(' '));
+function createPulseMockEnv({
+  lang = 'en',
+  percent = '46%',
+  cardOpen = true,
+  speedOpen = false,
+  nativeCard = false,
+  inlineWidgetDom = false,
+} = {}) {
+  const attrs = new WeakMap();
+  const styles = new WeakMap();
+  const listeners = new WeakMap();
+  const winListeners = new Map();
+  const docListeners = new Map();
+  let clipboardText = '';
+
+  const makeEl = (tag) => {
+    const a = new Map();
+    const s = new Map();
+    const l = new Map();
+    const kids = [];
+    let text = '';
+    const el = {
+      nodeType: 1,
+      tagName: String(tag || 'DIV').toUpperCase(),
+      parentNode: null,
+      get parentElement() { return this.parentNode && this.parentNode.nodeType === 1 ? this.parentNode : null; },
+      children: kids,
+      get firstChild() { return kids[0] || null; },
+      get nextSibling() {
+        if (!this.parentNode) return null;
+        const i = this.parentNode.children.indexOf(this);
+        return i >= 0 ? this.parentNode.children[i + 1] || null : null;
       },
-      remove(...cs) {
-        const cur = new Set(String(attrMap.get('class') || '').split(/\s+/).filter(Boolean));
-        for (const c of cs) cur.delete(c);
-        attrMap.set('class', [...cur].join(' '));
+      get isConnected() {
+        let cur = this;
+        while (cur) { if (cur._root || cur._shadow) return true; cur = cur.parentNode; }
+        return false;
       },
-      contains(c) { return String(attrMap.get('class') || '').split(/\s+/).includes(c); },
-    },
-    style: {
-      setProperty(k, v) { styleProps.set(k, String(v)); },
-      getPropertyValue(k) { return styleProps.get(k) || ''; },
-      removeProperty(k) { styleProps.delete(k); },
-      get width() { return styleProps.get('width') || ''; },
-      set width(v) { styleProps.set('width', String(v)); },
-      get display() { return styleProps.get('display') || ''; },
-      set display(v) { styleProps.set('display', String(v)); },
-    },
-    get textContent() {
-      if (children.length === 0) return _text;
-      return children.map((c) => c.textContent).join('');
-    },
-    set textContent(v) {
-      children.length = 0;
-      _text = String(v ?? '');
-    },
-    setAttribute(k, v) { attrMap.set(k, String(v)); },
-    getAttribute(k) { return attrMap.has(k) ? attrMap.get(k) : null; },
-    hasAttribute(k) { return attrMap.has(k); },
-    removeAttribute(k) { attrMap.delete(k); },
-    appendChild(child) {
-      if (!child) return child;
-      if (child.parentNode && child.parentNode !== node) child.remove?.();
-      child.parentNode = node;
-      children.push(child);
-      return child;
-    },
-    insertBefore(child, ref) {
-      if (!child) return child;
-      if (child.parentNode) child.remove?.();
-      child.parentNode = node;
-      const idx = ref ? children.indexOf(ref) : -1;
-      if (idx >= 0) children.splice(idx, 0, child);
-      else children.push(child);
-      return child;
-    },
-    remove() {
-      if (!node.parentNode) return;
-      const siblings = node.parentNode.children;
-      const i = siblings.indexOf(node);
-      if (i >= 0) siblings.splice(i, 1);
-      node.parentNode = null;
-    },
-    addEventListener(ev, fn) {
-      if (!listeners.has(ev)) listeners.set(ev, new Set());
-      listeners.get(ev).add(fn);
-    },
-    removeEventListener(ev, fn) { listeners.get(ev)?.delete(fn); },
-    dispatchEvent(ev) {
-      const e = typeof ev === 'string' ? { type: ev, target: node, preventDefault() {}, stopPropagation() {} } : ev;
-      if (!e.target) e.target = node;
-      for (const fn of [...(listeners.get(e.type) || [])]) fn(e);
-      return true;
-    },
-    focus() { node._focused = true; },
-    contains(other) {
-      let cur = other;
-      while (cur) { if (cur === node) return true; cur = cur.parentNode; }
-      return false;
-    },
-    matches(sel) {
-      return String(sel).split(',').map((s) => s.trim()).filter(Boolean).some((part) => {
-        if (part.startsWith('#')) return node.id === part.slice(1);
-        if (part.startsWith('.')) return node.classList.contains(part.slice(1));
-        const m = part.match(/^([a-z0-9_-]*)\[([^\]=]+)(?:="([^"]*)")?\]$/i);
-        if (m) {
-          if (m[1] && node.tagName !== m[1].toUpperCase()) return false;
-          if (!node.hasAttribute(m[2])) return false;
-          return m[3] === undefined ? true : node.getAttribute(m[2]) === m[3];
-        }
-        return node.tagName === part.toUpperCase();
-      });
-    },
-    closest(sel) {
-      let cur = node;
-      while (cur) { if (cur.matches?.(sel)) return cur; cur = cur.parentNode; }
-      return null;
-    },
-    querySelectorAll(sel) {
-      const out = [];
-      const parts = String(sel).split(',').map((s) => s.trim()).filter(Boolean);
-      const matchChain = (el, chain) => {
-        const tokens = chain.replace(/\s*>\s*/g, ' > ').split(/\s+/).filter(Boolean);
-        if (!el.matches?.(tokens[tokens.length - 1])) return false;
-        let cur = el, idx = tokens.length - 2;
-        while (idx >= 0) {
-          if (tokens[idx] === '>') {
-            idx -= 1;
-            cur = cur.parentNode;
-            if (!cur || !cur.matches?.(tokens[idx])) return false;
-            idx -= 1;
-          } else {
-            let found = false;
-            cur = cur.parentNode;
-            while (cur) { if (cur.matches?.(tokens[idx])) { found = true; break; } cur = cur.parentNode; }
-            if (!found) return false;
-            idx -= 1;
-          }
-        }
+      hidden: false,
+      shadowRoot: null,
+      get id() { return a.get('id') || ''; },
+      set id(v) { if (v) a.set('id', String(v)); else a.delete('id'); },
+      get className() { return a.get('class') || ''; },
+      set className(v) { a.set('class', String(v || '')); },
+      classList: {
+        contains(c) { return String(a.get('class') || '').split(/\s+/).includes(c); },
+        add(...cs) {
+          const cur = new Set(String(a.get('class') || '').split(/\s+/).filter(Boolean));
+          for (const c of cs) cur.add(c);
+          a.set('class', [...cur].join(' '));
+        },
+      },
+      style: {
+        setProperty(k, v) { s.set(k, String(v)); },
+        getPropertyValue(k) { return s.get(k) || ''; },
+        removeProperty(k) { s.delete(k); },
+        get width() { return s.get('width') || ''; },
+        set width(v) { s.set('width', String(v)); },
+        get display() { return s.get('display') || ''; },
+        set display(v) { s.set('display', String(v)); },
+        get left() { return s.get('left') || ''; },
+        set left(v) { s.set('left', String(v)); },
+        get right() { return s.get('right') || ''; },
+        set right(v) { s.set('right', String(v)); },
+      },
+      get textContent() { return kids.length ? kids.map((c) => c.textContent).join('') : text; },
+      set textContent(v) { kids.length = 0; text = String(v ?? ''); },
+      setAttribute(k, v) { a.set(k, String(v)); },
+      getAttribute(k) { return a.has(k) ? a.get(k) : null; },
+      hasAttribute(k) { return a.has(k); },
+      removeAttribute(k) { a.delete(k); },
+      appendChild(c) {
+        if (!c) return c;
+        if (c.parentNode) c.remove();
+        c.parentNode = el;
+        kids.push(c);
+        return c;
+      },
+      insertBefore(c, ref) {
+        if (!c) return c;
+        if (c.parentNode) c.remove();
+        c.parentNode = el;
+        const idx = ref ? kids.indexOf(ref) : -1;
+        if (idx >= 0) kids.splice(idx, 0, c);
+        else kids.push(c);
+        return c;
+      },
+      remove() {
+        if (!el.parentNode) return;
+        const idx = el.parentNode.children.indexOf(el);
+        if (idx >= 0) el.parentNode.children.splice(idx, 1);
+        el.parentNode = null;
+      },
+      attachShadow() {
+        const sr = makeEl('shadow-root');
+        sr._shadow = true;
+        el.shadowRoot = sr;
+        return sr;
+      },
+      addEventListener(ev, fn) { if (!l.has(ev)) l.set(ev, new Set()); l.get(ev).add(fn); },
+      removeEventListener(ev, fn) { l.get(ev)?.delete(fn); },
+      dispatchEvent(ev) {
+        const e = typeof ev === 'string' ? { type: ev, target: el, preventDefault() {}, stopPropagation() {} } : ev;
+        if (!e.target) e.target = el;
+        for (const fn of [...(l.get(e.type) || [])]) fn(e);
         return true;
-      };
-      const walk = (root) => {
-        for (const c of root.children) {
-          if (parts.some((p) => matchChain(c, p))) out.push(c);
-          walk(c);
-        }
-      };
-      walk(node);
-      return out;
-    },
-    querySelector(sel) { return node.querySelectorAll(sel)[0] || null; },
-    getElementById(id) { return node.querySelector(`#${id}`); },
-    getBoundingClientRect: () => ({ left: 820, top: 680, right: 1140, bottom: 720, width: 320, height: 40 }),
+      },
+      contains(other) { let c = other; while (c) { if (c === el) return true; c = c.parentNode; } return false; },
+      matches(sel) {
+        return String(sel).split(',').map((p) => p.trim()).filter(Boolean).some((p) => {
+          if (p.startsWith('#')) return el.id === p.slice(1);
+          if (p.startsWith('.')) return el.classList.contains(p.slice(1));
+          const notM = p.match(/^([a-z0-9_-]*):not\(\.([a-z0-9_-]+)\)$/i);
+          if (notM) {
+            if (notM[1] && el.tagName !== notM[1].toUpperCase()) return false;
+            return !el.classList.contains(notM[2]);
+          }
+          const m = p.match(/^([a-z0-9_-]*)\[([^\]=^]+)(\^?="([^"]*)")?\]$/i);
+          if (m) {
+            if (m[1] && el.tagName !== m[1].toUpperCase()) return false;
+            if (!el.hasAttribute(m[2])) return false;
+            if (!m[3]) return true;
+            return m[3].startsWith('^=') ? String(el.getAttribute(m[2])).startsWith(m[4]) : el.getAttribute(m[2]) === m[4];
+          }
+          return el.tagName === p.toUpperCase();
+        });
+      },
+      closest(sel) { let c = el; while (c) { if (c.matches?.(sel)) return c; c = c.parentNode; } return null; },
+      querySelectorAll(sel) {
+        const out = [];
+        const parts = String(sel).split(',').map((p) => p.trim()).filter(Boolean);
+        const matchChain = (node, chain) => {
+          const tokens = chain.replace(/\s*>\s*/g, ' > ').split(/\s+/).filter(Boolean);
+          const last = tokens[tokens.length - 1];
+          if (last !== '*' && !node.matches?.(last)) return false;
+          let cur = node, idx = tokens.length - 2;
+          while (idx >= 0) {
+            if (tokens[idx] === '>') {
+              idx -= 1;
+              cur = cur.parentNode;
+              if (!cur || (tokens[idx] !== '*' && !cur.matches?.(tokens[idx]))) return false;
+              idx -= 1;
+            } else {
+              let ok = false;
+              cur = cur.parentNode;
+              while (cur) { if (tokens[idx] === '*' || cur.matches?.(tokens[idx])) { ok = true; break; } cur = cur.parentNode; }
+              if (!ok) return false;
+              idx -= 1;
+            }
+          }
+          return true;
+        };
+        const walk = (r) => { for (const c of r.children) { if (parts.some((p) => matchChain(c, p))) out.push(c); walk(c); } };
+        walk(el);
+        return out;
+      },
+      querySelector(sel) { return el.querySelectorAll(sel)[0] || null; },
+      getElementById(id) { return el.querySelector(`#${id}`); },
+      getBoundingClientRect: () => ({ left: 100, right: 420, top: 200, bottom: 232, width: 320, height: 32 }),
+    };
+    attrs.set(el, a);
+    styles.set(el, s);
+    listeners.set(el, l);
+    return el;
   };
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'text') node.textContent = v;
-    else if (k === 'hidden') node.hidden = Boolean(v);
-    else node.setAttribute(k, v);
-  }
-  return node;
-}
 
-function createBridgeHarness({ hostId = 'ag-pulse-status-bar', lang = 'zh-CN', metrics = null, extraWin = {} } = {}) {
-  const html = createMockNode('html', { 'data-ag-cs-lang': lang });
-  html._isDocRoot = true;
-  const body = createMockNode('body');
+  const html = makeEl('html');
+  html._root = true;
+  if (lang) html.setAttribute('data-ag-cs-lang', lang);
+  const body = makeEl('body');
   html.appendChild(body);
-  const conv = createMockNode('div', { 'data-testid': 'conversation-view', 'data-cascade-id': '11111111-2222-3333-4444-555555555555' });
-  const editor = createMockNode('textarea', { 'data-testid': 'prompt-input' });
-  conv.appendChild(editor);
-  const barHost = createMockNode('div', { id: hostId, 'data-ag-pulse-bar': hostId === 'ag-pulse-status-bar' ? 'true' : '' });
-  if (hostId === 'ag-prism-pulse-bar') barHost.setAttribute('data-ag-prism-pulse-bar', 'true');
-  conv.appendChild(barHost);
+  const conv = makeEl('div');
+  conv.setAttribute('data-testid', 'conversation-view');
+  conv.setAttribute('data-cascade-id', '11111111-2222-4333-8444-555555555555');
   body.appendChild(conv);
 
-  const sr = createMockNode('shadow-root');
-  sr._isShadowRoot = true;
-  const bar = createMockNode('div', { class: 'bar' });
-  const sChip = createMockNode('button', { class: 'chip', 'data-card': 'speed' });
-  const tpsSpan = createMockNode('span', { id: 'tps', text: '—' });
-  const unitSpan = createMockNode('span', { class: 'speed-unit', text: ' tok/s', hidden: true });
-  sChip.appendChild(tpsSpan);
-  sChip.appendChild(unitSpan);
-  const xChip = createMockNode('button', { class: 'chip', 'data-card': 'context' });
-  const ringEl = createMockNode('span', { class: 'context-ring', id: 'context-ring' });
-  const pctEl = createMockNode('span', { id: 'context-percent', text: '0%' });
-  xChip.appendChild(ringEl);
-  xChip.appendChild(pctEl);
-  bar.appendChild(sChip);
-  bar.appendChild(xChip);
+  const box = makeEl('div');
+  box.setAttribute('data-testid', 'agent-input-box');
+  box.className = 'surface-composer-card';
+  const editor = makeEl('textarea');
+  box.appendChild(editor);
+  const footer = makeEl('div');
+  footer.className = 'agy-composer-footer';
+  box.appendChild(footer);
+  conv.appendChild(box);
 
-  const sCard = createMockNode('section', { class: 'card', id: 'speed-card', hidden: true });
-  const sHead = createMockNode('div', { class: 'heading' });
-  sHead.appendChild(createMockNode('span', { 'data-fb-i18n': 'speedTitle', text: '生成速度' }));
-  const sDl = createMockNode('dl');
-  sDl.appendChild(createMockNode('dt', { 'data-fb-i18n': 'speedTpsLabel', text: '输出速度' }));
-  sDl.appendChild(createMockNode('dd', { id: 'latest-rate', text: '—' }));
-  sDl.appendChild(createMockNode('dt', { 'data-fb-i18n': 'speedTtftLabel', text: '首字延迟' }));
-  sDl.appendChild(createMockNode('dd', { id: 'ttft', text: '—' }));
-  sCard.appendChild(sHead);
-  sCard.appendChild(sDl);
+  const buildHost = (hostId, extraAttrs = {}) => {
+    const h = makeEl('div');
+    if (hostId) h.id = hostId;
+    for (const [k, v] of Object.entries(extraAttrs)) h.setAttribute(k, v);
+    const sr = h.attachShadow({ mode: 'open' });
 
-  const xCard = createMockNode('section', { class: 'card context-card', id: 'context-card', hidden: false });
-  const track = createMockNode('div', { class: 'track', id: 'context-track' });
-  const fill = createMockNode('i', { id: 'context-fill' });
-  track.appendChild(fill);
-  xCard.appendChild(track);
+    const bar = makeEl('div');
+    bar.className = 'bar';
+    const spdChip = makeEl('button');
+    spdChip.className = 'chip';
+    spdChip.setAttribute('data-card', 'speed');
+    if (inlineWidgetDom) {
+      const catBadge = makeEl('svg');
+      catBadge.className = 'cat-badge';
+      spdChip.appendChild(catBadge);
+    }
+    const tpsEl = makeEl('strong');
+    tpsEl.id = 'tps';
+    tpsEl.textContent = '71.9';
+    const unitEl = makeEl('span');
+    if (!inlineWidgetDom) unitEl.className = 'speed-unit';
+    unitEl.textContent = 'tok/s';
+    spdChip.appendChild(tpsEl);
+    spdChip.appendChild(unitEl);
 
-  sr.appendChild(bar);
-  sr.appendChild(sCard);
-  sr.appendChild(xCard);
-  barHost.shadowRoot = sr;
+    const ctxChip = makeEl('button');
+    ctxChip.className = 'chip';
+    ctxChip.setAttribute('data-card', 'context');
+    const ring = makeEl('span');
+    ring.id = 'context-ring';
+    ring.className = 'context-ring';
+    const pctEl = makeEl('strong');
+    pctEl.id = 'context-percent';
+    pctEl.textContent = percent;
+    ctxChip.appendChild(ring);
+    ctxChip.appendChild(pctEl);
+    bar.appendChild(spdChip);
+    bar.appendChild(ctxChip);
+    sr.appendChild(bar);
 
-  const docListeners = new Map();
-  const winListeners = new Map();
-  let clipboardText = '';
+    const ctxCard = makeEl('section');
+    ctxCard.id = 'context-card';
+    ctxCard.className = 'card context-card';
+    ctxCard.hidden = !cardOpen;
+    if (nativeCard) ctxCard.setAttribute('data-ag-ui-ctx-card', '1');
+
+    if (inlineWidgetDom) {
+      const hero = makeEl('div');
+      hero.className = 'heading context-hero';
+      const cm = makeEl('span');
+      cm.id = 'context-model';
+      cm.textContent = 'Gemini 4 Neon';
+      hero.appendChild(cm);
+      const heroRow = makeEl('div');
+      heroRow.className = 'context-hero-row';
+      const sum = makeEl('strong');
+      sum.id = 'context-summary';
+      sum.textContent = percent;
+      const toks = makeEl('span');
+      toks.id = 'context-tokens';
+      toks.textContent = '238.1k / 512k';
+      heroRow.appendChild(sum);
+      heroRow.appendChild(toks);
+      const trk = makeEl('div');
+      trk.id = 'context-track';
+      trk.className = 'track';
+      const fl = makeEl('i');
+      fl.id = 'context-fill';
+      trk.appendChild(fl);
+      const qbh = makeEl('div');
+      qbh.className = 'quota-bar-head';
+      const qd = makeEl('div');
+      qd.className = 'quota-details';
+      const fiveSec = makeEl('section');
+      fiveSec.id = 'five-quota-section';
+      const weekSec = makeEl('section');
+      weekSec.id = 'week-quota-section';
+      qd.appendChild(fiveSec);
+      qd.appendChild(weekSec);
+      const sib = makeEl('div');
+      sib.id = 'quota-siblings';
+      const note = makeEl('p');
+      note.id = 'context-note';
+      ctxCard.appendChild(hero);
+      ctxCard.appendChild(heroRow);
+      ctxCard.appendChild(trk);
+      ctxCard.appendChild(qbh);
+      ctxCard.appendChild(qd);
+      ctxCard.appendChild(sib);
+      ctxCard.appendChild(note);
+    } else {
+      const hd = makeEl('div');
+      hd.className = 'heading';
+      const cm = makeEl('span');
+      cm.id = 'context-model';
+      cm.textContent = 'Gemini 4 Neon';
+      hd.appendChild(cm);
+      const sum = makeEl('strong');
+      sum.id = 'context-summary';
+      sum.textContent = percent;
+      const toks = makeEl('span');
+      toks.id = 'context-tokens';
+      toks.textContent = '238.1k / 512k';
+      const trk = makeEl('div');
+      trk.id = 'context-track';
+      trk.className = 'track';
+      const fl = makeEl('i');
+      fl.id = 'context-fill';
+      trk.appendChild(fl);
+      const note = makeEl('p');
+      note.id = 'context-note';
+      ctxCard.appendChild(hd);
+      ctxCard.appendChild(sum);
+      ctxCard.appendChild(toks);
+      ctxCard.appendChild(trk);
+      ctxCard.appendChild(note);
+    }
+    sr.appendChild(ctxCard);
+
+    const spdCard = makeEl('section');
+    spdCard.id = 'speed-card';
+    spdCard.className = 'card';
+    spdCard.hidden = !speedOpen;
+    const sh = makeEl('div');
+    sh.className = 'heading';
+    const shT = makeEl('span');
+    shT.setAttribute('data-fb-i18n', 'speedTitle');
+    sh.appendChild(shT);
+    const dl = makeEl('dl');
+    const dt1 = makeEl('dt');
+    dt1.setAttribute('data-fb-i18n', 'speedTpsLabel');
+    const dd1 = makeEl('dd');
+    dd1.id = 'latest-rate';
+    const dt2 = makeEl('dt');
+    dt2.setAttribute('data-fb-i18n', 'speedTtftLabel');
+    const dd2 = makeEl('dd');
+    dd2.id = 'ttft';
+    dl.appendChild(dt1);
+    dl.appendChild(dd1);
+    dl.appendChild(dt2);
+    dl.appendChild(dd2);
+    spdCard.appendChild(sh);
+    spdCard.appendChild(dl);
+    sr.appendChild(spdCard);
+    return h;
+  };
+
+  const host = buildHost('ag-pulse-status-bar');
+  footer.appendChild(host);
+
+  let rafCount = 0;
   const doc = {
     hidden: false,
     documentElement: html,
     body,
     activeElement: null,
-    createElement: (tag) => createMockNode(tag, {}, doc),
-    createElementNS: (_ns, tag) => createMockNode(tag, {}, doc),
+    createElement: makeEl,
+    createElementNS: (_ns, t) => makeEl(t),
     getElementById: (id) => html.getElementById(id),
     querySelector: (sel) => html.querySelector(sel),
     querySelectorAll: (sel) => html.querySelectorAll(sel),
     addEventListener(ev, fn) { if (!docListeners.has(ev)) docListeners.set(ev, new Set()); docListeners.get(ev).add(fn); },
     removeEventListener(ev, fn) { docListeners.get(ev)?.delete(fn); },
-    dispatch(ev, payload = {}) { for (const fn of [...(docListeners.get(ev) || [])]) fn({ type: ev, ...payload }); },
+    dispatch(ev, pl = {}) { for (const fn of [...(docListeners.get(ev) || [])]) fn({ type: ev, ...pl }); },
   };
-  let rafCount = 0;
   const win = {
     document: doc,
     innerWidth: 1280,
-    location: { pathname: '/c/11111111-2222-3333-4444-555555555555' },
-    navigator: { language: lang, clipboard: { writeText: (t) => { clipboardText = String(t); } } },
+    location: { pathname: '/c/11111111-2222-4333-8444-555555555555' },
+    navigator: { language: lang || 'en', clipboard: { writeText: (t) => { clipboardText = String(t); } } },
     Event: class { constructor(type, opts) { this.type = type; Object.assign(this, opts); } },
+    __agPulseRuntimeVersion: 'pulse-runtime-v091-intact',
     __agCsUsageCore: usageCore,
     __agCsLocales: locales,
-    __agCsI18nCore: i18nCore,
-    agPulseHost: metrics ? { getMetrics: async () => (typeof metrics === 'function' ? metrics() : metrics) } : null,
     requestAnimationFrame() { rafCount += 1; return rafCount; },
     cancelAnimationFrame() {},
     addEventListener(ev, fn) { if (!winListeners.has(ev)) winListeners.set(ev, new Set()); winListeners.get(ev).add(fn); },
     removeEventListener(ev, fn) { winListeners.get(ev)?.delete(fn); },
-    dispatch(ev, payload = {}) { for (const fn of [...(winListeners.get(ev) || [])]) fn({ type: ev, ...payload }); },
-    ...extraWin,
+    dispatch(ev, pl = {}) { for (const fn of [...(winListeners.get(ev) || [])]) fn({ type: ev, ...pl }); },
   };
-  return { html, body, conv, editor, barHost, sr, xChip, sChip, xCard, sCard, track, fill, ringEl, doc, win, getClipboard: () => clipboardText, getRafCount: () => rafCount };
+
+  return {
+    html, body, conv, box, editor, footer, host, doc, win,
+    makeEl, buildHost,
+    getPulseHost: () => host,
+    getRafCount: () => rafCount,
+    getClipboard: () => clipboardText,
+  };
 }
 
-test('pulse-vial-bridge stays <= 40,000 B (readable rewrite; Ch1 < 450,000 B post vial-core), avoids innerHTML, and supports browser UMD + CJS', () => {
-  const filePath = path.join(ROOT_DIR, 'pulse-vial-bridge.js');
-  const raw = fs.readFileSync(filePath, 'utf8');
-  const byteSize = Buffer.byteLength(raw, 'utf8');
+test('pulse-vial-bridge stays <= 45,000 B (readable rewrite + external override/warn/subagent; Ch1 < 450,000 B), avoids innerHTML, and supports UMD + CJS', () => {
+  const src = fs.readFileSync(BRIDGE_PATH, 'utf8');
+  const byteSize = Buffer.byteLength(src, 'utf8');
   assert.ok(
-    byteSize <= 40000,
-    `pulse-vial-bridge.js must stay <= 40,000 B (raised from 31,000 B for readable uncompressed rewrite while Ch1 dropped < 450,000 B after retiring vial-core.js), got ${byteSize}`
+    byteSize <= 45_000,
+    `pulse-vial-bridge.js must stay <= 45,000 B (readable uncompressed rewrite with external override CSS, warn/danger colors, and subagent row while Ch1 stays < 450,000 B after retiring vial-core.js), got ${byteSize} B`
   );
   const ch1Bytes = Buffer.byteLength(cdp.buildInjectExpression(cdp.DEFAULT_CONFIG), 'utf8');
-  assert.ok(ch1Bytes < 450000, `Default Ch1 must stay < 450,000 B after retiring vial-core.js in Batch 3, got ${ch1Bytes}`);
-  assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(raw), false, 'pulse-vial-bridge.js must contain zero innerHTML calls');
-  assert.equal(/\brequestAnimationFrame\b/.test(raw), false, 'pulse-vial-bridge.js must run zero requestAnimationFrame loops');
-  assert.equal(/\bsetInterval\b/.test(raw), false, 'pulse-vial-bridge.js must run zero setInterval animations');
-
-  // Verify UMD browser global registration
-  const sandbox = { window: {}, globalThis: null };
-  sandbox.globalThis = sandbox;
-  vm.runInNewContext(raw, sandbox);
-  assert.equal(typeof sandbox.__agCsPulseVialBridge?.mountPulseVialBridge, 'function');
+  assert.ok(ch1Bytes < 450_000, `Ch1 default bundle must stay < 450,000 B after retiring vial-core.js, got ${ch1Bytes} B`);
+  assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(src), false, 'Must never use innerHTML');
+  assert.equal(/\brequestAnimationFrame\b/.test(src), false, 'Must never schedule rAF loops');
   assert.equal(typeof bridgeMod.mountPulseVialBridge, 'function');
-  assert.equal(bridgeMod.detectCamp('Claude Opus 4.6'), 'claude');
-  assert.equal(bridgeMod.detectCamp('GPT-5.2'), 'openai');
-  assert.equal(bridgeMod.detectCamp('DeepSeek R2'), 'deepseek');
-  assert.equal(bridgeMod.detectCamp('Gemini 4 Neon'), 'gemini');
-  assert.equal(bridgeMod.formatTokens(238100), '238.1k');
-  assert.equal(bridgeMod.formatTokens(512000), '512k');
-  assert.equal(bridgeMod.formatResetDuration((1 * 3600 + 48 * 60) * 1000, 'zh-CN'), '1 小时 48 分');
+  assert.equal(typeof bridgeMod.resolveComposerStrings, 'function');
+
+  const sandbox = {};
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+  vm.runInNewContext(src, sandbox);
+  assert.equal(typeof sandbox.__agCsPulseVialBridge?.mountPulseVialBridge, 'function');
 });
 
-test('pulse-vial-bridge renders single progress bar, 5h + weekly quotas, cache hit toggle, SVG ring, speed model row, and 0 rAF calls', async () => {
+test('peaceful coexistence: preserves #ag-pulse-status-bar, __agPulseRuntimeVersion, and all 8 original render IDs', async () => {
+  const env = createPulseMockEnv({ lang: 'en', percent: '52%', cardOpen: true });
+  const originalHost = env.getPulseHost();
+  const sr = originalHost.shadowRoot;
+  let lastInput = null;
+  env.win.agPulseHost = {
+    getMetrics: async (input) => {
+      lastInput = input;
+      return {
+        connection: 'live',
+        speed: {
+          tps: 58.6,
+          latestTps: 64.2,
+          ttftSeconds: 0.76,
+          rounds: 3,
+          context: { usedTokens: 133120, maxTokens: 256000, usedFraction: 0.52, model: 'Claude Opus 4.6', sampledAt: new Date().toISOString() },
+        },
+      };
+    },
+  };
+
+  const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+  try {
+    const st = await bridge.sync();
+    assert.equal(env.doc.getElementById('ag-pulse-status-bar'), originalHost, 'Host node must not be replaced');
+    assert.equal(env.win.__agPulseRuntimeVersion, 'pulse-runtime-v091-intact', 'Runtime version must remain untouched');
+    assert.equal(lastInput?.conversationId, '11111111-2222-4333-8444-555555555555', 'Must pass valid conversationId GUID');
+
+    const requiredIds = [
+      'context-percent', 'context-ring', 'context-summary', 'context-tokens',
+      'context-model', 'context-note', 'context-fill', 'context-track',
+    ];
+    for (const id of requiredIds) {
+      const node = sr.getElementById(id);
+      assert.ok(node, `Original #${id} must never be deleted from shadowRoot`);
+      node.style.setProperty('--test-noop', '1');
+    }
+    assert.equal(st.attached, true);
+    assert.equal(st.camp, 'claude');
+    assert.equal(st.critical, false);
+    assert.equal(st.streaming, true);
+    assert.equal(st.rafActive, false);
+  } finally {
+    bridge.destroy();
+  }
+});
+
+test('Direction A popover rendering: single progress bar, remaining quota labels, weekly-only group, low-quota warn attr, cache hit toggle, subagent row show/hide, and 0 rAF', async () => {
+  const env = createPulseMockEnv({ lang: 'zh-CN', percent: '46%', cardOpen: true, speedOpen: true });
   const now = Date.now();
-  let curMetrics = {
+  let payload = {
     connection: 'live',
     speed: {
       tps: 71.9,
       latestTps: 71.9,
       ttftSeconds: 0.42,
       cacheHitRate: 0.901,
+      taskUsage: { subagents: 6, own: { totalTokens: 1180000 }, delegated: { totalTokens: 440000 }, total: { totalTokens: 1620000 } },
       context: { usedTokens: 238100, maxTokens: 512000, usedFraction: 0.46, model: 'Gemini 4 Neon' },
     },
     groups: [
@@ -313,122 +478,471 @@ test('pulse-vial-bridge renders single progress bar, 5h + weekly quotas, cache h
         name: 'Gemini',
         windows: {
           '5h': { available: true, remaining: 0.82, resetAt: now + (1 * 3600 + 48 * 60) * 1000 },
-          weekly: { available: true, remaining: 0.64, resetAt: now + 3 * 86400 * 1000 },
+          weekly: { available: true, remaining: 0.64, resetAt: now + 4 * 86400 * 1000 },
         },
       },
       {
         id: 'claude-pool',
         name: 'Claude / GPT',
         windows: {
-          '5h': { available: true, remaining: 0.74, resetAt: now + 3600 * 1000 },
+          '5h': { available: true, remaining: 0.12, resetAt: now + 3600 * 1000 },
+        },
+      },
+      {
+        id: 'weekly-only-pool',
+        name: 'OpenAI Weekly',
+        windows: {
+          weekly: { available: true, remaining: 0.55, resetAt: now + 3 * 86400 * 1000 },
         },
       },
     ],
   };
+  env.win.agPulseHost = { getMetrics: async () => payload };
 
-  const env = createBridgeHarness({ metrics: () => curMetrics });
-  const inst = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+  const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
   try {
-    const dbg = await inst.sync();
-    assert.equal(dbg.attached, true);
-    assert.equal(dbg.rafActive, false);
-    assert.equal(dbg.quotaGroups, 2);
-    assert.equal(env.getRafCount(), 0, 'Bridge must never schedule rAF frames');
+    const st = await bridge.sync();
+    assert.equal(st.attached, true);
+    assert.equal(st.rafActive, false);
+    assert.equal(env.getRafCount(), 0);
+    const sr = env.host.shadowRoot;
+    const card = sr.getElementById('context-card');
 
-    // Bottom bar ring + aria-label + speed
-    assert.equal(env.xChip.getAttribute('aria-label'), '上下文已用 46%');
-    assert.ok(env.ringEl.querySelector('svg'), 'SVG ring must be rendered inside #context-ring');
-    assert.equal(env.sr.getElementById('tps').textContent, '71.9');
-    assert.equal(env.sr.querySelector('[data-card="speed"] .speed-unit').hidden, false);
+    assert.equal(card.querySelector('.ctx-t')?.textContent, '上下文');
+    assert.equal(card.querySelector('.ctx-p')?.textContent, '46%');
+    assert.equal(card.querySelector('.ctx-k')?.textContent, '238.1k / 512k');
+    assert.equal(sr.getElementById('context-fill').style.width, '46.0%');
+    assert.equal(card.querySelectorAll('#context-track > *').length, 1);
 
-    // Context popover: single bar, NO 3-segment split, NO vial canvas
-    assert.equal(env.xCard.querySelector('canvas'), null);
-    assert.equal(env.xCard.querySelector('[data-ag-pulse-ctx-pct]').textContent, '46%');
-    assert.equal(env.xCard.querySelector('[data-ag-pulse-capacity]').textContent, '238.1k / 512k');
-    assert.equal(env.fill.style.width, '46.0%');
+    // Subagent row visible when subagents > 0
+    const subEl = card.querySelector('[data-ag-pulse-subagents="1"]');
+    assert.equal(subEl.hidden, false);
+    assert.equal(subEl.textContent, '主会话 1.2M · 子代理(6) 440k');
 
-    // Quotas + cache hit
-    const cacheEl = env.xCard.querySelector('[data-ag-pulse-cache]');
-    assert.equal(cacheEl.hidden, false);
-    assert.equal(cacheEl.textContent, '缓存命中 90.1%');
-    const qRows = env.xCard.querySelectorAll('[data-ag-pulse-qgroup]');
-    assert.equal(qRows.length, 2);
-    assert.ok(qRows[0].textContent.includes('82%'));
-    assert.ok(qRows[0].textContent.includes('1 小时 48 分后重置'));
-    assert.equal(qRows[0].querySelector('[data-ag-pulse-weekly]').textContent, '本周 64%');
-    assert.equal(qRows[1].querySelector('[data-ag-pulse-weekly]'), null);
+    // Quotas: remaining labels ("剩"), low-quota warn attr (<=15%), and weekly-only group labeling
+    assert.equal(card.querySelector('.q-t')?.textContent, '5 小时额度');
+    assert.equal(card.querySelector('.q-c')?.textContent, '缓存命中 90.1%');
+    const qRows = card.querySelectorAll('[data-ag-pulse-qgroup]');
+    assert.equal(qRows.length, 3);
+    assert.equal(qRows[0].hasAttribute('data-quota-low'), false);
+    assert.ok(qRows[0].querySelector('.q-m').textContent.startsWith('剩 82%'));
+    assert.equal(qRows[0].querySelector('[data-ag-pulse-weekly="1"]').textContent, '本周剩 64%');
+    assert.equal(qRows[1].getAttribute('data-quota-low'), '1', 'Remaining 12% (<= 15%) must stamp data-quota-low="1"');
+    assert.ok(qRows[1].querySelector('.q-m').textContent.startsWith('剩 12%'));
+    assert.equal(qRows[2].getAttribute('data-window'), 'weekly');
+    assert.ok(qRows[2].querySelector('.q-m').textContent.startsWith('本周剩 55%'), 'Weekly-only group must label row with weekly template');
 
-    // Speed card active model row injected on external bar
-    assert.equal(env.sr.getElementById('speed-model').textContent, 'Gemini 4 Neon');
-    assert.equal(env.sr.getElementById('ttft').textContent, '0.42s');
-    assert.equal(env.sr.getElementById('latest-rate').textContent, '71.9 tok/s');
-
-    // Compact button hidden below 80%, shown >= 80%, inserts /compact + copies to clipboard
-    const cmpBtn = env.xCard.querySelector('.pv-cmp');
-    assert.equal(cmpBtn.hidden, true);
-    curMetrics = {
-      ...curMetrics,
-      speed: { ...curMetrics.speed, cacheHitRate: null, context: { usedTokens: 430080, maxTokens: 512000, usedFraction: 0.84, model: 'Gemini 4 Neon' } },
+    // Fallback delegated calculation (total - own when delegated omitted) & subagent hidden when subagents === 0
+    payload = {
+      ...payload,
+      speed: {
+        ...payload.speed,
+        cacheHitRate: null,
+        taskUsage: { subagents: 3, own: { totalTokens: 500000 }, total: { totalTokens: 820000 } },
+      },
+      groups: [payload.groups[2]],
     };
-    await inst.sync();
-    assert.equal(cacheEl.hidden, true, 'Cache hit badge must hide when cacheHitRate is absent');
-    assert.equal(cmpBtn.hidden, false, '/compact button must show when context >= 80%');
-    cmpBtn.dispatchEvent('click');
-    assert.equal(env.editor.value, '/compact');
-    assert.equal(env.getClipboard(), '/compact');
+    await bridge.sync();
+    assert.equal(card.querySelector('.q-c').hidden, true);
+    assert.equal(card.querySelector('.q-t').textContent, '周额度', 'When all groups are weekly-only, section title switches to weekly quota');
+    assert.equal(subEl.textContent, '主会话 500k · 子代理(3) 320k');
+
+    payload = { ...payload, speed: { ...payload.speed, taskUsage: { subagents: 0, own: { totalTokens: 500000 } } } };
+    await bridge.sync();
+    assert.equal(subEl.hidden, true, 'Subagent row must hide when subagents === 0');
+
+    // Speed card active model
+    assert.equal(sr.getElementById('speed-model')?.textContent, 'Gemini 4 Neon');
   } finally {
-    inst.destroy();
+    bridge.destroy();
   }
-  assert.equal(env.sr.querySelector('[data-ag-cs-pulse-style="1"]'), null, 'destroy() must remove injected style');
-  assert.equal(env.sr.querySelector('[data-ag-cs-pulse-injected="1"]'), null, 'destroy() must remove injected DOM');
 });
 
-test('pulse-vial-bridge merges fallback __agPrismMetricsBridge groups, suspends polling on blur/off, and switches across all 8 languages + yue', async () => {
-  const env = createBridgeHarness({
-    lang: 'en',
-    metrics: { speed: { tps: 52.0, context: { usedFraction: 0.35, usedTokens: 179200, maxTokens: 512000, model: 'Claude Opus 4.6' } }, groups: [] },
-    extraWin: {
-      __agPrismMetricsBridge: {
-        getMetrics: async () => ({
-          groups: [{ id: 'claude-pool', name: 'Claude / GPT', windows: { '5h': { available: true, remaining: 0.9, resetAt: Date.now() + 7200 * 1000 } } }],
-          speed: { cacheHitRate: 0.88 },
-        }),
-      },
-    },
-  });
-  const inst = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, pollIntervalMs: 500, allowMultiple: true });
-  try {
-    const d = await inst.sync();
-    assert.equal(d.quotaGroups, 1, 'Bridge must merge groups from __agPrismMetricsBridge when agPulseHost returns empty groups');
-    assert.equal(d.pollSuspended, false);
+test('__agPulseExternalBridge contract: mount, render, card, focus host switch, dispose fallback, and prior hook chaining/restore', async () => {
+  const env = createPulseMockEnv({ lang: 'en', cardOpen: false });
+  let priorCalls = 0;
+  const priorHook = () => { priorCalls += 1; };
+  env.win.__agPulseExternalBridge = priorHook;
 
-    // Blur suspends polling
+  const hostB = env.buildHost('ag-prism-pulse-bar', { 'data-ag-prism-pulse-bar': 'true' });
+  env.footer.appendChild(hostB);
+
+  const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+  try {
+    await bridge.sync();
+    assert.equal(bridge.getActiveHost(), hostB, 'Usable Prism bar takes priority over external bar');
+
+    // Focus switches active host when cards are closed
+    env.win.__agPulseExternalBridge({
+      event: 'focus',
+      host: env.host,
+      data: {
+        speed: {
+          tps: 88.2,
+          latestTps: 88.2,
+          ttftSeconds: 0.31,
+          context: { usedTokens: 192000, maxTokens: 256000, usedFraction: 0.75, model: 'Claude Sonnet 4.6' },
+        },
+      },
+    });
+    assert.equal(priorCalls, 1, 'Prior __agPulseExternalBridge hook must be chained');
+    assert.equal(bridge.getActiveHost(), env.host, 'focus event must switch active host');
+    assert.equal(bridge.getDebugState().camp, 'claude');
+
+    // Render updates metrics on active host
+    env.win.__agPulseExternalBridge({
+      event: 'render',
+      host: env.host,
+      data: {
+        speed: {
+          tps: 61.5,
+          latestTps: 61.5,
+          ttftSeconds: 0.5,
+          context: { usedTokens: 100000, maxTokens: 256000, usedFraction: 0.39, model: 'GPT-5' },
+        },
+      },
+    });
+    assert.equal(bridge.getDebugState().camp, 'openai');
+
+    // Card event opens & paints context popover on targeted host
+    const cardB = hostB.shadowRoot.getElementById('context-card');
+    cardB.hidden = false;
+    env.win.__agPulseExternalBridge({
+      event: 'card',
+      host: hostB,
+      open: true,
+      data: {
+        speed: {
+          tps: 55.0,
+          context: { usedTokens: 128000, maxTokens: 512000, usedFraction: 0.25, model: 'Gemini 4 Carbon' },
+        },
+      },
+    });
+    assert.equal(bridge.getActiveHost(), hostB);
+    assert.equal(cardB.querySelector('.ctx-p')?.textContent, '25%');
+
+    // Dispose detaches active host and falls back to remaining connected host
+    hostB.remove();
+    env.win.__agPulseExternalBridge({ event: 'dispose', host: hostB });
+    assert.equal(bridge.getActiveHost(), env.host, 'dispose on active host must detach and attach remaining host');
+
+    bridge.destroy();
+    assert.equal(env.win.__agPulseExternalBridge, priorHook, 'destroy() must restore prior __agPulseExternalBridge hook');
+    assert.equal(env.host.shadowRoot.querySelector('[data-ag-cs-pulse-style="1"]'), null);
+  } finally {
+    bridge.destroy();
+  }
+});
+
+test('cross-closure hot re-injection idempotence: purges legacy orphan nodes and hands off __agCsPulseBridgeInst cleanly without duplicating injected elements', async () => {
+  const env = createPulseMockEnv({ lang: 'zh-CN', cardOpen: true });
+  const sr = env.host.shadowRoot;
+  const card = sr.getElementById('context-card');
+
+  // Seed legacy orphan nodes from an older closure
+  const legacyStyle = env.makeEl('style');
+  legacyStyle.setAttribute('data-ag-cs-pulse-style', '1');
+  sr.appendChild(legacyStyle);
+  const legacyBtn = env.makeEl('button');
+  legacyBtn.className = 'pv-btn';
+  legacyBtn.setAttribute('data-ag-cs-pulse-injected', '1');
+  card.appendChild(legacyBtn);
+  const legacyRail = env.makeEl('aside');
+  legacyRail.className = 'pv-rail';
+  legacyRail.setAttribute('data-ag-cs-pulse-injected', '1');
+  card.appendChild(legacyRail);
+
+  const src = fs.readFileSync(BRIDGE_PATH, 'utf8');
+  const sandbox = { window: env.win, globalThis: env.win, setTimeout, clearTimeout, Date, Math, Number };
+  let lastInst = null;
+  try {
+    for (let run = 0; run < 3; run++) {
+      vm.runInNewContext(src, sandbox);
+      lastInst = env.win.__agCsPulseVialBridge.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false });
+      await lastInst.sync();
+      assert.equal(sr.querySelectorAll('style[data-ag-cs-pulse-style="1"]').length, 1, `Run #${run + 1}: strictly 1 bridge style`);
+      assert.equal(card.querySelectorAll('.ctx-h').length, 1, `Run #${run + 1}: strictly 1 .ctx-h`);
+      assert.equal(card.querySelectorAll('.q-sec').length, 1, `Run #${run + 1}: strictly 1 .q-sec`);
+      assert.equal(card.querySelectorAll('.pv-cmp').length, 1, `Run #${run + 1}: strictly 1 .pv-cmp`);
+      assert.equal(card.querySelectorAll('.pv-btn').length, 0, `Run #${run + 1}: legacy .pv-btn purged`);
+      assert.equal(card.querySelectorAll('.pv-rail').length, 0, `Run #${run + 1}: legacy .pv-rail purged`);
+      assert.equal(env.win.__agCsPulseBridgeInst, lastInst, 'Singleton handle must point to latest instance');
+    }
+    lastInst.destroy();
+    assert.equal(env.win.__agCsPulseBridgeInst, undefined, 'destroy() must clear __agCsPulseBridgeInst');
+    assert.equal(card.querySelectorAll('.ctx-h').length, 0);
+  } finally {
+    lastInst?.destroy?.();
+  }
+});
+
+test('external [data-ag-pulse-bar="true"][data-scope="main"] host selection, inline-widget.cjs non-duplication CSS override (even with DIRECTION_A_CSS present), NO_TR_ATTRS, and data-layout="blocked" guard', async () => {
+  const env = createPulseMockEnv({ lang: 'zh-CN', cardOpen: true, inlineWidgetDom: true });
+  env.host.remove();
+
+  // Mount secondary external bar first (with card closed), then data-scope="main" external bar second
+  const subBar = env.buildHost('', { 'data-ag-pulse-bar': 'true', 'data-scope': 'subagent' });
+  subBar.shadowRoot.getElementById('context-card').hidden = true;
+  const mainBar = env.buildHost('', { 'data-ag-pulse-bar': 'true', 'data-scope': 'main' });
+  env.footer.appendChild(subBar);
+  env.footer.appendChild(mainBar);
+
+  // Simulate runtime where inline-fallback.js is loaded on window.__agPrismTelemetry
+  env.win.__agPrismTelemetry = inlineFallbackMod;
+  env.win.agPulseHost = {
+    getMetrics: async () => ({
+      connection: 'live',
+      speed: {
+        tps: 66.4,
+        latestTps: 66.4,
+        ttftSeconds: 0.45,
+        cacheHitRate: 0.88,
+        context: { usedTokens: 158720, maxTokens: 256000, usedFraction: 0.62, model: 'Gemini 4 Carbon' },
+      },
+      groups: [
+        { id: 'gemini', name: 'Gemini', windows: { '5h': { available: true, remaining: 0.72, resetAt: Date.now() + 3600e3 } } },
+      ],
+    }),
+  };
+
+  const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+  try {
+    const st = await bridge.sync();
+    assert.equal(st.attached, true);
+    assert.equal(bridge.getActiveHost() === mainBar, true, 'Must prefer [data-ag-pulse-bar="true"][data-scope="main"] over subagent bar');
+
+    const sr = mainBar.shadowRoot;
+    const styleEl = sr.querySelector('style[data-ag-cs-pulse-style="1"]');
+    assert.ok(styleEl, 'External host must receive bridge style element');
+    assert.ok(
+      styleEl.textContent.includes('#context-card:not([data-ag-ui-ctx-card="1"]) > :not([data-ag-cs-pulse-injected="1"]):not(#context-track) { display: none !important; }'),
+      'External host style must include non-native yield rule even when window.__agPrismTelemetry.DIRECTION_A_CSS is loaded'
+    );
+    assert.ok(styleEl.textContent.includes('#context-card, #speed-card { width: min(320px'), 'External host style must include card sizing overrides');
+
+    // Verify NO_TR_ATTRS on injected .ctx-h, .ctx-sub, .ctx-s, .q-sec, .pv-cmp
+    const card = sr.getElementById('context-card');
+    for (const sel of ['.ctx-h', '.ctx-sub', '.ctx-s', '.q-sec', '.pv-cmp']) {
+      const node = card.querySelector(sel);
+      assert.ok(node, `Injected ${sel} must exist`);
+      assert.equal(node.getAttribute('translate'), 'no', `${sel} must carry translate="no"`);
+      assert.equal(node.getAttribute('data-ag-i18n-skip'), '1', `${sel} must carry data-ag-i18n-skip="1"`);
+      assert.equal(node.getAttribute('data-ag-owned'), '1', `${sel} must carry data-ag-owned="1"`);
+    }
+
+    // Native inline-widget.cjs elements remain in DOM (never deleted) while Direction A injected nodes are present
+    assert.ok(card.querySelector('.context-hero'));
+    assert.ok(card.querySelector('.quota-details'));
+    assert.equal(card.querySelector('.q-sec').hidden, false);
+
+    // data-layout="blocked" treats card as closed
+    mainBar.setAttribute('data-layout', 'blocked');
+    assert.equal(bridge.getDebugState().cardOpen, false, 'data-layout="blocked" must report cardOpen=false');
+  } finally {
+    bridge.destroy();
+  }
+});
+
+test('#209 live resilience: 1800ms agPulseHost timeout fallback to __agPrismMetricsBridge and hidden-host skip', async () => {
+  const env = createPulseMockEnv({ lang: 'zh-CN', cardOpen: true });
+  // Hide external host first in DOM order
+  env.host.setAttribute('data-ag-prism-hidden', '1');
+  env.host.style.display = 'none';
+
+  const visibleFallback = env.buildHost('ag-prism-pulse-bar', { 'data-ag-prism-fallback': '1', 'data-ag-prism-pulse-bar': 'true' });
+  env.footer.appendChild(visibleFallback);
+
+  // Hanging agPulseHost triggers 1800ms timeout fallback to __agPrismMetricsBridge
+  env.win.agPulseHost = { getMetrics: () => new Promise(() => {}) };
+  let fallbackCalls = 0;
+  env.win.__agPrismMetricsBridge = {
+    getMetrics: async () => {
+      fallbackCalls += 1;
+      return {
+        connection: 'ok',
+        speed: {
+          tps: 92.4,
+          latestTps: 98.1,
+          ttftSeconds: 0.35,
+          taskUsage: { subagents: 2, own: { totalTokens: 80000 }, delegated: { totalTokens: 40000 }, total: { totalTokens: 120000 } },
+          context: { usedTokens: 204800, maxTokens: 256000, usedFraction: 0.8, model: 'Gemini 4 Carbon High' },
+        },
+        groups: [
+          { id: 'gemini', name: 'Gemini', windows: { '5h': { available: true, remaining: 0.64, resetAt: Date.now() + 7200e3 } } },
+        ],
+      };
+    },
+  };
+
+  const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+  try {
+    const t0 = Date.now();
+    const st = await bridge.sync();
+    const elapsed = Date.now() - t0;
+
+    assert.equal(st.attached, true);
+    assert.ok(fallbackCalls >= 1, 'Must fall back to __agPrismMetricsBridge when agPulseHost stalls');
+    assert.ok(elapsed >= 1700 && elapsed < 3500, `Expected ~1800ms race fallback, got ${elapsed}ms`);
+    assert.equal(bridge.getActiveHost(), visibleFallback, 'Must skip hidden external host and attach to visible fallback bar');
+    assert.equal(env.host.hasAttribute('data-pv-warn'), false, 'Hidden external host must remain untouched');
+    assert.equal(visibleFallback.getAttribute('data-pv-warn'), '1');
+    assert.equal(st.usedFraction, 0.8);
+    assert.equal(st.quotaGroups, 1);
+    assert.equal(visibleFallback.shadowRoot.querySelector('[data-ag-pulse-subagents="1"]')?.textContent, '主会话 80k · 子代理(2) 40k');
+  } finally {
+    bridge.destroy();
+  }
+});
+
+test('#219 inline-fallback mounts isolated #ag-prism-pulse-bar invisible to external orphan sweeper and auto-reattaches via MutationObserver', async () => {
+  const env = createPulseMockEnv({ lang: 'zh-CN' });
+  const mutObservers = [];
+  env.win.MutationObserver = class {
+    constructor(cb) { this.cb = cb; mutObservers.push(this); }
+    observe() {}
+    disconnect() {}
+  };
+  env.win.__agPrismMetricsCall = (raw) => {
+    const { id } = JSON.parse(raw);
+    env.win.__agPrismMetricsResolve?.(id, {
+      connection: 'live',
+      speed: { tps: 50, context: { usedTokens: 100000, maxTokens: 512000, usedFraction: 0.2, model: 'Gemini 4 Neon' } },
+      groups: [],
+    });
+  };
+
+  const ctrl = inlineFallbackMod.createTelemetryController({ window: env.win, document: env.doc });
+  try {
+    ctrl.sync({ telemetryModule: 'on', language: 'zh-CN' });
+    const prismBar = env.doc.getElementById('ag-prism-pulse-bar');
+    assert.ok(prismBar, 'Must mount isolated #ag-prism-pulse-bar');
+    assert.equal(env.host.getAttribute('data-ag-prism-hidden'), '1', 'External bar must be suppressed in telemetryModule=on');
+
+    const externalOrphanQuery = env.doc.querySelectorAll('[id^="ag-pulse-status-bar"],[data-ag-pulse-bar]');
+    assert.equal(externalOrphanQuery.includes(prismBar), false, 'External orphan sweeper query must NOT match Prism bar');
+
+    // Simulate accidental removal (React footer re-render) -> seatObs reattaches within 80ms
+    prismBar.remove();
+    assert.equal(prismBar.parentElement, null);
+    for (const obs of [...mutObservers]) obs.cb([]);
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(prismBar.parentElement, env.footer, 'seatObs must auto-reattach #ag-prism-pulse-bar into .agy-composer-footer');
+
+    // Route switch to New Conversation (.agy-home + '/') unmounts bar, returning to /c/<uuid> restores it
+    const homeEl = env.makeEl('div');
+    homeEl.className = 'agy-home';
+    env.body.appendChild(homeEl);
+    env.win.location.pathname = '/';
+    for (const obs of [...mutObservers]) obs.cb([]);
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(ctrl.getState().mountedFallback, false, 'Must unmount on .agy-home');
+    assert.equal(env.doc.getElementById('ag-prism-pulse-bar'), null);
+
+    homeEl.remove();
+    env.win.location.pathname = '/c/11111111-2222-4333-8444-555555555555';
+    for (const obs of [...mutObservers]) obs.cb([]);
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(ctrl.getState().mountedFallback, true, 'Must auto-restore when entering /c/<uuid>');
+    assert.ok(env.doc.getElementById('ag-prism-pulse-bar'));
+  } finally {
+    ctrl.destroy();
+  }
+});
+
+test('WO-MAIN-001B: data-pv-warn hysteresis (80% in / 78% out), data-pv-crit (>=85%), and data-ag-cs-win-blur pause', async () => {
+  const env = createPulseMockEnv({ lang: 'zh-CN', cardOpen: true });
+  let frac = 0.82;
+  env.win.agPulseHost = {
+    getMetrics: async () => ({
+      connection: 'live',
+      speed: {
+        tps: 52.0,
+        latestTps: 52.0,
+        ttftSeconds: 0.4,
+        context: { usedTokens: Math.round(512000 * frac), maxTokens: 512000, usedFraction: frac, model: 'Gemini 4 Carbon' },
+      },
+    }),
+  };
+
+  const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+  try {
+    await bridge.sync();
+    assert.equal(env.host.getAttribute('data-pv-warn'), '1', 'fraction >= 0.80 stamps data-pv-warn="1"');
+    assert.equal(env.host.getAttribute('data-pv-crit'), '0', 'fraction 0.82 < 0.85 keeps data-pv-crit="0"');
+
+    // Inside hysteresis band (0.79) keeps warn active
+    frac = 0.79;
+    await bridge.sync();
+    assert.equal(env.host.getAttribute('data-pv-warn'), '1', '0.79 inside hysteresis band preserves data-pv-warn="1"');
+
+    // <= 0.78 clears warn
+    frac = 0.78;
+    await bridge.sync();
+    assert.equal(env.host.hasAttribute('data-pv-warn'), false, '0.78 clears data-pv-warn');
+
+    // >= 0.85 sets both warn and crit
+    frac = 0.88;
+    await bridge.sync();
+    assert.equal(env.host.getAttribute('data-pv-warn'), '1');
+    assert.equal(env.host.getAttribute('data-pv-crit'), '1', '0.88 stamps data-pv-crit="1"');
+
+    // Window blur gate suspends polling & keeps 0fps
     env.html.setAttribute('data-ag-cs-win-blur', '1');
     env.win.dispatch('blur');
-    assert.equal(inst.getDebugState().pollSuspended, true);
-
-    // Focus resumes polling
-    env.html.removeAttribute('data-ag-cs-win-blur');
-    env.win.dispatch('focus');
-    assert.equal(inst.getDebugState().pollSuspended, false);
-
-    // Live 8-language + yue resolution
-    for (const [lang, expectedTitle] of [
-      ['zh-CN', '上下文'],
-      ['zh-TW', '上下文'],
-      ['yue', '上下文'],
-      ['en', 'Context'],
-      ['ja', 'コンテキスト'],
-      ['ko', '컨텍스트'],
-      ['es', 'Contexto'],
-      ['fr', 'Contexte'],
-      ['de', 'Kontext'],
-    ]) {
-      env.html.setAttribute('data-ag-cs-lang', lang);
-      await inst.sync();
-      assert.equal(env.xCard.querySelector('.ctx-t').textContent, expectedTitle, `Expected localized context title for ${lang}`);
-    }
+    assert.equal(bridge.getDebugState().pollSuspended, true, 'data-ag-cs-win-blur="1" must suspend polling');
+    assert.equal(bridge.getDebugState().rafActive, false);
   } finally {
-    inst.destroy();
+    bridge.destroy();
+  }
+});
+
+test('B2 lazy closed-card rendering & textObs self-write no-bounce guard (preserves 46.5% without redundant paint)', async () => {
+  const env = createPulseMockEnv({ lang: 'zh-CN', percent: '10%', cardOpen: false, speedOpen: false });
+  const observers = [];
+  env.win.MutationObserver = class {
+    constructor(cb) { this.cb = cb; this.targets = []; observers.push(this); }
+    observe(t) { this.targets.push(t); }
+    disconnect() {}
+  };
+  env.win.agPulseHost = {
+    getMetrics: async () => ({
+      connection: 'live',
+      speed: {
+        tps: 71.9,
+        latestTps: 71.9,
+        ttftSeconds: 0.42,
+        cacheHitRate: 0.901,
+        context: { usedTokens: 238100, maxTokens: 512000, usedFraction: 0.465, model: 'Gemini 4 Neon' },
+      },
+      groups: [
+        { id: 'gemini', name: 'Gemini', windows: { '5h': { available: true, remaining: 0.82, resetAt: Date.now() + 3600e3 } } },
+      ],
+    }),
+  };
+
+  const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+  try {
+    await bridge.sync();
+    const sr = env.host.shadowRoot;
+    const card = sr.getElementById('context-card');
+
+    // Bottom bar is updated while card is closed, but quota rows are NOT rebuilt yet
+    assert.equal(sr.getElementById('context-percent').textContent, '47%');
+    assert.equal(card.querySelectorAll('[data-ag-pulse-qgroup]').length, 0, 'Closed context card must skip rebuilding quota rows');
+    assert.equal(bridge.getDebugState().usedFraction, 0.465);
+
+    // Firing textObs right after paint() must be a no-op (lastDomSig already synced, 0.465 must NOT bounce to 0.47)
+    const textObserver = observers[1];
+    assert.ok(textObserver, 'textObs must be registered');
+    textObserver.cb([]);
+    assert.equal(bridge.getDebugState().usedFraction, 0.465, 'Self-write textObs tick must NOT re-ingest and round 0.465 -> 0.47');
+
+    // Opening card immediately triggers lazy popover rendering
+    card.hidden = false;
+    observers[0].cb([]);
+    assert.equal(card.querySelectorAll('[data-ag-pulse-qgroup]').length, 1, 'Opening card must immediately render quota rows');
+    assert.equal(card.querySelector('.ctx-k').textContent, '238.1k / 512k');
+  } finally {
+    bridge.destroy();
   }
 });

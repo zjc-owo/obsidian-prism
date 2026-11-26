@@ -58,8 +58,8 @@ test('style.css Direction A --ag-ui-* tokens cover dark/light dual selectors, ho
   assert.ok(ch1Bytes < 450_000, `Default Ch1 must stay < 450,000 B after retiring vial-core.js in Batch 3, got ${ch1Bytes}`);
   const pvbBytes = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
   assert.ok(
-    pvbBytes <= 40_000,
-    `pulse-vial-bridge.js must stay <= 40,000 B (raised from 31,000 B for readable uncompressed rewrite while Ch1 dropped < 450,000 B after retiring vial-core.js), got ${pvbBytes}`
+    pvbBytes <= 45_000,
+    `pulse-vial-bridge.js must stay <= 45,000 B (readable uncompressed rewrite with external override CSS, warn/danger colors, and subagent row while Ch1 stays < 450,000 B after retiring vial-core.js), got ${pvbBytes}`
   );
 
   let braceDepth = 0;
@@ -87,6 +87,8 @@ test('style.css Direction A --ag-ui-* tokens cover dark/light dual selectors, ho
     '--ag-ui-accent-soft:color-mix(in srgb,var(--ag-ui-accent) 12%,transparent);',
     '--ag-ui-accent-border:color-mix(in srgb,var(--ag-ui-accent) 32%,transparent);',
     '--ag-ui-accent-fg:#0E0E11;',
+    '--ag-ui-warn:#E2A336;',
+    '--ag-ui-danger:#E06C65;',
     "--ag-ui-font-sans:'Inter','PingFang SC','Segoe UI Variable','Noto Sans SC',-apple-system,system-ui,sans-serif;",
     '--ag-ui-font-num:tabular-nums;',
     '--ag-ui-r-sm:8px;',
@@ -119,6 +121,8 @@ test('style.css Direction A --ag-ui-* tokens cover dark/light dual selectors, ho
     '--ag-ui-accent-soft:color-mix(in srgb,var(--ag-ui-accent) 12%,transparent);',
     '--ag-ui-accent-border:color-mix(in srgb,var(--ag-ui-accent) 32%,transparent);',
     '--ag-ui-accent-fg:#FFFFFF;',
+    '--ag-ui-warn:#A86200;',
+    '--ag-ui-danger:#C93B3B;',
     '--ag-ui-shadow-pop:0 12px 32px rgba(0,0,0,.12);',
   ]) {
     assert.ok(lightBlock.includes(tok), `Direction A light block must define ${tok}`);
@@ -197,6 +201,10 @@ test('style.css Direction A --ag-ui-* tokens cover dark/light dual selectors, ho
   assert.ok(contrastRatio('#8E8E97', '#17171B') >= 4.5, 'Dark fg-muted on surface-1 must be >= 4.5:1');
   assert.ok(contrastRatio('#8E8E97', '#1C1C21') >= 4.5, 'Dark fg-muted on surface-2 must be >= 4.5:1');
   assert.ok(contrastRatio('#6B6B74', '#FFFFFF') >= 4.5, 'Light fg-muted on surface-1 must be >= 4.5:1');
+  assert.ok(contrastRatio('#E2A336', '#1C1C21') >= 4.5, 'Dark --ag-ui-warn on surface-2 must be >= 4.5:1');
+  assert.ok(contrastRatio('#E06C65', '#1C1C21') >= 4.5, 'Dark --ag-ui-danger on surface-2 must be >= 4.5:1');
+  assert.ok(contrastRatio('#A86200', '#FFFFFF') >= 4.5, 'Light --ag-ui-warn on #FFFFFF must be >= 4.5:1');
+  assert.ok(contrastRatio('#C93B3B', '#FFFFFF') >= 4.5, 'Light --ag-ui-danger on #FFFFFF must be >= 4.5:1');
   for (const [camp, hex] of Object.entries(lightCamps)) {
     const ratio = contrastRatio(hex, '#FFFFFF');
     assert.ok(ratio >= 3.0, `Light accent ${camp} (${hex}) on #FFFFFF must be >= 3:1, got ${ratio.toFixed(2)}`);

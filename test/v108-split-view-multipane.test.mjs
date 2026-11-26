@@ -331,8 +331,8 @@ test('Issue #62 CSS & Budget Gate: tiling-splitter transparent hitbox + ::before
   const pvbBuf = fs.readFileSync(pvbPath);
   const pvbTxt = pvbBuf.toString('utf8');
   assert.ok(
-    pvbBuf.length <= 40000,
-    `pulse-vial-bridge.js must stay <= 40,000 B (raised from 31,000 B for readable uncompressed rewrite while Ch1 dropped < 450,000 B after retiring vial-core.js), got ${pvbBuf.length}`
+    pvbBuf.length <= 45000,
+    `pulse-vial-bridge.js must stay <= 45,000 B (readable uncompressed rewrite with external override CSS, warn/danger colors, and subagent row while Ch1 stays < 450,000 B after retiring vial-core.js), got ${pvbBuf.length}`
   );
   assert.equal(pvbTxt.includes('\r'), false);
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(pvbTxt), false);
@@ -406,8 +406,8 @@ test('Issue #62 Multi-Pane Telemetry & Single-Vial Follow: independent bars/RO/c
   const bar1Css = bars[0].shadowRoot.querySelector('style')?.textContent || '';
   const bar2Css = bars[1].shadowRoot.querySelector('style')?.textContent || '';
   assert.equal(bar1Css, bar2Css, 'Both split telemetry bars must share identical shadow CSS for 100% symmetric styling');
-  assert.ok(bar1Css.includes(':host([data-t~="1"]) .bar > [data-card="speed"]'), 'TIER_CSS must fold speed text in Tier 1 across all panes');
-  assert.ok(bar1Css.includes(':host([data-t~="2"]) .bar > [data-card="context"]'), 'TIER_CSS must fold context pill to ring-only in Tier 2');
+  assert.ok(bar1Css.includes(':host([data-ag-ui-tier~="1"]) .bar > [data-card="speed"]'), 'TIER_CSS must fold speed text in Tier 1 across all panes');
+  assert.ok(bar1Css.includes(':host([data-ag-ui-tier~="2"]) .bar > [data-card="context"]'), 'TIER_CSS must fold context pill to ring-only in Tier 2');
   assert.equal(tel.getBarForView(p1.cv), bars[0]);
   assert.equal(tel.getBarForView(p2.cv), bars[1]);
   assert.ok(requestedCids.includes(CID1) && requestedCids.includes(CID2), 'Each pane must request metrics for its own cascade-id');
@@ -428,7 +428,7 @@ test('Issue #62 Multi-Pane Telemetry & Single-Vial Follow: independent bars/RO/c
   }
   assert.equal(p1.footer._rectReads, 0, 'RO callback with contentRect.width must perform 0 sync rect reads');
   assert.equal(p2.footer._rectReads, 0);
-  assert.notEqual(bars[0].getAttribute('data-t'), bars[1].getAttribute('data-t'), 'Each split pane bar must fold independently');
+  assert.notEqual(bars[0].getAttribute('data-ag-ui-tier'), bars[1].getAttribute('data-ag-ui-tier'), 'Each split pane bar must fold independently');
 
   // Single context bridge dynamically follows active/open-card pane with 0 WebGL/rAF allocations
   const pvbMod = require(path.join(ROOT, 'pulse-vial-bridge.js'));
