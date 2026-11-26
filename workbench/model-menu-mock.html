@@ -1,9 +1,10 @@
+<!-- Model selector menu mock aligned with real Antigravity host DOM from live-menu-dom-20261126.txt -->
 <!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Obsidian Prism — Model Menu Mock</title>
+  <title>Obsidian Prism — Model Menu Mock (Live Host DOM)</title>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -62,7 +63,9 @@
     [data-testid="model-selector-panel"] {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      min-height: 0;
+      overflow: hidden;
+      outline: none;
       width: 100%;
     }
     .mock-list-wrap {
@@ -70,13 +73,22 @@
       flex-direction: column;
       gap: 1px;
     }
-    [role="menuitem"] {
+    .mock-section-heading {
+      padding: 4px 10px 4px;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: #8e8e97;
+    }
+    body.theme-light .mock-section-heading {
+      color: #6b6b74;
+    }
+    /* Real host utility classes matching live-menu-dom-20261126.txt */
+    .agy-overlay-item {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 8px;
       width: 100%;
-      padding: 6px 10px;
+      padding: 6px 8px;
       border-radius: 8px;
       cursor: pointer;
       user-select: none;
@@ -84,43 +96,45 @@
       line-height: 18px;
       color: inherit;
     }
-    .mock-row-main {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      flex: 1;
-      gap: 1px;
-    }
-    .mock-row-title-line {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-    }
-    .text-muted-foreground {
-      font-size: 12px;
-      line-height: 16px;
-      color: #8e8e97;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    body.theme-light .text-muted-foreground {
-      color: #6b6b74;
-    }
-    .mock-row-effort {
-      font-size: 12px;
+    .flex { display: flex; }
+    .flex-col { flex-direction: column; }
+    .items-center { align-items: center; }
+    .gap-1 { gap: 4px; }
+    .gap-1\.5 { gap: 6px; }
+    .min-w-0 { min-width: 0; }
+    .flex-1 { flex: 1 1 0%; }
+    .flex-none { flex: none; }
+    .shrink-0 { flex-shrink: 0; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .text-sm { font-size: 13px; line-height: 18px; }
+    .text-left { text-align: left; }
+    .ml-auto { margin-left: auto; }
+    .pl-1 { padding-left: 4px; }
+    .px-1\.5 { padding-left: 6px; padding-right: 6px; }
+    .h-3 { height: 12px; }
+    .w-3 { width: 12px; }
+    .opacity-50 { opacity: 0.5; }
+    .opacity-70 { opacity: 0.7; }
+    .rounded-full { border-radius: 999px; }
+    .bg-secondary {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
       color: #a1a1aa;
-      flex-shrink: 0;
     }
-    .lucide-chevron-right {
-      flex-shrink: 0;
-      color: #8e8e97;
-      display: block;
+    body.theme-light .bg-secondary {
+      background: rgba(0, 0, 0, 0.045);
+      border-color: rgba(0, 0, 0, 0.08);
+      color: #52525b;
     }
-    body.theme-light .lucide-chevron-right {
-      color: #6b6b74;
-    }
+    /* Real host can-hover: icon swap rules (check hides on hover/focus/highlighted, chevron appears) */
+    .can-hover\:hidden { display: none; }
+    .group:hover .can-hover\:group-hover\:hidden,
+    .group[data-highlighted] .can-hover\:group-data-\[highlighted\]\:hidden,
+    .group:focus .can-hover\:group-focus\:hidden { display: none; }
+    .group:hover .can-hover\:group-hover\:flex,
+    .group[data-highlighted] .can-hover\:group-data-\[highlighted\]\:flex,
+    .group:focus .can-hover\:group-focus\:flex { display: flex; }
+
     .mock-sep {
       height: 1px;
       margin: 4px 2px;
@@ -212,7 +226,7 @@
               </div></div></div>
             </div>
             <div>
-              <button type="button" class="mock-send-btn" data-testid="send-button" aria-label="Send">↑</button>
+              <button type="button" class="mock-send-btn" data-testid="send-button" aria-label="Send"></button>
             </div>
           </div>
         </div>
@@ -228,6 +242,11 @@
 
       document.body.className = theme === 'light' ? 'theme-light light light-theme' : 'theme-dark dark dark-theme';
 
+      const NS = 'http://www.w3.org/2000/svg';
+      const INFO_PATH = 'M450-290h60V-520H450v230Zm52.92-307.75q9.38-9.29 9.38-23.02t-9.29-23.02T480-653.07t-23.02,9.29t-9.29,23.02t9.38,23.02T480-588.46t22.92-9.29ZM480.07-100q-78.84,0-148.2-29.92T211.18-211.13T129.93-331.76T100-479.93t29.92-148.2t81.21-120.68t120.63-81.25T479.93-860t148.2,29.92t120.68,81.21t81.25,120.63T860-480.07t-29.92,148.2T748.87-211.18T628.24-129.93T480.07-100ZM480-160q134,0 227-93t93-227T707-707T480-800T253-707T160-480t93,227t227,93Zm0-320Z';
+      const CHECK_PATH = 'M382-339.38L727.54-684.92q8.92-8.92 20.88-9.12t21.27,9.12T779-663.54t-9.31,21.38l-362.38,363Q396.46-268.31 382-268.31t-25.31-10.85l-167-167q-8.92-8.92-8.81-21.19t9.42-21.58t21.38-9.31t21.38,9.31L382-339.38Z';
+      const CHEVRON_PATH = 'M517.85-480l-184-184L376-706.15L602.15-480L376-253.85L333.85-296l184-184Z';
+
       const OPT = {
         orch: { label: 'Orchestrator (Opus 5.5)', modelId: 'orchestrator-opus', value: 100 },
         opusAuto: { label: 'Claude Opus 5.5 (Auto)', modelId: 'claude-opus-5-5-auto', value: 200 },
@@ -239,6 +258,8 @@
         neonMed: { label: 'Gemini 4 Neon (Medium)', modelId: 'gemini-4-neon-medium', value: 302 },
         neonHigh: { label: 'Gemini 4 Neon (High)', modelId: 'gemini-4-neon-high', value: 303 },
         neonXHigh: { label: 'Gemini 4 Neon (XHigh)', modelId: 'gemini-4-neon-xhigh', value: 304 },
+        carbonMed: { label: 'Gemini 4 Carbon (Medium)', modelId: 'gemini-4-carbon-med', value: 351 },
+        carbonHigh: { label: 'Gemini 4 Carbon (High)', modelId: 'gemini-4-carbon-high', value: 352 },
         flashMin: { label: 'Gemini 3.8 Flash (Minimal)', modelId: 'gemini-3-8-flash-min', value: 401 },
         flashMed: { label: 'Gemini 3.8 Flash (Medium)', modelId: 'gemini-3-8-flash-med', value: 402 },
         flashHigh: { label: 'Gemini 3.8 Flash (High)', modelId: 'gemini-3-8-flash-high', value: 403 },
@@ -250,6 +271,7 @@
       const effortIndex = new Map([
         ['Claude Opus 5.5', new Map([['auto', OPT.opusAuto], ['low', OPT.opusLow], ['medium', OPT.opusMed], ['high', OPT.opusHigh], ['max', OPT.opusMax]])],
         ['Gemini 4 Neon', new Map([['low', OPT.neonLow], ['medium', OPT.neonMed], ['high', OPT.neonHigh], ['xhigh', OPT.neonXHigh]])],
+        ['Gemini 4 Carbon', new Map([['medium', OPT.carbonMed], ['high', OPT.carbonHigh]])],
         ['Gemini 3.8 Flash', new Map([['minimal', OPT.flashMin], ['medium', OPT.flashMed], ['high', OPT.flashHigh]])],
         ['GPT-OSS 120B', new Map([['low', OPT.gptLow], ['medium', OPT.gptMed], ['high', OPT.gptHigh]])],
       ]);
@@ -258,6 +280,7 @@
         OPT.orch,
         OPT.opusAuto, OPT.opusLow, OPT.opusMed, OPT.opusHigh, OPT.opusMax,
         OPT.neonLow, OPT.neonMed, OPT.neonHigh, OPT.neonXHigh,
+        OPT.carbonMed, OPT.carbonHigh,
         OPT.flashMin, OPT.flashMed, OPT.flashHigh,
         OPT.gptLow, OPT.gptMed, OPT.gptHigh,
       ];
@@ -268,6 +291,7 @@
         select(v) {
           orchPick.model = v === 0 ? OPT.opusHigh.value : v;
           renderTrigger();
+          syncHostRowIcons();
           if (window.__agClaudeStyle && window.__agClaudeStyle.sync) window.__agClaudeStyle.sync();
         },
       };
@@ -286,6 +310,7 @@
           const hit = modelOptions.find((o) => o.label === label);
           if (hit) selectedModel = hit;
           renderTrigger();
+          syncHostRowIcons();
           if (window.__agClaudeStyle && window.__agClaudeStyle.sync) window.__agClaudeStyle.sync();
         },
       };
@@ -297,6 +322,7 @@
         setSelectedModel(opt) {
           if (opt) selectedModel = opt;
           renderTrigger();
+          syncHostRowIcons();
         },
       };
 
@@ -309,6 +335,52 @@
 
       const trig = document.getElementById('mock-model-trigger');
       const anchor = document.getElementById('mock-popover-anchor');
+      const rowRegistry = [];
+
+      function makeMaterialSvg(pathD, size, cls) {
+        const svg = document.createElementNS(NS, 'svg');
+        svg.setAttribute('xmlns', NS);
+        svg.setAttribute('width', String(size));
+        svg.setAttribute('height', String(size));
+        svg.setAttribute('viewBox', '0 -960 960 960');
+        svg.setAttribute('fill', 'currentColor');
+        svg.setAttribute('aria-hidden', 'true');
+        if (cls) svg.setAttribute('class', cls);
+        const p = document.createElementNS(NS, 'path');
+        p.setAttribute('d', pathD);
+        svg.appendChild(p);
+        return svg;
+      }
+
+      function makeBadge(label) {
+        const wrap = document.createElement('div');
+        wrap.setAttribute('data-tooltip-id', 'mock-badge-' + label.toLowerCase().replace(/\s+/g, '-'));
+        wrap.className = 'bg-secondary opacity-70 flex items-center gap-1 rounded-full px-1.5 text-sm';
+        const sp = document.createElement('span');
+        sp.textContent = label;
+        wrap.appendChild(sp);
+        wrap.appendChild(makeMaterialSvg(INFO_PATH, 16, 'h-3 w-3 flex-none'));
+        return wrap;
+      }
+
+      function makeTrailingIcons(isSelected) {
+        const out = [];
+        if (isSelected) {
+          const checkSpan = document.createElement('span');
+          checkSpan.className = 'ml-auto flex shrink-0 pl-1 can-hover:group-hover:hidden can-hover:group-data-[highlighted]:hidden can-hover:group-focus:hidden';
+          checkSpan.appendChild(makeMaterialSvg(CHECK_PATH, 14, ''));
+          const chevSpan = document.createElement('span');
+          chevSpan.className = 'flex shrink-0 pl-1 opacity-50 can-hover:hidden can-hover:group-hover:flex can-hover:group-data-[highlighted]:flex can-hover:group-focus:flex';
+          chevSpan.appendChild(makeMaterialSvg(CHEVRON_PATH, 14, ''));
+          out.push(checkSpan, chevSpan);
+        } else {
+          const chevSpan = document.createElement('span');
+          chevSpan.className = 'flex shrink-0 pl-1 opacity-50';
+          chevSpan.appendChild(makeMaterialSvg(CHEVRON_PATH, 14, ''));
+          out.push(chevSpan);
+        }
+        return out;
+      }
 
       function renderTrigger() {
         let base = selectedModel.label;
@@ -341,100 +413,92 @@
         trig.__reactFiber$mock = makeFiber();
       }
 
-      function makeChevronSvg() {
-        const NS = 'http://www.w3.org/2000/svg';
-        const svg = document.createElementNS(NS, 'svg');
-        svg.setAttribute('class', 'lucide lucide-chevron-right shrink-0');
-        svg.setAttribute('width', '14');
-        svg.setAttribute('height', '14');
-        svg.setAttribute('viewBox', '0 0 24 24');
-        svg.setAttribute('fill', 'none');
-        svg.setAttribute('stroke', 'currentColor');
-        svg.setAttribute('stroke-width', '2');
-        svg.setAttribute('stroke-linecap', 'round');
-        svg.setAttribute('stroke-linejoin', 'round');
-        const path = document.createElementNS(NS, 'path');
-        path.setAttribute('d', 'm9 18 6-6-6-6');
-        svg.appendChild(path);
-        return svg;
+      function syncHostRowIcons() {
+        const curBase = selectedModel === OPT.orch
+          ? 'Orchestrator'
+          : (selectedModel.label.replace(/\s*\([^)]+\)$/, '').trim());
+        const actPlan = planners.find((p) => p.value === orchPick.model) || OPT.opusHigh;
+        for (const item of rowRegistry) {
+          const isSel = item.isOrch ? (selectedModel === OPT.orch) : (selectedModel !== OPT.orch && curBase === item.base);
+          if (item.orchModelEl) {
+            item.orchModelEl.textContent = actPlan.label.replace(/\s*\(([^)]+)\)$/, ' $1');
+          }
+          while (item.row.children.length > 1) {
+            item.row.removeChild(item.row.lastElementChild);
+          }
+          for (const iconSpan of makeTrailingIcons(isSel)) {
+            item.row.appendChild(iconSpan);
+          }
+        }
       }
 
       function buildPanel() {
         anchor.textContent = '';
+        rowRegistry.length = 0;
         const ov = document.createElement('div');
         ov.className = 'agy-overlay';
         const panel = document.createElement('div');
         panel.setAttribute('data-testid', 'model-selector-panel');
         panel.setAttribute('role', 'menu');
+        panel.className = 'flex flex-col min-h-0 overflow-hidden outline-none';
         const listWrap = document.createElement('div');
         listWrap.className = 'mock-list-wrap';
 
-        const mkRow = ({ testid, role = 'menuitem', base, effort, desc, isGroup, isSingle, label }) => {
+        const heading = document.createElement('div');
+        heading.className = 'mock-section-heading';
+        heading.textContent = 'Model';
+        listWrap.appendChild(heading);
+
+        const mkRow = ({ isOrch, base, effort, badge }) => {
           const row = document.createElement('div');
-          row.setAttribute('role', role);
-          row.className = 'agy-overlay-item';
-          if (testid) row.setAttribute('data-testid', testid);
-          if (isSingle) row.setAttribute('data-model-label', label);
-          const main = document.createElement('div');
-          main.className = 'mock-row-main';
-          const line = document.createElement('div');
-          line.className = 'mock-row-title-line';
-          const nameEl = document.createElement('span');
-          if (isGroup) {
+          row.setAttribute('role', 'menuitem');
+          row.setAttribute('tabindex', '-1');
+          row.setAttribute('aria-haspopup', 'menu');
+          row.setAttribute('aria-expanded', 'false');
+          row.className = 'agy-overlay-item group w-full pr-2 pl-2';
+          if (isOrch) {
+            row.setAttribute('data-testid', 'model-selector-orchestrator');
+            row.setAttribute('data-model-label', 'Orchestrator');
+          }
+
+          const content = document.createElement('span');
+          content.className = 'flex items-center gap-1.5 min-w-0 flex-1 truncate';
+
+          let orchModelEl = null;
+          if (isOrch) {
+            const nameEl = document.createElement('span');
+            nameEl.className = 'shrink-0 text-sm text-left';
+            nameEl.textContent = 'Orchestrator';
+            orchModelEl = document.createElement('span');
+            orchModelEl.setAttribute('data-testid', 'model-selector-orchestrator-model');
+            orchModelEl.className = 'min-w-0 truncate opacity-70 text-sm';
+            orchModelEl.textContent = 'Claude Opus 5.5 High';
+            content.append(nameEl, orchModelEl);
+          } else {
+            const nameEl = document.createElement('span');
             nameEl.setAttribute('data-testid', 'model-selector-effort-group');
             nameEl.setAttribute('data-model-base', base);
-          }
-          nameEl.textContent = base;
-          line.appendChild(nameEl);
-          if (isGroup && effort) {
+            nameEl.className = 'truncate text-sm text-left';
+            nameEl.textContent = base;
             const effEl = document.createElement('span');
-            effEl.className = 'mock-row-effort';
+            effEl.className = 'shrink-0 opacity-70 text-sm';
             effEl.textContent = effort;
-            line.appendChild(effEl);
+            content.append(nameEl, effEl);
           }
-          main.appendChild(line);
-          if (desc) {
-            const descEl = document.createElement('div');
-            descEl.className = 'text-muted-foreground text-xs';
-            descEl.textContent = desc;
-            main.appendChild(descEl);
-          }
-          row.appendChild(main);
-          if (!isSingle) {
-            row.appendChild(makeChevronSvg());
-          }
+          if (badge) content.appendChild(makeBadge(badge));
+          row.appendChild(content);
+          rowRegistry.push({ row, base, isOrch: Boolean(isOrch), orchModelEl });
           return row;
         };
 
-        listWrap.appendChild(mkRow({
-          testid: 'model-selector-orchestrator',
-          base: 'Orchestrator',
-          desc: 'Auto-routes planning & execution across models',
-        }));
-        listWrap.appendChild(mkRow({
-          base: 'Claude Opus 5.5',
-          effort: 'High',
-          desc: 'Deep reasoning & architectural analysis',
-          isGroup: true,
-        }));
-        listWrap.appendChild(mkRow({
-          base: 'Gemini 4 Neon',
-          effort: 'High',
-          desc: 'Flagship multimodal coding & synthesis',
-          isGroup: true,
-        }));
-        listWrap.appendChild(mkRow({
-          base: 'Gemini 3.8 Flash',
-          effort: 'Medium',
-          desc: 'Fast turnaround for lightweight edits',
-          isGroup: true,
-        }));
-        listWrap.appendChild(mkRow({
-          base: 'GPT-OSS 120B',
-          effort: 'Medium',
-          desc: 'Open-weight reasoning model',
-          isGroup: true,
-        }));
+        listWrap.appendChild(mkRow({ base: 'Gemini 4 Neon', effort: 'High', badge: 'New' }));
+        listWrap.appendChild(mkRow({ base: 'Gemini 4 Carbon', effort: 'High', badge: 'New' }));
+        listWrap.appendChild(mkRow({ base: 'Claude Opus 5.5', effort: 'High', badge: 'New' }));
+        listWrap.appendChild(mkRow({ isOrch: true, base: 'Orchestrator', badge: 'New' }));
+        listWrap.appendChild(mkRow({ base: 'Gemini 3.8 Flash', effort: 'Medium', badge: 'Leaving Soon' }));
+        listWrap.appendChild(mkRow({ base: 'GPT-OSS 120B', effort: 'Medium' }));
+
+        syncHostRowIcons();
 
         panel.appendChild(listWrap);
         const sep = document.createElement('div');
@@ -445,7 +509,13 @@
         const usage = document.createElement('div');
         usage.setAttribute('role', 'menuitem');
         usage.className = 'agy-overlay-item';
-        usage.textContent = 'View Usage';
+        const usageTxt = document.createElement('span');
+        usageTxt.className = 'flex items-center gap-1.5 min-w-0 flex-1 truncate';
+        usageTxt.textContent = 'View Usage';
+        const usageChev = document.createElement('span');
+        usageChev.className = 'flex shrink-0 pl-1 opacity-50';
+        usageChev.appendChild(makeMaterialSvg(CHEVRON_PATH, 14, ''));
+        usage.append(usageTxt, usageChev);
         panel.appendChild(usage);
 
         panel.__reactFiber$mock = makeFiber();

@@ -846,10 +846,20 @@ test('Main bundle budget <= 704,000 B (< 690 KiB / 706,560 B CI hard limit), sid
     injectedCss.includes('html[data-ces-slider-ready="1"] [data-ag-cs-effort-submenu="1"]'),
     'Compiled style.css must retain data-ces-slider-ready=1 gated effort submenu suppression without :has()'
   );
+  // Host migrated to can-hover: prefix and classless Material SVGs, so legacy .group-hover\:hidden / lucide-* selectors
+  // no longer match on live Antigravity builds; rules now target JS-tagged data-ag-ui-row-check / data-ag-ui-row-chevron.
   assert.ok(
-    injectedCss.includes('html[data-ces-slider-ready="1"] [data-ag-ui-effort-group-row="1"]>.group-hover\\:hidden{display:flex'),
-    'Compiled style.css must keep .group-hover\\:hidden visible (display:flex) on effort-group rows while slider-ready=1 without :has()'
+    injectedCss.includes('html[data-ces-slider-ready="1"] [data-ag-ui-effort-group-row="1"]>[data-ag-ui-row-check="1"],html[data-ces-slider-ready="1"] [data-ces-orch-row="1"]>[data-ag-ui-row-check="1"]{display:flex!important}'),
+    'Compiled style.css must keep JS-tagged effort-group/L2 row check visible (display:flex!important) while slider-ready=1 (replaces dead .group-hover\\:hidden under host can-hover: classes)'
   );
+  assert.ok(
+    injectedCss.includes('html[data-ces-slider-ready="1"] [data-ag-ui-effort-group-row="1"]>[data-ag-ui-row-chevron="1"],html[data-ces-slider-ready="1"] [data-ces-orch-row="1"]>[data-ag-ui-row-chevron="1"]{display:none!important}'),
+    'Compiled style.css must hide JS-tagged effort-group/L2 row chevron (display:none!important) while slider-ready=1 (replaces dead lucide-chevron-right / svg[class*=chevron] on classless host SVGs)'
+  );
+  assert.equal(injectedCss.includes('.group-hover\\:hidden'), false, 'Obsolete .group-hover\\:hidden selector must be removed');
+  assert.equal(injectedCss.includes('lucide-check'), false, 'Obsolete lucide-check selector must be removed');
+  assert.equal(injectedCss.includes('lucide-chevron-right'), false, 'Obsolete lucide-chevron-right selector must be removed');
+  assert.equal(injectedCss.includes('svg[class*="chevron"]'), false, 'Obsolete svg[class*="chevron"] selector must be removed');
   assert.equal(injectedCss.includes(':has('), false, 'Compiled bundle CSS must contain 0 :has() selectors');
   assert.equal(injectedCss.includes('.ces-set-head'), false, 'Dead .ces-set* settings modal CSS must remain stripped');
   assert.ok(injectedCss.includes('data-ces-model-selected'), 'Active model-selected Direction A rule must be preserved in bundle');

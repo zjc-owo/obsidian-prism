@@ -12160,6 +12160,8 @@ const REMOVE_EXPRESSION = `(() => {
     'data-ag-cs-effort-submenu',
     'data-ag-ui-model-row',
     'data-ag-ui-effort-group-row',
+    'data-ag-ui-row-check',
+    'data-ag-ui-row-chevron',
     'data-ag-ui-model-list',
     'data-ag-cs-orch-l2',
     'data-ag-cs-orch-l3',

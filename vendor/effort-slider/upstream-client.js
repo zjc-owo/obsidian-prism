@@ -85,6 +85,8 @@
     "data-ces-model-selected",
     "data-ag-ui-model-row",
     "data-ag-ui-effort-group-row",
+    "data-ag-ui-row-check",
+    "data-ag-ui-row-chevron",
     "data-ag-ui-model-list",
     "data-ag-cs-effort-submenu",
     "data-ag-cs-model-submenu",
@@ -95,6 +97,86 @@
     "data-ces-orch-tunable",
     "data-ag-cs-orch-active"
   ];
+
+  function _isTrailIconSpan(el) {
+    if (!el || el.tagName !== "SPAN") return false;
+    if (el.getAttribute && el.getAttribute("data-testid")) return false;
+    if (String(el.textContent || "").trim()) return false;
+    var ch = el.children || [];
+    if (ch.length === 1 && ch[0] && String(ch[0].tagName || "").toUpperCase() === "SVG") return true;
+    var svgs = el.querySelectorAll ? el.querySelectorAll("svg") : [];
+    return svgs.length === 1 && ch.length <= 1;
+  }
+
+  function _classifyIconSpan(sp) {
+    if (!sp) return "";
+    var cls = String((sp.getAttribute && sp.getAttribute("class")) || sp.className || "");
+    var svg = sp.querySelector ? sp.querySelector("svg") : (sp.children && sp.children[0]);
+    var sCls = String((svg && ((svg.getAttribute && svg.getAttribute("class")) || (typeof svg.className === "string" ? svg.className : ""))) || "");
+    var allCls = (cls + " " + sCls).toLowerCase();
+    if (allCls.indexOf("chevron") >= 0) return "chevron";
+    if (allCls.indexOf("lucide-check") >= 0 || (svg && svg.getAttribute && svg.getAttribute("data-icon") === "check")) return "check";
+    var hasHoverHide = allCls.indexOf("group-hover:hidden") >= 0 || allCls.indexOf("group-focus:hidden") >= 0;
+    var hasHoverShow = allCls.indexOf("group-hover:flex") >= 0 || allCls.indexOf("group-focus:flex") >= 0;
+    if (hasHoverHide && !hasHoverShow) return "check";
+    if (hasHoverShow && !hasHoverHide) return "chevron";
+    var pEl = svg && svg.querySelector ? svg.querySelector("path") : null;
+    var d = String((pEl && pEl.getAttribute && pEl.getAttribute("d")) || "").trim();
+    if (d) {
+      if (/^M\s*517(?:\.\d+)?-480|^M\s*504-480|^m\s*9\s+18\s+6-6-6-6|^M\s*9\s+(?:18|6)\b/i.test(d)) return "chevron";
+      if (/^M\s*382-339|^M\s*382-240|^M\s*20\s+6\b|^M\s*5\s+13\b|^M\s*3\.5\s+8\.5/i.test(d)) return "check";
+    }
+    if (allCls.indexOf("opacity-50") >= 0 && allCls.indexOf("ml-auto") < 0) return "chevron";
+    return "";
+  }
+
+  function _tagRowIcons(row, isSelected, hasSubmenu) {
+    if (!row) return;
+    var ch = row.children || [];
+    var trail = [];
+    for (var i = ch.length - 1; i >= 1; i -= 1) {
+      if (_isTrailIconSpan(ch[i])) trail.unshift(ch[i]);
+      else break;
+    }
+    var checkEl = null, chevEl = null;
+    if (trail.length >= 2) {
+      var a = trail[trail.length - 2], b = trail[trail.length - 1];
+      var ka = _classifyIconSpan(a), kb = _classifyIconSpan(b);
+      if (ka === "chevron" && kb === "check") {
+        checkEl = b;
+        chevEl = a;
+      } else {
+        checkEl = a;
+        chevEl = b;
+      }
+    } else if (trail.length === 1) {
+      var only = trail[0];
+      var ko = _classifyIconSpan(only);
+      if (!isSelected && hasSubmenu) {
+        if (ko !== "check") chevEl = only;
+      } else if (isSelected && !hasSubmenu) {
+        if (ko !== "chevron") checkEl = only;
+      } else if (ko === "check") {
+        checkEl = only;
+      } else if (ko === "chevron") {
+        chevEl = only;
+      }
+    }
+    var prev = row.querySelectorAll ? row.querySelectorAll("[data-ag-ui-row-check],[data-ag-ui-row-chevron]") : [];
+    for (var pi = 0; pi < prev.length; pi += 1) {
+      if (prev[pi] !== checkEl && prev[pi].removeAttribute) prev[pi].removeAttribute("data-ag-ui-row-check");
+      if (prev[pi] !== chevEl && prev[pi].removeAttribute) prev[pi].removeAttribute("data-ag-ui-row-chevron");
+    }
+    if (checkEl) {
+      if (checkEl.getAttribute("data-ag-ui-row-check") !== "1") checkEl.setAttribute("data-ag-ui-row-check", "1");
+      if (row.getAttribute("data-ag-ui-row-check") !== "host") row.setAttribute("data-ag-ui-row-check", "host");
+    } else if (row.removeAttribute && row.hasAttribute && row.hasAttribute("data-ag-ui-row-check")) {
+      row.removeAttribute("data-ag-ui-row-check");
+    }
+    if (chevEl) {
+      if (chevEl.getAttribute("data-ag-ui-row-chevron") !== "1") chevEl.setAttribute("data-ag-ui-row-chevron", "1");
+    }
+  }
 
   function _effSrcKey(txt) {
     var raw = String(txt || "").replace(/\s+/g, " ").trim();
@@ -672,6 +754,13 @@
           el.classList.toggle("text-foreground", on);
           el.classList.toggle("text-secondary-foreground", !on);
         }
+        var hasSub = Boolean(
+          el.getAttribute("data-ag-ui-effort-group-row") === "1"
+          || el.getAttribute("aria-haspopup") === "menu"
+          || el.getAttribute("data-testid") === "model-selector-orchestrator"
+          || (el.querySelector && el.querySelector('[data-testid="model-selector-orchestrator"]'))
+        );
+        _tagRowIcons(el, Boolean(on), hasSub);
       };
       var ot = Boolean(profile.isOrchestrator && profile.orchestratorTunable && !profile.locked);
       if (ot) _sa(panel, "data-ces-orch-tunable", "true");
@@ -958,6 +1047,7 @@
         if (its[i].getAttribute("data-ces-orch-row") !== "1") its[i].setAttribute("data-ces-orch-row", "1");
         var v = p.isOrchestrator && p.baseName && _slug(p.baseName) === _slug(h.base) ? "true" : "false";
         if (its[i].getAttribute("data-ces-model-selected") !== v) its[i].setAttribute("data-ces-model-selected", v);
+        _tagRowIcons(its[i], v === "true", Boolean(h.fam || its[i].getAttribute("aria-haspopup") === "menu"));
       }
     }
 
@@ -1026,6 +1116,12 @@
           for (var r = 0; r < rs.length; r += 1) {
             rs[r].removeAttribute("data-ces-orch-row");
             rs[r].removeAttribute("data-ces-model-selected");
+            rs[r].removeAttribute("data-ag-ui-row-check");
+          }
+          var rIcons = m.querySelectorAll ? m.querySelectorAll("[data-ag-ui-row-check],[data-ag-ui-row-chevron]") : [];
+          for (var ri = 0; ri < rIcons.length; ri += 1) {
+            rIcons[ri].removeAttribute("data-ag-ui-row-check");
+            rIcons[ri].removeAttribute("data-ag-ui-row-chevron");
           }
         } catch (e) {}
         delete m.__cesSubUb;

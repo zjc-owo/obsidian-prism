@@ -69,6 +69,7 @@ The host exposes `off / minimal / low / medium / high / xhigh / max` plus `auto 
   - `localStorage['ag.prism.effortMemory.v1']` now accepts and persists `'auto'` alongside legacy effort keys while staying backwards-compatible with pre-Batch-2 entries without `'auto'`.
   - `_commitAgOpt`'s catch block no longer calls `tracePush` (keeps `effort-core.js` free of runtime telemetry globals).
   - Trigger button localized effort labels (`模型名 · 高`) are rendered purely in the presentation layer via `data-ces-eff-label` / `data-ces-orch-eff-label` + CSS `::after` (`\0020\00B7\0020` with empty alt text `/ ""`), never writing localized text into host DOM text nodes; only `main`'s existing optimistic English sync (`AG_EFFORT_LABELS`) is preserved for `selMatch`, `readButtonLabelWithoutGlyph`, and React 19 HostText safety.
+  - Model row trailing icons are tagged in JS (`data-ag-ui-row-check="1"` / `data-ag-ui-row-chevron="1"`, with `data-ag-ui-row-check="host"` on the row when the host provides a check span) rather than relying on fragile Tailwind `can-hover:` or `lucide-*` class names. On effort-group rows, the dead submenu chevron is hidden and the host checkmark stays visible on hover/focus/highlighted in `--ag-ui-accent` (the `::after` checkmark is only a fallback when no host check span exists). On selected Orchestrator rows, both the accent checkmark (left) and the planner submenu chevron `>` (right) remain visible side-by-side in native host DOM order.
 
 ## Local Verification & Workbench Preview
 

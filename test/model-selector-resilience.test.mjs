@@ -1227,9 +1227,9 @@ test('Scenario 8 (Orchestrator 集群切入 + 右侧子菜单选型保持常开)
   const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   assert.equal(styleCss.includes(':is(>svg'), false, 'style.css must NOT contain invalid :is(>svg...) relative selector');
   assert.equal(
-    styleCss.includes('[data-ces-orch-row="1"]>svg:last-child:not(:first-child):not(.lucide-check)'),
+    styleCss.includes('html[data-ces-slider-ready="1"] [data-ag-ui-effort-group-row="1"]>[data-ag-ui-row-chevron="1"],html[data-ces-slider-ready="1"] [data-ces-orch-row="1"]>[data-ag-ui-row-chevron="1"]{display:none !important;}'),
     true,
-    'style.css must use standard top-level selector to hide L2 chevron arrow'
+    'style.css must use top-level JS-tagged data-ag-ui-row-chevron selector to hide effort-group and L2 planner chevrons'
   );
 
   // 1) 从普通模型 (Gemini 4 Neon) 初次点击 Orchestrator 行 -> 拦截关闭并保持选择页常开
