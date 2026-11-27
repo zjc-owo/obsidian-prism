@@ -73,6 +73,127 @@
     return RE_CL.test(b) ? 'claude' : RE_DS.test(b) || b.includes('深度求索') ? 'deepseek' : RE_GPT.test(b) ? 'gpt' : 'gemini';
   };
 
+  const MODEL_MENU_CAND_SEL =
+    '[data-testid="model-selector-panel"], [data-ag-cs-model-submenu="1"], [data-ag-cs-orch-l2="1"], [data-testid="context-menu-submenu-popup"]';
+
+  const isModelMenuNodeVisible = (el, doc, win) => {
+    if (!el || el.isConnected === false) return false;
+    const view = win || doc?.defaultView || (typeof getComputedStyle === 'function' ? G : null);
+    const getCs =
+      typeof view?.getComputedStyle === 'function'
+        ? (n) => {
+            try { return view.getComputedStyle(n); } catch { return null; }
+          }
+        : null;
+    const elVis = el.style?.getPropertyValue?.('visibility') || el.style?.visibility || '';
+    for (let cur = el; cur && cur !== doc?.documentElement; cur = cur.parentElement) {
+      if (cur.hidden === true || cur.hasAttribute?.('hidden') || cur.classList?.contains?.('hidden')) return false;
+      if (cur !== doc?.body) {
+        if (cur.getAttribute?.('aria-hidden') === 'true' || cur.getAttribute?.('data-state') === 'closed') return false;
+        if (cur.hasAttribute?.('data-closed') && cur.getAttribute?.('data-closed') !== 'false') return false;
+      }
+      const sd = cur.style?.getPropertyValue?.('display') || cur.style?.display || '';
+      const sv = cur.style?.getPropertyValue?.('visibility') || cur.style?.visibility || '';
+      if (sd === 'none' || (sv === 'hidden' && (cur === el || elVis !== 'visible'))) return false;
+      const cs = getCs ? getCs(cur) : null;
+      if (cs) {
+        if (cs.display === 'none') return false;
+        if (cur === el && (cs.visibility === 'hidden' || cs.visibility === 'collapse')) return false;
+      }
+      if (cur === doc?.body) break;
+    }
+    return true;
+  };
+
+  const isModelTriggerNode = (el) => {
+    if (!el) return false;
+    const tid = String(el.getAttribute?.('data-testid') || '');
+    if (tid.includes('model-selector') || tid === 'orchestrator-picker-row') return true;
+    if (el.getAttribute?.('data-ag-ui-model-row') === '1' || el.getAttribute?.('data-ces-orch-row') === '1') return true;
+    return Boolean(el.closest?.('[data-testid="model-selector-panel"], [data-ag-cs-model-submenu="1"], [data-ag-cs-orch-l2="1"]'));
+  };
+
+  const resolveNodeById = (doc, id) => {
+    if (!doc || !id) return null;
+    if (typeof doc.getElementById === 'function') {
+      const hit = doc.getElementById(id);
+      if (hit) return hit;
+    }
+    if (!/^[A-Za-z0-9_.:-]+$/.test(id)) return null;
+    return doc.querySelector?.(`[id="${id}"]`) || null;
+  };
+
+  const belongsToModelSelector = (el, controlledTargets, doc) => {
+    if (!el) return false;
+    const tid = String(el.getAttribute?.('data-testid') || '');
+    if (tid.includes('model-selector')) return true;
+    if (el.getAttribute?.('data-ag-cs-model-submenu') === '1' || el.getAttribute?.('data-ag-cs-orch-l2') === '1') return true;
+    for (let i = 0; i < controlledTargets.length; i++) {
+      const t = controlledTargets[i];
+      if (t === el || el.contains?.(t) || t.contains?.(el)) return true;
+    }
+    const lblIds = String(el.getAttribute?.('aria-labelledby') || '').trim();
+    if (lblIds) {
+      for (const id of lblIds.split(/\s+/)) {
+        if (id && isModelTriggerNode(resolveNodeById(doc, id))) return true;
+      }
+    }
+    if (typeof el.querySelectorAll === 'function') {
+      if (el.querySelector?.('[data-ag-ui-model-row="1"], [data-ces-orch-row="1"], .ces-ag-section')) return true;
+      for (const n of el.querySelectorAll('[data-testid]')) {
+        const ct = String(n.getAttribute?.('data-testid') || '');
+        if (ct.includes('model-selector') || ct === 'orchestrator-picker-row' || ct === 'orchestrator-picker-effort') return true;
+      }
+      for (const n of el.querySelectorAll('[aria-labelledby]')) {
+        for (const id of String(n.getAttribute?.('aria-labelledby') || '').trim().split(/\s+/)) {
+          if (id && isModelTriggerNode(resolveNodeById(doc, id))) return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const findOpenModelMenus = (doc, win) => {
+    const d = doc || (typeof document !== 'undefined' ? document : null);
+    if (!d || typeof d.querySelectorAll !== 'function') return { panel: null, anyMenu: null, candidates: [] };
+    const controlledTargets = [];
+    for (const trig of [...d.querySelectorAll('[aria-controls]'), ...d.querySelectorAll('[aria-owns]')]) {
+      if (!isModelTriggerNode(trig)) continue;
+      const raw = `${trig.getAttribute?.('aria-controls') || ''} ${trig.getAttribute?.('aria-owns') || ''}`.trim();
+      if (!raw) continue;
+      for (const id of raw.split(/\s+/)) {
+        const t = resolveNodeById(d, id);
+        if (t && !controlledTargets.includes(t)) controlledTargets.push(t);
+      }
+    }
+    const candidates = [];
+    const pushCand = (n) => { if (n && !candidates.includes(n)) candidates.push(n); };
+    for (const n of d.querySelectorAll(MODEL_MENU_CAND_SEL)) pushCand(n);
+    for (const n of d.querySelectorAll('[data-testid]')) {
+      const tid = String(n.getAttribute?.('data-testid') || '');
+      if (
+        tid.includes('model-selector') &&
+        tid !== 'model-selector-trigger' &&
+        !n.closest?.('[data-testid="agent-input-box"]') &&
+        !n.closest?.('[data-testid="model-selector-panel"]')
+      ) {
+        pushCand(n);
+      }
+    }
+    for (const t of controlledTargets) pushCand(t);
+
+    let panel = null, anyMenu = null;
+    const retained = [];
+    for (const c of candidates) {
+      if (!belongsToModelSelector(c, controlledTargets, d)) continue;
+      retained.push(c);
+      if (!isModelMenuNodeVisible(c, d, win)) continue;
+      if (!anyMenu) anyMenu = c;
+      if (!panel && String(c.getAttribute?.('data-testid') || '') === 'model-selector-panel') panel = c;
+    }
+    return { panel, anyMenu, candidates: retained };
+  };
+
   const createModelGlyphCrystalController = ({
     animatedIcons,
     isComposerRestyleEnabled,
@@ -112,9 +233,8 @@
     const getRootHtml = () => docOf()?.documentElement || null;
     const readRootAccentTone = () => ga(getRootHtml(), 'data-ag-cs-accent') || 'follow';
 
-    const MODEL_MENU_SEL = '[data-testid="model-selector-panel"], [data-ag-cs-model-submenu="1"], [data-ag-cs-orch-l2="1"], [data-testid="context-menu-submenu-popup"]';
     const syncModelMenuAttrs = (panel, anyMenu = panel) => {
-      const h = getRootHtml(), ov = cl(panel, '.agy-overlay');
+      const h = getRootHtml(), ov = panel ? cl(panel, '.agy-overlay') : null;
       if (anyMenu) {
         h && setAttr(h, 'data-ag-cs-model-menu', '1');
         if (ov) {
@@ -124,6 +244,7 @@
         } else {
           ra(mOv, 'data-ag-cs-model-overlay');
           mOv = null;
+          qa(docOf(), '[data-ag-cs-model-overlay]').forEach((e) => ra(e, 'data-ag-cs-model-overlay'));
         }
       } else {
         ra(h, 'data-ag-cs-model-menu');
@@ -230,15 +351,16 @@
     };
 
     const syncModelSelectorPanel = () => {
-      const panel = qs(docOf(), '[data-testid="model-selector-panel"]');
-      const anyMenu = panel || qs(docOf(), MODEL_MENU_SEL);
+      const d = docOf();
+      const { panel, anyMenu } = findOpenModelMenus(d, d?.defaultView || G);
       syncModelMenuAttrs(panel, anyMenu);
-      if (!panel) {
+      const rawPanel = panel || qs(d, '[data-testid="model-selector-panel"]');
+      if (!rawPanel) {
         clearPanelRowGlyphs();
         return;
       }
-      ra(panel, 'data-ag-cs-orch-active');
-      clearPanelRowGlyphs(panel);
+      ra(rawPanel, 'data-ag-cs-orch-active');
+      clearPanelRowGlyphs(rawPanel);
     };
 
     return {
@@ -247,6 +369,7 @@
       normalizeModelEffortLabel,
       parseModelLabelInfo,
       resolveMascotCamp,
+      findOpenModelMenus,
       parseModelTriggerInfo,
       renderSparkSvg,
       buildBrandMarkSvg,
@@ -268,6 +391,7 @@
     normalizeModelEffortLabel,
     parseModelLabelInfo,
     resolveMascotCamp,
+    findOpenModelMenus,
     createModelGlyphCrystalController,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

@@ -237,6 +237,11 @@ test('Direction A Batch 6: crab-only default, legacy crab+cat silent migration, 
     ['r:k1,c1', 'r:c1', true],
     ['r:c1,k1,d0', 'r:c1', true],
     ['r:c2,k1', 'r:c1', true],
+    ['minis', 'minis', true],
+    ['quad', 'quad', true],
+    ['quad-minis', 'quad-minis', true],
+    ['r:c1,k1+m', 'minis', true],
+    ['r:w1,d1,k1,c1', 'quad', true],
     ['off', 'off', true],
     ['r:c0', 'off', true],
     ['r:c0,k0,d0,w0', 'off', true],
@@ -935,6 +940,363 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
         })()`);
         assert.equal(rafRes.idleRafs, 0, `idle page must trigger 0 rAF over 500ms (got ${rafRes.idleRafs})`);
         assert.equal(rafRes.blurRafs, 0, `blurred/unfocused page must trigger 0 rAF over 400ms (got ${rafRes.blurRafs})`);
+
+        // ── 7. Round 2 B1: L1 & L2 model menus retained in DOM when closed + aria-controls linkage + plain context-menu exclusion ──
+        await waitReady(send, `${baseUrl}/?prism=1&theme=dark`, 1280, 820);
+        const r2B1Res = await evalJson(send, `(async () => {
+          const stage = document.querySelector('.ag-cs-crab.ag-cs-dual-stage');
+          const actor = stage.querySelector('.ag-v2-mascot-actor');
+          const sb = document.querySelector('.agy-scroll-bottom');
+          const modelTrig = document.querySelector('[data-testid="model-selector-trigger"]');
+          const stateStyle = document.createElement('style');
+          stateStyle.textContent = '[data-state="closed"],[data-closed="true"],[data-closed=""]{display:none;}';
+          document.head.appendChild(stateStyle);
+          const snap = () => ({
+            menuAttr: document.documentElement.getAttribute('data-ag-cs-model-menu'),
+            stageZ: parseInt(getComputedStyle(stage).zIndex, 10),
+            stagePe: getComputedStyle(stage).pointerEvents,
+            actorPe: getComputedStyle(actor).pointerEvents,
+            sbOp: getComputedStyle(sb).opacity,
+            sbPe: getComputedStyle(sb).pointerEvents,
+            sbVis: getComputedStyle(sb).visibility,
+          });
+          const waitFrames = () => new Promise((r) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(r)), 60));
+
+          // 7a. Plain context-menu-submenu-popup without model markers MUST NOT trigger model-menu yielding
+          const plainSub = document.createElement('div');
+          plainSub.setAttribute('data-testid', 'context-menu-submenu-popup');
+          const plainItem = document.createElement('div');
+          plainItem.setAttribute('role', 'menuitem');
+          plainItem.textContent = 'Copy Path';
+          plainSub.appendChild(plainItem);
+          document.body.appendChild(plainSub);
+          await waitFrames();
+          const plainAuto = snap();
+          window.__agPrism.sync();
+          await waitFrames();
+          const plainSynced = snap();
+          plainSub.remove();
+          await waitFrames();
+
+          // 7b. L2 submenu retained in DOM: open -> close via hidden/aria-hidden/data-state=closed (display:none) -> recovers automatically & after sync -> reopen in-place
+          const l2 = document.createElement('div');
+          l2.setAttribute('data-testid', 'context-menu-submenu-popup');
+          l2.setAttribute('data-ag-cs-orch-l2', '1');
+          document.body.appendChild(l2);
+          await waitFrames();
+          const l2Open = snap();
+
+          l2.hidden = true;
+          l2.setAttribute('aria-hidden', 'true');
+          l2.setAttribute('data-state', 'closed');
+          await waitFrames();
+          const l2ClosedAuto = snap();
+          window.__agPrism.sync();
+          await waitFrames();
+          const l2ClosedSync = snap();
+
+          // Reopen retained L2 node and test data-closed + inline display:none + visibility:hidden individually
+          l2.hidden = false;
+          l2.removeAttribute('aria-hidden');
+          l2.setAttribute('data-state', 'open');
+          await waitFrames();
+          const l2Reopened = snap();
+
+          l2.setAttribute('data-closed', '');
+          await waitFrames();
+          const l2DataClosed = snap();
+          l2.removeAttribute('data-closed');
+          await waitFrames();
+
+          l2.style.visibility = 'hidden';
+          await waitFrames();
+          const l2VisHidden = snap();
+          l2.remove();
+          await waitFrames();
+
+          // 7c. L1 model-selector-panel (including .ces-ag-panel-enhanced[data-ag-ui-model-list="host"]) retained in DOM when closed
+          const l1Ov = document.createElement('div');
+          l1Ov.className = 'agy-overlay';
+          const l1 = document.createElement('div');
+          l1.setAttribute('data-testid', 'model-selector-panel');
+          l1.className = 'ces-ag-panel-enhanced';
+          l1.setAttribute('data-ag-ui-model-list', 'host');
+          l1Ov.appendChild(l1);
+          document.body.appendChild(l1Ov);
+          await waitFrames();
+          const l1Open = snap();
+          const l1OvOpenAttr = l1Ov.getAttribute('data-ag-cs-model-overlay');
+
+          // Close L1 via data-state="closed" + aria-hidden="true" (without [hidden]) -> CSS must NOT force display:flex!
+          l1.setAttribute('aria-hidden', 'true');
+          l1.setAttribute('data-state', 'closed');
+          await waitFrames();
+          const l1ClosedDisp = getComputedStyle(l1).display;
+          const l1ClosedAuto = snap();
+          const l1OvClosedAttr = l1Ov.getAttribute('data-ag-cs-model-overlay');
+          window.__agPrism.sync();
+          await waitFrames();
+          const l1ClosedSync = snap();
+
+          // Reopen L1, then close via inline style display:none on retained node
+          l1.removeAttribute('aria-hidden');
+          l1.setAttribute('data-state', 'open');
+          await waitFrames();
+          const l1Reopen = snap();
+          l1.style.display = 'none';
+          await waitFrames();
+          const l1StyleNone = snap();
+          l1Ov.remove();
+          await waitFrames();
+
+          // 7d. Submenu linked strictly via model trigger aria-controls (no model-selector testid on popup)
+          const ariaPopup = document.createElement('div');
+          ariaPopup.id = 'ag-radix-model-sub-test';
+          ariaPopup.setAttribute('data-testid', 'context-menu-submenu-popup');
+          document.body.appendChild(ariaPopup);
+          modelTrig.setAttribute('aria-controls', 'ag-radix-model-sub-test');
+          await waitFrames();
+          const ariaLinkedOpen = snap();
+          ariaPopup.setAttribute('data-state', 'closed');
+          await waitFrames();
+          const ariaLinkedClosed = snap();
+          modelTrig.removeAttribute('aria-controls');
+          ariaPopup.remove();
+          stateStyle.remove();
+          await waitFrames();
+
+          return {
+            plainAuto, plainSynced,
+            l2Open, l2ClosedAuto, l2ClosedSync, l2Reopened, l2DataClosed, l2VisHidden,
+            l1Open, l1OvOpenAttr, l1ClosedDisp, l1ClosedAuto, l1OvClosedAttr, l1ClosedSync, l1Reopen, l1StyleNone,
+            ariaLinkedOpen, ariaLinkedClosed,
+          };
+        })()`);
+
+        const assertRecovered = (s, label) => {
+          assert.equal(s.menuAttr, null, `${label}: data-ag-cs-model-menu must clear`);
+          assert.equal(s.stageZ, 18, `${label}: crab stage z-index must restore to 18`);
+          assert.equal(s.actorPe, 'auto', `${label}: crab actor pointer-events must restore to auto`);
+          assert.equal(s.sbOp, '1', `${label}: scroll button opacity must restore to 1`);
+          assert.equal(s.sbPe, 'auto', `${label}: scroll button pointer-events must restore to auto`);
+          assert.equal(s.sbVis, 'visible', `${label}: scroll button visibility must restore to visible`);
+        };
+        const assertYielded = (s, label) => {
+          assert.equal(s.menuAttr, '1', `${label}: data-ag-cs-model-menu must be "1"`);
+          assert.equal(s.stageZ, 8, `${label}: crab stage z-index must drop to 8`);
+          assert.equal(s.actorPe, 'none', `${label}: crab actor pointer-events must yield`);
+          assert.equal(s.sbOp, '0', `${label}: scroll button opacity must drop to 0`);
+          assert.equal(s.sbPe, 'none', `${label}: scroll button pointer-events must yield`);
+          assert.equal(s.sbVis, 'hidden', `${label}: scroll button visibility must be hidden`);
+        };
+
+        assertRecovered(r2B1Res.plainAuto, 'B1 plain context-menu-submenu-popup (auto)');
+        assertRecovered(r2B1Res.plainSynced, 'B1 plain context-menu-submenu-popup (manual sync)');
+        assertYielded(r2B1Res.l2Open, 'B1 L2 open');
+        assertRecovered(r2B1Res.l2ClosedAuto, 'B1 L2 closed but retained in DOM (MutationObserver)');
+        assertRecovered(r2B1Res.l2ClosedSync, 'B1 L2 closed but retained in DOM (manual sync)');
+        assertYielded(r2B1Res.l2Reopened, 'B1 retained L2 reopened in-place');
+        assertRecovered(r2B1Res.l2DataClosed, 'B1 retained L2 closed via data-closed');
+        assertRecovered(r2B1Res.l2VisHidden, 'B1 retained L2 closed via visibility:hidden');
+
+        assertYielded(r2B1Res.l1Open, 'B1 L1 open');
+        assert.equal(r2B1Res.l1OvOpenAttr, '1', 'B1 L1 open must stamp data-ag-cs-model-overlay');
+        assert.equal(r2B1Res.l1ClosedDisp, 'none', 'B1 L1 closed via data-state="closed" must NOT be forced to display:flex');
+        assert.equal(r2B1Res.l1OvClosedAttr, null, 'B1 L1 closed must clear data-ag-cs-model-overlay');
+        assertRecovered(r2B1Res.l1ClosedAuto, 'B1 L1 closed but retained in DOM (MutationObserver)');
+        assertRecovered(r2B1Res.l1ClosedSync, 'B1 L1 closed but retained in DOM (manual sync)');
+        assertYielded(r2B1Res.l1Reopen, 'B1 retained L1 reopened in-place');
+        assertRecovered(r2B1Res.l1StyleNone, 'B1 retained L1 closed via inline style display:none');
+
+        assertYielded(r2B1Res.ariaLinkedOpen, 'B1 popup linked via model trigger aria-controls (open)');
+        assertRecovered(r2B1Res.ariaLinkedClosed, 'B1 popup linked via model trigger aria-controls (closed in DOM)');
+
+        // ── 8. Round 2 M1: Scroll-to-bottom button leaves Tab order while yielding (Effort Card, Pulse Cards, Model Menu) & restores on close ──
+        const focusAnchorReady = await evalJson(send, `(() => {
+          const sb = document.querySelector('.agy-scroll-bottom');
+          const anchor = document.createElement('button');
+          anchor.id = 'ag-test-pre-sb-focus';
+          anchor.type = 'button';
+          anchor.textContent = 'Pre-SB';
+          sb.parentElement.insertBefore(anchor, sb);
+          anchor.focus();
+          return document.activeElement === anchor;
+        })()`);
+        assert.equal(focusAnchorReady, true);
+
+        const pressTabAndReadActive = async () => {
+          await evalJson(send, `(() => { document.getElementById('ag-test-pre-sb-focus').focus(); })()`);
+          await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 });
+          await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 });
+          return evalJson(send, `(() => {
+            const sb = document.querySelector('.agy-scroll-bottom');
+            const tabHitSb = document.activeElement === sb;
+            sb.focus();
+            const programmaticHitSb = document.activeElement === sb;
+            return { tabHitSb, programmaticHitSb, sbVis: getComputedStyle(sb).visibility };
+          })()`);
+        };
+
+        // Baseline: Tab reaches scroll-to-bottom button
+        const baseTab = await pressTabAndReadActive();
+        assert.equal(baseTab.sbVis, 'visible');
+        assert.equal(baseTab.tabHitSb, true, 'M1 baseline: Tab must reach visible scroll-to-bottom button');
+
+        // M1a: Effort Card open -> Tab skips scroll-to-bottom button; closing Effort Card restores Tab focusability
+        await evalJson(send, `(async () => {
+          document.querySelector('[data-testid="model-selector-trigger"]').click();
+          await new Promise((r) => setTimeout(r, 100));
+        })()`);
+        const effCardOpenCheck = await evalJson(send, `document.documentElement.getAttribute('data-ces-card-open')`);
+        assert.equal(effCardOpenCheck, '1', 'M1: Effort Card must be open before Tab test');
+        const effTab = await pressTabAndReadActive();
+        assert.equal(effTab.sbVis, 'hidden', 'M1: scroll button must be visibility:hidden while Effort Card is open');
+        assert.equal(effTab.tabHitSb, false, 'M1: Tab must NOT focus scroll button while Effort Card is open');
+        assert.equal(effTab.programmaticHitSb, false, 'M1: scroll button must not be focusable while Effort Card is open');
+        await evalJson(send, `(async () => {
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          await new Promise((r) => setTimeout(r, 80));
+        })()`);
+        const afterEffTab = await pressTabAndReadActive();
+        assert.equal(afterEffTab.sbVis, 'visible', 'M1: scroll button visibility must restore after Effort Card closes');
+        assert.equal(afterEffTab.tabHitSb, true, 'M1: Tab must focus scroll button again after Effort Card closes');
+
+        // M1b: Pulse Context Card open -> Tab skips scroll-to-bottom button; closing restores Tab focusability
+        await evalJson(send, `(async () => {
+          const pulseHost = document.querySelector('#ag-prism-pulse-bar,[data-ag-prism-pulse-bar],[data-ag-prism-fallback="1"]');
+          pulseHost?.shadowRoot?.querySelector('[data-card="context"]')?.click();
+          await new Promise((r) => setTimeout(r, 80));
+        })()`);
+        const pulseTab = await pressTabAndReadActive();
+        assert.equal(pulseTab.sbVis, 'hidden', 'M1: scroll button must be visibility:hidden while Context Card is open');
+        assert.equal(pulseTab.tabHitSb, false, 'M1: Tab must NOT focus scroll button while Context Card is open');
+        await evalJson(send, `(async () => {
+          const pulseHost = document.querySelector('#ag-prism-pulse-bar,[data-ag-prism-pulse-bar],[data-ag-prism-fallback="1"]');
+          pulseHost?.shadowRoot?.querySelector('[data-card="context"]')?.click();
+          await new Promise((r) => setTimeout(r, 80));
+          document.getElementById('ag-test-pre-sb-focus')?.remove();
+        })()`);
+        const afterPulseVis = await evalJson(send, `getComputedStyle(document.querySelector('.agy-scroll-bottom')).visibility`);
+        assert.equal(afterPulseVis, 'visible', 'M1: scroll button visibility must restore after Context Card closes');
+
+        // ── 9. Round 2 B2 & B3: Host inline style / hiding class parity & scroll button replacement when mascot='off' ──
+        const r2B2B3Res = await evalJson(send, `(async () => {
+          const curCfg = window.__agPrism.getState().cfg;
+          const cv = document.querySelector('[data-testid="conversation-view"]');
+          const vp = document.querySelector('[data-testid="autoscroll-viewport"]');
+          const card = document.querySelector('.surface-composer-card');
+          const turns = Array.from(vp.querySelectorAll('.ag-conv-column > *'));
+          const lastMsg = turns[turns.length - 1];
+          const waitFrames = () => new Promise((r) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(r)), 60));
+
+          window.__agPrism.refreshConfig({ ...curCfg, mascot: 'off' });
+          await waitFrames();
+
+          // B2a: Inline display:none + resize + scroll to bottom -> CSS must NOT force display:flex; 0px clearance; 0x0 rect (zero prose overlap)
+          const sb = document.querySelector('.agy-scroll-bottom');
+          sb.style.display = 'none';
+          window.dispatchEvent(new Event('resize'));
+          await waitFrames();
+          vp.scrollTop = vp.scrollHeight;
+          await new Promise((r) => requestAnimationFrame(r));
+          const inlineNoneDisp = getComputedStyle(sb).display;
+          const inlineNonePad = getComputedStyle(vp).paddingBottom;
+          const inlineNoneSeat = sb.getAttribute('data-ag-cs-scroll-seat');
+          const inlineNoneRect = sb.getBoundingClientRect();
+
+          // Restore from inline display:none -> seats again & reserves >= 36px
+          sb.style.display = '';
+          await waitFrames();
+          vp.scrollTop = vp.scrollHeight;
+          await new Promise((r) => requestAnimationFrame(r));
+          const afterInlineDisp = getComputedStyle(sb).display;
+          const afterInlinePad = getComputedStyle(vp).paddingBottom;
+          const afterInlineSeat = sb.getAttribute('data-ag-cs-scroll-seat');
+
+          // B2b: Custom host hiding class (.ag-host-custom-hide { display: none }) -> respected, 0px clearance
+          const hideStyle = document.createElement('style');
+          hideStyle.textContent = '.ag-host-custom-hide{display:none;}';
+          document.head.appendChild(hideStyle);
+          sb.classList.add('ag-host-custom-hide');
+          await waitFrames();
+          const customClsDisp = getComputedStyle(sb).display;
+          const customClsPad = getComputedStyle(vp).paddingBottom;
+          sb.classList.remove('ag-host-custom-hide');
+          hideStyle.remove();
+          await waitFrames();
+
+          // B3: mascot=off, remove scroll-to-bottom button, wait for layout sync, then insert an equivalent new node WITHOUT calling sync()
+          const sbParent = sb.parentElement;
+          const sbNext = sb.nextSibling;
+          const sbClass = sb.className;
+          sb.remove();
+          await waitFrames();
+          const removedPad = getComputedStyle(vp).paddingBottom;
+          const removedClrAttr = cv.getAttribute('data-ag-cs-scroll-clr');
+
+          const newSb = document.createElement('button');
+          newSb.type = 'button';
+          newSb.className = sbClass;
+          newSb.setAttribute('aria-label', 'Scroll to Bottom');
+          sbParent.insertBefore(newSb, sbNext);
+
+          // Wait up to 250ms (no manual sync!) and verify seat + padding + non-occlusion
+          await new Promise((r) => setTimeout(r, 120));
+          await new Promise((r) => requestAnimationFrame(r));
+          vp.scrollTop = vp.scrollHeight;
+          await new Promise((r) => requestAnimationFrame(r));
+          const remountSeat = newSb.getAttribute('data-ag-cs-scroll-seat');
+          const remountPad = getComputedStyle(vp).paddingBottom;
+          const remountSbRect = newSb.getBoundingClientRect();
+          const remountLastBottom = lastMsg.getBoundingClientRect().bottom;
+          const remountCardTop = card.getBoundingClientRect().top;
+
+          // Verify 0 idle rAF after remount settles
+          let postRemountRafs = 0;
+          const origRaf = window.requestAnimationFrame.bind(window);
+          window.requestAnimationFrame = (cb) => { postRemountRafs += 1; return origRaf(cb); };
+          await new Promise((r) => setTimeout(r, 300));
+          window.requestAnimationFrame = origRaf;
+
+          return {
+            inlineNoneDisp,
+            inlineNonePad,
+            inlineNoneSeat,
+            inlineNoneRect: { width: inlineNoneRect.width, height: inlineNoneRect.height, top: inlineNoneRect.top, bottom: inlineNoneRect.bottom },
+            afterInlineDisp,
+            afterInlinePad,
+            afterInlineSeat,
+            customClsDisp,
+            customClsPad,
+            removedPad,
+            removedClrAttr,
+            remountSeat,
+            remountPad,
+            remountSbTop: remountSbRect.top,
+            remountSbBottom: remountSbRect.bottom,
+            remountLastBottom,
+            remountCardTop,
+            postRemountRafs,
+          };
+        })()`);
+
+        assert.equal(r2B2B3Res.inlineNoneDisp, 'none', 'B2: inline display:none on scroll button must NOT be overridden to flex');
+        assert.equal(r2B2B3Res.inlineNonePad, '0px', 'B2: inline display:none on scroll button must reserve 0px');
+        assert.equal(r2B2B3Res.inlineNoneSeat, null, 'B2: hidden scroll button must not keep data-ag-cs-scroll-seat');
+        assert.equal(r2B2B3Res.inlineNoneRect.height, 0, 'B2: hidden scroll button must have 0 height (zero intersection with prose)');
+        assert.ok(r2B2B3Res.afterInlineDisp === 'flex' || r2B2B3Res.afterInlineDisp === 'inline-flex', `B2: clearing inline display:none must restore flex/inline-flex (got ${r2B2B3Res.afterInlineDisp})`);
+        assert.equal(r2B2B3Res.afterInlineSeat, '1', 'B2: restored scroll button must regain scroll-seat');
+        assert.ok(parseFloat(r2B2B3Res.afterInlinePad) >= 36, `B2: restored scroll button must reserve >= 36px (got ${r2B2B3Res.afterInlinePad})`);
+        assert.equal(r2B2B3Res.customClsDisp, 'none', 'B2: custom host hiding class must hide scroll button');
+        assert.equal(r2B2B3Res.customClsPad, '0px', 'B2: custom host hiding class must reserve 0px');
+
+        assert.equal(r2B2B3Res.removedPad, '0px', 'B3: removing scroll button with mascot=off must drop clearance to 0px');
+        assert.equal(r2B2B3Res.removedClrAttr, null, 'B3: removing scroll button must clear data-ag-cs-scroll-clr');
+        assert.equal(r2B2B3Res.remountSeat, '1', 'B3: remounted scroll button with mascot=off must auto-acquire data-ag-cs-scroll-seat="1" without manual sync');
+        assert.ok(parseFloat(r2B2B3Res.remountPad) >= 36, `B3: remounted scroll button with mascot=off must auto-reserve >= 36px (got ${r2B2B3Res.remountPad})`);
+        assert.ok(r2B2B3Res.remountSbBottom <= r2B2B3Res.remountCardTop - 6, `B3: remounted scroll button (${r2B2B3Res.remountSbBottom}) must sit above composer card (${r2B2B3Res.remountCardTop})`);
+        assert.ok(r2B2B3Res.remountLastBottom <= r2B2B3Res.remountSbTop + 0.5, `B3: scrolled-to-bottom last message (${r2B2B3Res.remountLastBottom}) must not overlap remounted scroll button (${r2B2B3Res.remountSbTop})`);
+        assert.equal(r2B2B3Res.postRemountRafs, 0, `B3: remount geometry refresh must add 0 persistent rAF (got ${r2B2B3Res.postRemountRafs})`);
       },
     });
   } finally {
