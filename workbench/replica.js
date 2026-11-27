@@ -421,8 +421,9 @@
     view: urlParams.get('view') === 'home' ? 'home' : urlParams.get('view') === 'history' ? 'history' : 'conv',
     historyQuery: '',
     activeConvId: CONVERSATIONS[0].id,
-    sidebarCollapsed: false,
-    overviewOpen: true,
+    sidebarCollapsed: urlParams.get('sidebar') === 'collapsed',
+    overviewOpen: urlParams.get('overview') !== '0',
+    thoughtDemo: urlParams.get('thoughtDemo') === 'streaming' ? 'streaming' : urlParams.get('thoughtDemo') === 'bilingual' ? 'bilingual' : '',
     terminalOpen: false,
     drawerOpen: false,
     modelMenuOpen: false,
@@ -699,6 +700,79 @@
     }
   }
 
+  const THOUGHT_DEMO_DATA = {
+    sourceHtml: [
+      '<p>First inspect <code>buildInjectExpression()</code> and <code>--ag-ui-border</code> to ensure the comparison card stays neutral and keeps Channel 1 comfortably under budget.</p>',
+      '<ul><li>Align every original paragraph on the left with its Chinese translation on the right inside the same CSS grid row.</li><li>Switch automatically to vertical stacking below 520px with a 2px accent indicator on translated blocks.</li></ul>',
+      '<blockquote>Never apply glows, gradients, or skeleton shimmer animations to the thought translation card.</blockquote>',
+      '<pre><code>const layout = resolveThoughtCardGrid({ columns: 2, gap: 16, divider: "1px var(--ag-ui-border)", narrowBreakpointPx: 520, preserveCodeVerbatim: true });</code></pre>',
+      '<p>Finally verify that the monochrome breathing dot clears immediately once streaming translation finishes.</p>',
+    ].join(''),
+    partialZh: [
+      '先检查 `buildInjectExpression()` 与 `--ag-ui-border`，确保对照卡片保持中性材质，同时让 Channel 1 体积稳妥控制在预算内。',
+      '',
+      '- 将左侧每一段英文原文与右侧对应中文译文放在同一条 CSS Grid 行中自然对齐。',
+      '- 容器宽度低于 520px 时自动切换为上下堆叠，并在译文左侧加一条 2px 强调色细条。',
+    ].join('\n'),
+    fullZh: [
+      '先检查 `buildInjectExpression()` 与 `--ag-ui-border`，确保对照卡片保持中性材质，同时让 Channel 1 体积稳妥控制在预算内。',
+      '',
+      '- 将左侧每一段英文原文与右侧对应中文译文放在同一条 CSS Grid 行中自然对齐。',
+      '- 容器宽度低于 520px 时自动切换为上下堆叠，并在译文左侧加一条 2px 强调色细条。',
+      '',
+      '> 思考转译卡片不加发光、不加渐变，也不使用骨架闪烁动画。',
+      '',
+      '```js',
+      'const layout = resolveThoughtCardGrid({ columns: 2, gap: 16, divider: "1px var(--ag-ui-border)", narrowBreakpointPx: 520, preserveCodeVerbatim: true });',
+      '```',
+      '',
+      '最后确认流式转译结束后，右上角的单色呼吸指示点立即消失。',
+    ].join('\n'),
+  };
+
+  function installThoughtDemoBridge() {
+    if (!sim.thoughtDemo) return;
+    const isStreaming = sim.thoughtDemo === 'streaming';
+    window.__agPrismThoughtBridge = {
+      call: async () => ({ ok: true, stylePreset: 'technical', viewMode: 'bilingual', entries: {} }),
+      translateStream: (req, onPartial) => {
+        if (String(req?.mode || '').startsWith('tool-batch')) {
+          return Promise.resolve({ ok: true, items: [] });
+        }
+        return new Promise((resolve) => {
+          if (isStreaming) {
+            setTimeout(() => {
+              if (typeof onPartial === 'function') onPartial(THOUGHT_DEMO_DATA.partialZh);
+            }, 90);
+            return;
+          }
+          setTimeout(() => {
+            resolve({ ok: true, text: THOUGHT_DEMO_DATA.fullZh, engine: 'ai' });
+          }, 40);
+        });
+      },
+    };
+  }
+
+  async function mountThoughtDemoIfNeeded() {
+    if (!sim.thoughtDemo) return;
+    installThoughtDemoBridge();
+    if (!window.__agPrismThought) {
+      await runScriptUrl('/shared/thought-client.js?t=' + Date.now());
+    }
+    if (window.__agPrismThought && typeof window.__agPrismThought.sync === 'function') {
+      window.__agPrismThought.sync({
+        thoughtTranslate: 'ai',
+        thoughtView: 'bilingual',
+        thoughtTrigger: 'expand',
+        language: sim.prismCfg.language || 'zh-CN',
+      });
+      if (typeof window.__agPrismThought.scanImmediate === 'function') {
+        window.__agPrismThought.scanImmediate();
+      }
+    }
+  }
+
   async function applyPrismInjection() {
     if (sim.injectBusy) return;
     sim.injectBusy = true;
@@ -709,12 +783,17 @@
       for (const [k, v] of Object.entries(sim.prismCfg)) {
         qs.set(k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v));
       }
+      if (sim.thoughtDemo) {
+        qs.set('thoughtTranslateMode', 'ai');
+        qs.set('thoughtView', 'bilingual');
+      }
       qs.set('t', String(Date.now()));
       await runScriptUrl('/api/prism-inject.js?' + qs.toString());
       if (window.__agClaudeStyle && typeof window.__agClaudeStyle.sync === 'function') {
         window.__agClaudeStyle.sync();
       }
       if (sim.winBlurSim) document.documentElement.setAttribute('data-ag-cs-win-blur', '1');
+      if (sim.thoughtDemo) await mountThoughtDemoIfNeeded();
     } catch (err) {
       console.error('[Replica] inject error:', err);
     } finally {
@@ -1081,9 +1160,9 @@
                 <div class="pl-3 ml-2 border-l border-border flex flex-col gap-1.5 py-1" ${idx === 0 ? '' : 'hidden'}>
                   <button type="button" data-testid="thinking-collapsible-trigger" aria-expanded="true" data-sim-toggle-collapse="1"
                     class="group flex items-center gap-1.5 text-left text-xs px-2 min-h-7 py-1 rounded-lg select-none cursor-pointer w-full text-muted-foreground hover:text-foreground hover:bg-muted bg-transparent border-none">
-                    <span>Thought Process</span>
+                    <span>${idx === 0 && sim.thoughtDemo ? 'Thought for 6s' : 'Thought Process'}</span>
                   </button>
-                  <div class="px-2 text-xs leading-relaxed text-muted-foreground">${esc(t.thought)}</div>
+                  <div class="px-2 text-xs leading-relaxed text-muted-foreground">${idx === 0 && sim.thoughtDemo ? THOUGHT_DEMO_DATA.sourceHtml : esc(t.thought)}</div>
                   ${toolsHtml ? `<div class="flex flex-col gap-1 px-2 pt-1">${toolsHtml}</div>` : ''}
                 </div>
               </div>

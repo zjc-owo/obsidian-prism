@@ -1444,10 +1444,10 @@ test('perf guard 21: Issues #2/#3/#5/#7/#8 + PR #6 + #35 queued-message 3-gears 
   // 1) CSS & REMOVE_EXPRESSION hygiene: 0 :has(), 0 non-ASCII, stepped animations, blur/off backdrop-filter:none, fold-body contain:layout style, Issue #8 scrollbar fix
   assert.equal((css.match(/:has\(/g) || []).length, 0, 'style.css must contain zero :has() selectors');
   assert.equal(/[^\x00-\x7F]/.test(css), false, 'style.css must contain zero non-ASCII characters');
-  assert.ok(css.includes('ag-cs-spark-orbit 2.4s steps(36) infinite'), 'PR #6: spark orbit must use discrete steps(36)');
+  assert.equal(css.includes('ag-cs-spark-orbit'), false, 'Direction A Batch 4: legacy ag-cs-spark-orbit must be removed');
   assert.ok(css.includes('ag-cs-run-breath 1.6s ease-in-out infinite'), 'Direction A: running spinner must use monochrome breathing animation');
   assert.equal(css.includes('ag-cs-orbit-spin'), false, 'Direction A: legacy rotating rainbow ag-cs-orbit-spin must be removed');
-  assert.ok(css.includes('ag-cs-comet-tip 1.1s steps(18) infinite'), 'PR #6: streaming comet tip must use discrete steps(18)');
+  assert.equal(css.includes('ag-cs-comet-tip'), false, 'Direction A Batch 4: legacy glowing ag-cs-comet-tip must be removed');
   assert.ok(
     css.includes('html[data-ag-cs-style]:is([data-ag-cs-win-blur="1"],[data-ag-cs-motion="off"])') &&
       css.includes('backdrop-filter:none !important;'),

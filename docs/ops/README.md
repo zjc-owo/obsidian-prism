@@ -5,7 +5,7 @@ This repository is a personal fork of upstream `RMvdesi/obsidian-prism` for the 
 ## Design Principles (Direction A)
 
 1. **One Neutral Material**: UI surfaces sit on clean neutral layers (`--ag-ui-bg` / `--ag-ui-surface-1` / `--ag-ui-surface-2`) separated by 1px hairline borders and neutral pop shadows — zero rainbow borders, zero colored glows (explicit single-component exception below: the reasoning-effort segmented control thumb `.ces-seg-thumb`), zero ambient background shaders.
-2. **One Model-Camp Accent**: Each active model family maps to a single restrained accent (`--ag-ui-accent`, 12% `--ag-ui-accent-soft`, 32% `--ag-ui-accent-border`), written globally to `<html data-ag-cs-model-camp>` and per split pane to `[data-ag-ui-camp]` (leaving legacy `[data-ag-cs-pane-camp]` untouched for existing thinking-spark compatibility).
+2. **One Model-Camp Accent**: Each active model family maps to a single restrained accent (`--ag-ui-accent`, 12% `--ag-ui-accent-soft`, 32% `--ag-ui-accent-border`), written globally to `<html data-ag-cs-model-camp>` and per split pane to `[data-ag-ui-camp]` (legacy `[data-ag-cs-pane-camp]` was retired in Batch 4 along with thinking sparks).
 3. **Tabular Numerals**: Metrics, counters, and telemetry figures align cleanly via `--ag-ui-font-num: tabular-nums` and `.ag-ui-tabular`.
 4. **Never Block Prose**: Overlays, menus, status bars, and mascots never obscure conversation text or composer input.
 
@@ -70,7 +70,7 @@ Defined in [style.css](../../style.css) (after the root palette block, before bu
     The host menu renders a model list with an `11.5px` muted `"选择模型"` heading (`.ces-menu-heading`) and zero `.ces-ag-section` elements. Orchestrator rows keep L2 planner behavior. A normal model-row carry-over commit calls `setIsOpen(false)` and waits for the shared close condition before opening the card once. The throttled controller scans on close-related mutations of the panel or its positioning wrapper, including removal. An outside press or click, focus on another control, Escape, a conversation switch, the host reopening its menu, or the `1.5s` timeout clears the request. Fail-open native row activation leaves no reopen request.
   - **Dismiss & Focus Restoration**
     The card closes on outside click, Escape, window blur, trigger reactivation, host panel open, or conversation switch. Escape, trigger reactivation, and inert outside clicks restore focus to the trigger. Clicking an outside focusable control leaves focus there. Window refocus restores to a visible trigger only if focus was inside the card when it closed and the current active element is the body or a disconnected node. Conversation switching focuses the current valid trigger.
-- **Batch 4**: Side-by-side thought translation card.
+- **Batch 4 (Done — Side-by-Side Thought Translation Card)**: Rewrote the presentation layer of [vendor/thought-translator/thought-client.js](../../vendor/thought-translator/thought-client.js), [style.css](../../style.css), [vendor/thought-translator/thought-settings-ui.js](../../vendor/thought-translator/thought-settings-ui.js), and [settings-panel.js](../../settings-panel.js) into a neutral Direction A side-by-side comparison card while keeping [vendor/thought-translator/translator-service.mjs](../../vendor/thought-translator/translator-service.mjs), caching, translation modes, and diagnostics untouched; retired legacy thinking sparks (`.ag-cs-thinking-spark`, `ag-cs-spark-orbit`), glowing comet tips (`data-ag-cs-thought-streaming`, `ag-cs-comet-tip`), and `data-ag-cs-pane-camp`; added 8-language + `yue` card UI strings and [workbench/thought-mock.html](../../workbench/thought-mock.html).
 - **Batch 5**: Home studio dashboard.
 - **Batch 6**: Single mascot cleanup & anti-occlusion geometry.
 
@@ -138,8 +138,25 @@ The host exposes `off / minimal / low / medium / high / xhigh / max` plus `auto 
   - Retired `localStorage['agCs.pulseVialMode.v1']` (silently ignored in runtime; key remains in `PRISM_STORAGE_KEYS` so uninstall `purgeData` still removes legacy entries).
 - **Budgets & Measurements**:
   - After Direction A Card Style Unification and external speed-card takeover / split-pane trigger & warn-hysteresis scoping (keeping readable, uncompressed source), [pulse-vial-bridge.js](../../pulse-vial-bridge.js) measures **`49,933 B`** (per-file cap raised from `<= 48,000 B` to **`<= 50,000 B`** to cover standalone external speed-card takeover CSS, independent `dl.spd-dl` injection, and split-pane trigger & per-conversation warn scoping without re-compressing the file).
-  - Total Ch1 (`Buffer.byteLength(buildInjectExpression(DEFAULT_CONFIG))`) measures **`427,814 B`** (well under the unchanged **`< 450,000 B`** cap).
-  - Same-hash config refresh payloads remain **`2,631 B`** (small, `< 4,096 B`) and **`5,587 B`** (full default config max `ja`, `< 6,600 B`), since all new popover and effort-card i18n keys live across 8 languages + `yue` in [i18n-locales.js](../../i18n-locales.js) and module fallback tables without expanding `CH1_RUNTIME_UI_KEYS`.
+  - Total Ch1 (`Buffer.byteLength(buildInjectExpression(DEFAULT_CONFIG))`) measures **`426,022 B`** after Batch 4 (well under the unchanged **`< 450,000 B`** cap; down from `427,814 B` in Batch 3.5 after retiring thinking sparks and comet effects).
+  - Same-hash config refresh payloads measure **`2,675 B`** (small, `< 4,096 B`) and **`5,587 B`** (full default config max `ja`, `< 6,600 B`), since all new popover, effort-card, and thought-card i18n keys live across 8 languages + `yue` in [i18n-locales.js](../../i18n-locales.js) and module fallback tables without expanding `CH1_RUNTIME_UI_KEYS`.
+
+### Batch 4: Side-by-Side Thought Translation Card
+
+- **Data & Translation Service Unchanged**: [vendor/thought-translator/translator-service.mjs](../../vendor/thought-translator/translator-service.mjs), translation cache, translation modes (`off`/`machine`/`ai`), backend segmentation/protection, and diagnostics remain untouched; only the presentation layer was rewritten.
+- **Comparison Card Shell & Header** (`.ag-prism-thought-overlay` inside expanded `[data-testid="thinking-collapsible-trigger"][aria-expanded="true"] + div`):
+  - **Outer card**: `1px solid var(--ag-ui-border)`, `border-radius: var(--ag-ui-r-md)` (`12px`), `background-color: color-mix(in srgb, var(--ag-ui-fg) 3%, transparent)`, `padding: 10px 12px`, `container-type: inline-size; container-name: ag-thought`. Zero glow, zero gradient, zero sweep.
+  - **Top row**: Left `11px` `--ag-ui-fg-muted` label (`思考过程 · 对照` / `思考过程 · 译文` / `思考过程 · 原文`); right `24px`-tall, `11.5px` 3-way segmented control (`对照 / 译文 / 原文`, `role="radiogroup"` with keyboard navigation, Effort-Card track style without glow/sweep, selected segment uses `var(--ag-ui-hover)`) plus monochrome `var(--ag-ui-accent)` breathing dot (`.ag-prism-thought-stream-dot`, `ag-cs-run-breath 1.6s`, opacity-only, zero glow) visible strictly while streaming and cleared immediately upon completion (disabled under `motion=off`, `motion=subtle`, `win-blur`, and `prefers-reduced-motion: reduce`).
+- **2-Column Aligned Body & Narrow `< 520px` Stack**:
+  - Wide layout uses 2-column CSS grid (`minmax(0, 1fr) minmax(0, 1fr)`, `column-gap: 16px`, `1px var(--ag-ui-border)` center divider via `::before`). Original (left, `--ag-ui-fg-secondary`) and translated (right, `--ag-ui-fg`) blocks render in the same grid row with `--ag-ui-fs-body` (`12px`), `1.65` line-height, and `--ag-ui-font-sans`.
+  - Lists (`<ul>`/`<ol>`), blockquotes (`<blockquote>`), inline `<code>`, and fenced `<pre><code>` align row-by-row; code stays monospace and verbatim untranslated, overflowing `<pre>` blocks scroll horizontally within their own container, and card `blockquote`/`pre`/`p`/`li` rules isolate cleanly from host `[data-testid="agent-response"]` prose glows/washes in both dark and light themes.
+  - Untranslated paragraphs during streaming display `11px` `--ag-ui-fg-muted` `"翻译中…"` with zero skeleton shimmer animation.
+  - Below `520px` (`@container ag-thought (max-width:519.98px)`), the grid stacks vertically into a single column, hides the center divider, and adds a `2px solid var(--ag-ui-accent)` left accent bar (zero glow, matching the sidebar running bar) on each translated block.
+- **Settings UI, i18n, Anti-Translation & Retired Effects**:
+  - [vendor/thought-translator/thought-settings-ui.js](../../vendor/thought-translator/thought-settings-ui.js), [settings-panel.js](../../settings-panel.js), and `.ag-cs-thought-cache-badge` align to Direction A `--ag-ui-*` tokens with functionality unchanged.
+  - New UI strings (`思考过程`, `对照`, `译文`, `原文`, `翻译中…`) are localized across all 8 languages + `yue -> zh-CN` in [i18n-locales.js](../../i18n-locales.js) and [vendor/thought-translator/thought-client.js](../../vendor/thought-translator/thought-client.js).
+  - All plugin-owned DOM roots carry the 5 anti-translation attributes + `data-ag-no-i18n` with zero `innerHTML`; fixed a pre-existing `stepPacer` field collision (`entry.sk` -> `entry.skp`) so streamed finals commit immediately, and guarded `localStorage` access for opaque-origin documents.
+  - Retired `.ag-cs-thinking-spark`, `ag-cs-spark-orbit`, `data-ag-cs-thought-streaming`, `data-ag-cs-spark-streaming`, `ag-cs-comet-tip`, `--_cb`/`--_cs`, and `data-ag-cs-pane-camp` across [style.css](../../style.css), [ui-runtime.js](../../ui-runtime.js), [stream-choreography.js](../../stream-choreography.js), and [cdp.js](../../cdp.js) (`LEGACY_RETIRED_CLEANUP` synced with `REMOVE_EXPRESSION`).
 
 ## Local Verification & Workbench Preview
 
@@ -148,20 +165,20 @@ The host exposes `off / minimal / low / medium / high / xhigh / max` plus `auto 
 npm run test:gates
 npm run test:fast
 
-# Direction A token, model-camp, model-menu, effort-card, composer, and running-indicator contract tests
-node --test test/direction-a-tokens.test.mjs test/direction-a-model-menu.test.mjs test/direction-a-effort-card.test.mjs test/direction-a-composer.test.mjs test/direction-a-running-indicators.test.mjs test/pulse-vial-bridge.test.mjs test/usage-core.test.mjs test/model-selector-resilience.test.mjs
+# Direction A token, model-camp, model-menu, effort-card, composer, running-indicator, and thought-card contract tests
+node --test test/direction-a-tokens.test.mjs test/direction-a-model-menu.test.mjs test/direction-a-effort-card.test.mjs test/direction-a-composer.test.mjs test/direction-a-running-indicators.test.mjs test/direction-a-thought.test.mjs test/pulse-vial-bridge.test.mjs test/usage-core.test.mjs test/model-selector-resilience.test.mjs
 
 # Full test suite (note: v107-beta2-thought-proxy SOCKS5 test may fail under local proxy env)
 npm test
 
-# Local UI workbench preview (open http://127.0.0.1:4319/replica.html or /model-menu-mock.html)
+# Local UI workbench preview (open http://127.0.0.1:4319/replica.html, /model-menu-mock.html, or /thought-mock.html)
 npm run workbench
 ```
 
 ## Runtime Focus and Upgrade
 
 - Pointer movement over a visible unfocused window clears `data-ag-cs-win-blur` immediately so sidebar activity can animate. While the window stays unfocused, movement re-arms the 1.2 s blur timer at most once per 400 ms. The mascot rig checks document focus (`document.hasFocus()` when available, falling back to `data-ag-cs-win-blur` otherwise) and native focus events independently, keeps its heartbeat paused while dozing in an unfocused window (including on hover), and reconciles its focus latch when focus or visibility returns. Hidden documents ignore pointer wakeups.
-- Legacy Ch8, background effects, crystal bar (`crystal-prism-core.js`), fluid vial (`vial-core.js`, `__agVialCore`, shadow `canvas[data-vial-canvas="true"]`, `.pv-rail`/`.pv-bw`/`.pv-btn`), inline effort slider styles, `data-ag-cs-ambient`, and dead `data-ag-cs-prism-box`/`data-ag-cs-prism-mirror` attributes are cleaned up during injection, including the first injection in each document (probing open shadow roots of telemetry bars as well), during uninstall, and when revoking the old Ch8 registration. Injection installs a document-local check for same-hash refreshes. The check runs cleanup when it detects a retired global, DOM node or attribute, including when the old script registration ID is already missing. The old main runtime's `destroy()` releases its closed-over controllers before orphan cleanup. Orphan canvases shrink to zero before WebGL context release.
+- Legacy Ch8, background effects, crystal bar (`crystal-prism-core.js`), fluid vial (`vial-core.js`, `__agVialCore`, shadow `canvas[data-vial-canvas="true"]`, `.pv-rail`/`.pv-bw`/`.pv-btn`), thinking sparks (`.ag-cs-thinking-spark`, `data-ag-cs-pane-camp`, `data-ag-cs-spark-streaming`, `data-ag-cs-thought-streaming`), inline effort slider styles, `data-ag-cs-ambient`, and dead `data-ag-cs-prism-box`/`data-ag-cs-prism-mirror` attributes are cleaned up during injection, including the first injection in each document (probing open shadow roots of telemetry bars as well), during uninstall, and when revoking the old Ch8 registration. Injection installs a document-local check for same-hash refreshes. The check runs cleanup when it detects a retired global, DOM node or attribute, including when the old script registration ID is already missing. The old main runtime's `destroy()` releases its closed-over controllers before orphan cleanup. Orphan canvases shrink to zero before WebGL context release.
 - A same-hash config refresh carries the document-local check call. The UTF-8 payload budget is under 4,096 B for a small config and under 6,600 B for the full default config with the largest runtime locale slice and a maximum safe integer ack epoch (6,600 B is kept as the Batch 1–3 ratchet; raise it deliberately when later batches add new config keys or locale strings). After Batch 3, the fixtures measured 2,631 B and 6,459 B respectively, with Japanese and the English fallback producing the largest payload in auto mode.
 
 ## Known Tradeoffs

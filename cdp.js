@@ -8020,7 +8020,7 @@ const LEGACY_RETIRED_CLEANUP = Object.freeze({
     '__agVialCore',
   ],
   selectors:
-    '#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap,.ag-cs-ripple-layer,.ag-cs-ripple-host,.ag-cs-ripple-canvas,.ag-cs-brand-glow,.ag-cs-conv-aura-host,.ag-cs-conv-glow,.ag-cs-prism-rim-cv,.ag-cs-orch-canvas,.ag-cs-orch-track,[data-testid="orchestrator-effort-bar"],canvas[data-orch-crystal-canvas="true"],.ag-cs-panel-row-glyph,#ag-prism-effort-slider-hide,#ag-codex-effort-slider-styles[data-ag-prism-slider="1"]',
+    '#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap,.ag-cs-ripple-layer,.ag-cs-ripple-host,.ag-cs-ripple-canvas,.ag-cs-brand-glow,.ag-cs-conv-aura-host,.ag-cs-conv-glow,.ag-cs-prism-rim-cv,.ag-cs-orch-canvas,.ag-cs-orch-track,[data-testid="orchestrator-effort-bar"],canvas[data-orch-crystal-canvas="true"],.ag-cs-panel-row-glyph,.ag-cs-thinking-spark,#ag-prism-effort-slider-hide,#ag-codex-effort-slider-styles[data-ag-prism-slider="1"]',
   shadowSelectors: 'canvas[data-vial-canvas="true"],.pv-rail,.pv-bw,.pv-btn',
   htmlAttrs: [
     'data-ag-prism-periodic-picker',
@@ -8036,6 +8036,9 @@ const LEGACY_RETIRED_CLEANUP = Object.freeze({
     'data-ag-cs-prism-cv',
     'data-ag-cs-prism-box',
     'data-ag-cs-prism-mirror',
+    'data-ag-cs-pane-camp',
+    'data-ag-cs-spark-streaming',
+    'data-ag-cs-thought-streaming',
     'data-ag-orch-p',
     'data-ag-cs-orch-active',
     'data-ag-pulse-vial-mode',
@@ -12173,6 +12176,7 @@ const REMOVE_EXPRESSION = `(() => {
     'data-ag-cs-liftoff-bubble',
     'data-ag-cs-thought-streaming',
     'data-ag-cs-spark-streaming',
+    'data-op-card-view',
     'data-ag-cs-prism-cv',
     'data-ag-cs-prism-mirror',
     'data-ag-cs-prism-reflect',
@@ -12308,7 +12312,7 @@ const REMOVE_EXPRESSION = `(() => {
   const nodes = document.querySelectorAll(
     '#' + ${JSON.stringify(STYLE_ID)} +
     ', #' + ${JSON.stringify(LEGACY_STYLE_ID)} +
-    ', #ag-prism-host-alert-css, #ag-prism-settings-v101-css, #ag-prism-studio-v101-css, #ag-prism-omni-css, #ag-prism-sidebar-studio-css, #ag-prism-inline-diff-css, #ag-prism-wallpaper-root, #ag-prism-wallpaper-css, #ag-prism-suggester-css, #ag-prism-model-dd-css, [data-testid="prism-suggest-trigger"], [data-testid="prism-ghost-overlay"], #ag-prism-storage-guard, #ag-prism-storage-guard-css, #ag-cs-settings-sec, [data-testid="prism-thought-ai-config"], [data-testid="prism-thought-general-config"], .ag-omni-dock, .ag-omni-menu, .ag-prism-omni-menu, .ag-prism-omni-pane, [data-ag-prism-omni-owned="1"], [data-ag-prism-sidebar-owned="1"], .ag-prism-sidebar-studio, .ag-prism-sidebar-rail, .ag-prism-sidebar-popover, .ag-prism-sidebar-modal, .ag-cs-home-panel, .ag-cs-home-panel-seat, .ag-cs-crab, .ag-cs-dual-stage, .ag-cs-crab-stage, .ag-cs-mascot-stage, .ag-cs-mascot, .ag-v2-mascot-stage, .ag-v2-habitat-prop, .ag-cs-crystal-bar, .ces-ag-section, .ces-eff-card, .ces-menu-heading, [data-testid="orchestrator-effort-bar"], .ag-cs-code-fold-btn, .ag-cs-nav-outline-popover, .ag-cs-nav-outline-trigger, .ag-cs-smooth-caret, .ag-cs-perf-backdrop, .ag-cs-ctx-menu, .ag-cs-ctx-toast'
+    ', #ag-prism-host-alert-css, #ag-prism-settings-v101-css, #ag-prism-studio-v101-css, #ag-prism-omni-css, #ag-prism-sidebar-studio-css, #ag-prism-inline-diff-css, #ag-prism-wallpaper-root, #ag-prism-wallpaper-css, #ag-prism-suggester-css, #ag-prism-model-dd-css, [data-testid="prism-suggest-trigger"], [data-testid="prism-ghost-overlay"], #ag-prism-storage-guard, #ag-prism-storage-guard-css, #ag-cs-settings-sec, [data-testid="prism-thought-ai-config"], [data-testid="prism-thought-general-config"], .ag-omni-dock, .ag-omni-menu, .ag-prism-omni-menu, .ag-prism-omni-pane, [data-ag-prism-omni-owned="1"], [data-ag-prism-sidebar-owned="1"], .ag-prism-sidebar-studio, .ag-prism-sidebar-rail, .ag-prism-sidebar-popover, .ag-prism-sidebar-modal, .ag-cs-home-panel, .ag-cs-home-panel-seat, .ag-cs-crab, .ag-cs-dual-stage, .ag-cs-crab-stage, .ag-cs-mascot-stage, .ag-cs-mascot, .ag-v2-mascot-stage, .ag-v2-habitat-prop, .ag-cs-crystal-bar, .ag-cs-thinking-spark, .ces-ag-section, .ces-eff-card, .ces-menu-heading, [data-testid="orchestrator-effort-bar"], .ag-cs-code-fold-btn, .ag-cs-nav-outline-popover, .ag-cs-nav-outline-trigger, .ag-cs-smooth-caret, .ag-cs-perf-backdrop, .ag-cs-ctx-menu, .ag-cs-ctx-toast'
   );
   nodes.forEach((n) => n.remove());
   return { removed: nodes.length };

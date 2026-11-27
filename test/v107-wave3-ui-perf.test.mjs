@@ -1044,7 +1044,7 @@ test('Wave 3 stream-choreography P1-3c: historical English "Thinking Process" ne
     cloneCachedSvgElement: () => null,
   });
 
-  // Case 1: Even while conv is running (e.g. writing prose after thought finished), "Thinking Process" & non-tail ellipsis are DONE
+  // Direction A Batch 4: thinking spark and glowing thought-streaming comet are retired (0 spark DOM, 0 streaming attr)
   ctl.syncThinkingSparks({ brand: 'gemini' });
   ctl.syncDualStreamEngine();
 
@@ -1053,32 +1053,26 @@ test('Wave 3 stream-choreography P1-3c: historical English "Thinking Process" ne
     ['historical non-tail ellipsis', trigHistEllipsis, bodyHistEllipsis],
     ['latest finished Thinking Process', trigLatestDone, bodyLatestDone],
   ]) {
-    const sp = trig.querySelector('.ag-cs-thinking-spark');
-    assert.ok(sp, `${label} mounts spark`);
-    assert.equal(sp.getAttribute('data-ag-owned'), '1');
-    assert.equal(sp.getAttribute('data-state'), 'done', `${label} spark must be done (no infinite spin)`);
+    assert.equal(trig.querySelector('.ag-cs-thinking-spark'), null, `${label} must not mount retired spark`);
     assert.equal(trig.hasAttribute('data-ag-cs-spark-streaming'), false, `${label} must not set spark-streaming`);
     assert.equal(bDiv.hasAttribute('data-ag-cs-thought-streaming'), false, `${label} must not set thought-streaming comet`);
   }
 
-  // Case 2: Latest trigger actively streaming ("Thinking...", "正在思考", "思考中") OR explicit data-op-thought-state="streaming"
   for (const activeText of ['Thinking...', '正在思考', '思考中', '正在推演…']) {
     lblLatestDone.textContent = activeText;
     ctl.syncThinkingSparks({ brand: 'gemini' });
     ctl.syncDualStreamEngine();
-    assert.equal(trigLatestDone.querySelector('.ag-cs-thinking-spark').getAttribute('data-state'), 'streaming', `${activeText} must be streaming`);
-    assert.equal(trigLatestDone.getAttribute('data-ag-cs-spark-streaming'), '1');
-    assert.equal(bodyLatestDone.getAttribute('data-ag-cs-thought-streaming'), '1');
+    assert.equal(trigLatestDone.querySelector('.ag-cs-thinking-spark'), null, `${activeText} must not mount retired spark`);
+    assert.equal(trigLatestDone.hasAttribute('data-ag-cs-spark-streaming'), false);
+    assert.equal(bodyLatestDone.hasAttribute('data-ag-cs-thought-streaming'), false);
   }
 
-  // Case 3: Explicit data-op-thought-state="streaming" always wins even on non-tail trigger
   lblLatestDone.textContent = 'Thought for 3s';
   trigHistEn.setAttribute('data-op-thought-state', 'streaming');
   ctl.syncThinkingSparks({ brand: 'gemini' });
   ctl.syncDualStreamEngine();
-  assert.equal(trigHistEn.querySelector('.ag-cs-thinking-spark').getAttribute('data-state'), 'streaming');
-  assert.equal(bodyHistEn.getAttribute('data-ag-cs-thought-streaming'), '1');
-  assert.equal(trigLatestDone.querySelector('.ag-cs-thinking-spark').getAttribute('data-state'), 'done');
+  assert.equal(trigHistEn.querySelector('.ag-cs-thinking-spark'), null);
+  assert.equal(bodyHistEn.hasAttribute('data-ag-cs-thought-streaming'), false);
   assert.equal(bodyLatestDone.hasAttribute('data-ag-cs-thought-streaming'), false);
 
   ctl.disconnectStreamObserver();

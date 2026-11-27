@@ -123,6 +123,8 @@ function parseReplicaPrismConfig(searchParams) {
     homeLayout: ['studio', 'classic', 'off'],
     telemetryModule: ['auto', 'on', 'off'],
     effortSliderModule: ['auto', 'on', 'off'],
+    thoughtTranslateMode: ['off', 'machine', 'ai'],
+    thoughtView: ['immersive', 'bilingual'],
     language: ['zh-CN', 'zh-TW', 'yue', 'en', 'ja'],
     codeFont: ['default', 'jetbrains', 'cascadia', 'sfmono'],
   };
@@ -152,6 +154,7 @@ const SHARED_MODULE_MAP = {
   '/shared/effort-core.js': VENDOR_EFFORT_CORE_PATH,
   '/shared/effort-slider-client.js': VENDOR_SLIDER_PATH,
   '/shared/inline-diff-client.js': path.join(REPO_ROOT, 'vendor', 'inline-diff', 'inline-diff-client.js'),
+  '/shared/thought-client.js': path.join(REPO_ROOT, 'vendor', 'thought-translator', 'thought-client.js'),
   '/shared/sidebar-state-machine.mjs': SIDEBAR_STATE_MACHINE_PATH,
 };
 

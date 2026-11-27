@@ -1376,13 +1376,11 @@
         if (isPrimary) { primaryModelInfo = mInfo; primaryModelCamp = uiCamp; }
         const cardCv = cl(card, S_CV), cardPane = cl(card, '[data-tiling-pane]');
         if (cardCv) {
-          setAttrIfChanged(cardCv, 'data-ag-cs-pane-camp', paneBrand);
           setAttrIfChanged(cardCv, 'data-ag-ui-camp', uiCamp);
           nextCampTargets.add(cardCv);
           paneModelMap.set(cardCv, mInfo);
         }
         if (cardPane) {
-          setAttrIfChanged(cardPane, 'data-ag-cs-pane-camp', paneBrand);
           setAttrIfChanged(cardPane, 'data-ag-ui-camp', uiCamp);
           nextCampTargets.add(cardPane);
         }
