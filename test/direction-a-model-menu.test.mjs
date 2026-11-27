@@ -2128,6 +2128,34 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.deepEqual(toRgb(l.paneAccentColor), [46, 139, 98], 'Light per-pane OpenAI --ag-ui-accent must stay #2E8B62');
 });
 
+test('model-row carry-over resolves slots against all committable host tiers', () => {
+  const neonTiers = ['off', 'low', 'medium', 'xhigh'];
+  const cases = [
+    // Description, source slot, committable tiers, remembered tier, host default, result.
+    ['Opus Auto to Neon with remembered Off', 'auto', neonTiers, 'off', 'medium', 'off'],
+    ['out-of-slot source to Neon with remembered Off', null, neonTiers, 'off', 'medium', 'off'],
+    ['High can reach XHigh even when Max is available', 'high', ['low', 'xhigh', 'max'], null, null, 'xhigh'],
+    ['stale High memory uses the host Medium default', 'auto', neonTiers, 'high', 'medium', 'medium'],
+    ['stale High memory without a valid default uses nearest Medium', null, neonTiers, 'high', 'high', 'medium'],
+    ['Low prefers Low when Minimal is also supported', 'low', ['minimal', 'low'], null, null, 'low'],
+    ['Low prefers Minimal when Low is unavailable', 'low', ['off', 'minimal', 'medium'], null, null, 'minimal'],
+    ['Low uses its rank when neither Low nor Minimal is available', 'low', ['off', 'medium', 'high'], null, null, 'medium'],
+    ['Medium chooses higher on a tie even with lower memory', 'medium', ['high', 'off', 'low'], 'low', null, 'high'],
+    ['Max prefers Max over XHigh', 'max', ['high', 'xhigh', 'max'], null, null, 'max'],
+    ['Max maps to XHigh when it is the highest', 'max', ['xhigh'], null, null, 'xhigh'],
+    ['Max maps to the highest tier below High', 'max', ['off', 'low', 'medium'], null, null, 'medium'],
+    ['Auto takes precedence over both memory and default', 'auto', ['auto', 'low', 'high'], 'low', 'high', 'auto'],
+    ['unsupported Auto uses a committable host Off default', 'auto', ['off', 'medium'], 'high', 'off', 'off'],
+    ['fallback can use an explicit host Auto default', null, ['auto', 'medium'], null, 'auto', 'auto'],
+    ['numeric approximation skips Off when only Auto also exists', 'low', ['off', 'auto'], null, null, null],
+    ['Off is valid when it is the only committable tier', 'high', ['off'], null, null, 'off'],
+    ['fixed-only defers to the native click', 'auto', ['fixed'], null, null, null],
+  ];
+  for (const [name, slot, tiers, remembered, hostDefault, expected] of cases) {
+    assert.equal(upstreamClient.resolveCarryOverEffort(slot, new Set(tiers), remembered, hostDefault), expected, name);
+  }
+});
+
 test('Codex model-row carry-over mapping, single commit + menu close, Orchestrator keep-open, fixed pass-through, and out-of-range fallback', () => {
   const storage = new Map();
   const env = createMiniDom({ lang: 'zh-CN', storage });
@@ -2154,6 +2182,10 @@ test('Codex model-row carry-over mapping, single commit + menu close, Orchestrat
     lowMedLow: { label: 'LowMed Model (Low)', modelId: 'lm-low', value: 70 },
     lowMedMed: { label: 'LowMed Model (Medium)', modelId: 'lm-med', value: 71 },
     fixedOnly: { label: 'Fixed Only Model', modelId: 'fixed-only', value: 80 },
+    sparseLow: { label: 'Sparse Model (Low)', modelId: 'sparse-low', value: 90 },
+    sparseXHigh: { label: 'Sparse Model (XHigh)', modelId: 'sparse-xhigh', value: 91 },
+    sparseMax: { label: 'Sparse Model (Max)', modelId: 'sparse-max', value: 92 },
+    offOnly: { label: 'Off Only Model (Off)', modelId: 'off-only', value: 100 },
   };
 
   const effortIndex = new Map([
@@ -2163,6 +2195,8 @@ test('Codex model-row carry-over mapping, single commit + menu close, Orchestrat
     ['Gemini 4 Carbon', new Map([['medium', OPT.carbMed], ['high', OPT.carbHigh]])],
     ['Pair Model', new Map([['low', OPT.pairLow], ['high', OPT.pairHigh]])],
     ['LowMed Model', new Map([['low', OPT.lowMedLow], ['medium', OPT.lowMedMed]])],
+    ['Sparse Model', new Map([['low', OPT.sparseLow], ['xhigh', OPT.sparseXHigh], ['max', OPT.sparseMax]])],
+    ['Off Only Model', new Map([['off', OPT.offOnly]])],
   ]);
   const modelOptions = Object.values(OPT);
 
@@ -2228,6 +2262,8 @@ test('Codex model-row carry-over mapping, single commit + menu close, Orchestrat
   const carbRow = addGroupRow('Gemini 4 Carbon', 'Medium');
   const pairRow = addGroupRow('Pair Model', 'High');
   const lowMedRow = addGroupRow('LowMed Model', 'Medium');
+  const sparseRow = addGroupRow('Sparse Model', 'Max');
+  const offOnlyRow = addGroupRow('Off Only Model', 'Off');
   const fixedRow = new env.MiniEl('div', { role: 'menuitem', 'data-testid': 'model-selector-item', 'data-model-label': 'Fixed Only Model' }, 'Fixed Only Model');
   let nativeFixedClicks = 0;
   fixedRow.addEventListener('click', () => {
@@ -2277,7 +2313,7 @@ test('Codex model-row carry-over mapping, single commit + menu close, Orchestrat
   assert.equal(commitCalls[0].label, 'Gemini 4 Neon (XHigh)');
   assert.equal(openState, false);
 
-  // 4) Opus (Auto) -> click Carbon (no auto, no effortMemory): falls back to host default Medium in 1 commit
+  // 4) Opus (Auto) -> click Carbon (no auto, no memory or host default): falls back to Medium in 1 commit
   openState = true;
   selectedModel = OPT.opusAuto;
   obs.rescan();
@@ -2287,14 +2323,14 @@ test('Codex model-row carry-over mapping, single commit + menu close, Orchestrat
   assert.equal(commitCalls[0].label, 'Gemini 4 Carbon (Medium)');
   assert.equal(openState, false);
 
-  // 5) Carbon (Medium) -> click Pair Model ([low, high], no medium): nearest supported tier (Low) in 1 commit
+  // 5) Carbon (Medium) -> click Pair Model ([low, high], no medium): ties go to High
   openState = true;
   selectedModel = OPT.carbMed;
   obs.rescan();
   commitCalls.length = 0;
   pairRow.click();
   assert.equal(commitCalls.length, 1);
-  assert.equal(commitCalls[0].label, 'Pair Model (Low)');
+  assert.equal(commitCalls[0].label, 'Pair Model (High)');
   assert.equal(openState, false);
 
   // 6) Carbon (High) -> click LowMed Model ([low, medium], no high): nearest supported tier (Medium) in 1 commit
@@ -2306,6 +2342,25 @@ test('Codex model-row carry-over mapping, single commit + menu close, Orchestrat
   assert.equal(commitCalls.length, 1);
   assert.equal(commitCalls[0].label, 'LowMed Model (Medium)');
   assert.equal(openState, false);
+
+  // High carries over to XHigh even when Max represents the top slot.
+  openState = true;
+  selectedModel = OPT.opusHigh;
+  obs.rescan();
+  commitCalls.length = 0;
+  sparseRow.click();
+  assert.deepEqual(commitCalls, [{ label: 'Sparse Model (XHigh)', cid: 'conv-codex', keepOpen: false }]);
+  assert.equal(openState, false);
+  assert.equal(JSON.parse(storage.get('ag.prism.effortMemory.v1')).models['Sparse Model'], 'xhigh');
+
+  // An effort group with only Off still has a tier to commit.
+  openState = true;
+  obs.rescan();
+  commitCalls.length = 0;
+  offOnlyRow.click();
+  assert.deepEqual(commitCalls, [{ label: 'Off Only Model (Off)', cid: 'conv-codex', keepOpen: false }]);
+  assert.equal(openState, false);
+  assert.equal(JSON.parse(storage.get('ag.prism.effortMemory.v1')).models['Off Only Model'], 'off');
 
   // 7) Neon (Off, out of 5 slots -> no active segment) -> click Opus: falls back to Opus effortMemory (max)
   openState = true;
@@ -2343,7 +2398,7 @@ test('Codex model-row carry-over mapping, single commit + menu close, Orchestrat
   obs.stop();
 });
 
-test('B1 fail-open without close callback + normal close-reopen-switch flow, and B2 fallback order never selects Off', () => {
+test('B1 fail-open without close callback + normal close-reopen-switch flow, and B2 fallback order honors committable memory and defaults', () => {
   // --- Part 1 (B1): Fiber has model writer but NO setIsOpen -> 100% fail-open (native click runs once, 0 plugin commits) ---
   {
     const env = createMiniDom({ lang: 'zh-CN' });
@@ -2524,14 +2579,14 @@ test('B1 fail-open without close callback + normal close-reopen-switch flow, and
     obs.stop();
   }
 
-  // --- Part 3 (B2): Fallback order (1: valid non-off memory -> 2: committable non-off host default -> 3: closest 5-slot to medium), NEVER Off ---
+  // --- Part 3 (B2): Fallback order (1: committable memory -> 2: committable host default -> 3: nearest to Medium) ---
   {
     const seedMem = JSON.stringify({
       v: 1,
       models: {
         'Gemini 4 Neon': 'high',        // stale/unavailable in modelOptions!
         'Valid Mem Model': 'xhigh',     // valid non-off memory
-        'Off Mem Model': 'off',         // off in memory -> must be ignored!
+        'Off Mem Model': 'off',         // valid Off memory
       },
       orch: {},
     });
@@ -2555,12 +2610,12 @@ test('B1 fail-open without close callback + normal close-reopen-switch flow, and
       vmLow: { label: 'Valid Mem Model (Low)', modelId: 'vm-low', value: 31 },
       vmMed: { label: 'Valid Mem Model (Medium)', modelId: 'vm-med', value: 32 },
       vmXHigh: { label: 'Valid Mem Model (XHigh)', modelId: 'vm-xh', value: 33 },
-      // Off-in-memory target (has off, low, medium, high; memory=off -> must fall back to medium)
+      // Off-in-memory target (has off, low, medium, high; memory=off)
       omOff: { label: 'Off Mem Model (Off)', modelId: 'om-off', value: 40 },
       omLow: { label: 'Off Mem Model (Low)', modelId: 'om-low', value: 41 },
       omMed: { label: 'Off Mem Model (Medium)', modelId: 'om-med', value: 42 },
       omHigh: { label: 'Off Mem Model (High)', modelId: 'om-high', value: 43 },
-      // Host default unavailable target: off / minimal / high (no medium, no memory -> closest 5-slot to medium is high!)
+      // Host default unavailable target: off / minimal / high (no medium, no memory -> closest tier to Medium is high!)
       noDefOff: { label: 'No Default Model (Off)', modelId: 'nd-off', value: 50 },
       noDefMin: { label: 'No Default Model (Minimal)', modelId: 'nd-min', value: 51 },
       noDefHigh: { label: 'No Default Model (High)', modelId: 'nd-high', value: 52 },
@@ -2650,7 +2705,7 @@ test('B1 fail-open without close callback + normal close-reopen-switch flow, and
     openState = true;
     neonRow.click();
     assert.equal(commits.length, 1);
-    assert.equal(commits[0].label, 'Gemini 4 Neon (Medium)', 'B2 repro: stale memory high must fall back to host default Medium, never Off');
+    assert.equal(commits[0].label, 'Gemini 4 Neon (Medium)', 'B2 repro: stale memory high must fall back to the nearest tier, Medium');
     assert.equal(openState, false);
     assert.equal(JSON.parse(storage.get('ag.prism.effortMemory.v1')).models['Gemini 4 Neon'], 'medium', 'effortMemory must record actually committed medium, never off');
 
@@ -2664,24 +2719,25 @@ test('B1 fail-open without close callback + normal close-reopen-switch flow, and
     assert.equal(commits[0].label, 'Valid Mem Model (XHigh)', 'B2 step 1: valid non-off effortMemory must be used');
     assert.equal(openState, false);
 
-    // 3) Stale 'off' in memory: Opus(Auto) -> Off Mem Model (memory=off) => skips off, picks Medium
+    // 3) Valid Off memory takes precedence when Opus Auto cannot carry over.
     selectedModel = OPT.opusAuto;
     obs.rescan();
     commits.length = 0;
     openState = true;
     omRow.click();
     assert.equal(commits.length, 1);
-    assert.equal(commits[0].label, 'Off Mem Model (Medium)', 'B2: off in effortMemory must never be selected');
+    assert.equal(commits[0].label, 'Off Mem Model (Off)', 'B2: committable Off in effortMemory must be selected');
+    assert.equal(JSON.parse(storage.get('ag.prism.effortMemory.v1')).models['Off Mem Model'], 'off');
     assert.equal(openState, false);
 
-    // 4) Host default (medium) unavailable: Opus(Auto) -> No Default Model (off/minimal/high) => closest 5-slot to medium is High (dist 1 vs minimal dist 2)
+    // 4) No host default: Opus(Auto) -> No Default Model (off/minimal/high) => closest tier to Medium is High (dist 1 vs minimal dist 2)
     selectedModel = OPT.opusAuto;
     obs.rescan();
     commits.length = 0;
     openState = true;
     noDefRow.click();
     assert.equal(commits.length, 1);
-    assert.equal(commits[0].label, 'No Default Model (High)', 'B2 step 3: when host default unavailable, must pick closest 5-slot tier to medium (High), never Off');
+    assert.equal(commits[0].label, 'No Default Model (High)', 'B2 step 3: when host default unavailable, must pick closest tier to Medium (High), never Off');
     assert.equal(openState, false);
 
     // 5) Explicit host group default ('high'): Opus(Auto) -> Group Def Model (off/low/high, defaultEffort='high') => picks High
@@ -2694,11 +2750,10 @@ test('B1 fail-open without close callback + normal close-reopen-switch flow, and
     assert.equal(commits[0].label, 'Group Def Model (High)', 'B2 step 2: committable host group default must be honored');
     assert.equal(openState, false);
 
-    // 6) Source outside 5 slots (Source Model Off) -> same B2 fallback rules (never Off!)
-    // Reset No Default Model memory by switching storage via fresh observer or testing fresh Neon with stale memory=high again
+    // 6) Start a fresh observer with the source outside the five slots and Neon memory stale again.
     const storage2 = new Map([['ag.prism.effortMemory.v1', JSON.stringify({
       v: 1,
-      models: { 'Gemini 4 Neon': 'high', 'Valid Mem Model': 'xhigh' },
+      models: { 'Gemini 4 Neon': 'high', 'Valid Mem Model': 'xhigh', 'Off Mem Model': 'off' },
       orch: {},
     })]]);
     obs.stop();
@@ -2727,8 +2782,28 @@ test('B1 fail-open without close callback + normal close-reopen-switch flow, and
     openState = true;
     noDefRow.click();
     assert.equal(commits.length, 1);
-    assert.equal(commits[0].label, 'No Default Model (High)', 'B2 out-of-5-slot source -> unavailable default must pick closest 5-slot to medium (High), never Off');
+    assert.equal(commits[0].label, 'No Default Model (High)', 'B2 out-of-5-slot source -> unavailable default must pick closest tier to Medium (High), never Off');
     assert.equal(openState, false);
+
+    selectedModel = OPT.srcOff;
+    obs2.rescan();
+    commits.length = 0;
+    openState = true;
+    omRow.click();
+    assert.deepEqual(commits, [{ label: 'Off Mem Model (Off)', cid: 'conv-b2', keepOpen: false }]);
+    assert.equal(openState, false);
+    assert.equal(JSON.parse(storage.get('ag.prism.effortMemory.v1')).models['Off Mem Model'], 'off');
+
+    // A committable group default can explicitly select Off.
+    groups[0].defaultEffort = 'off';
+    selectedModel = OPT.srcOff;
+    obs2.rescan();
+    commits.length = 0;
+    openState = true;
+    grpDefRow.click();
+    assert.deepEqual(commits, [{ label: 'Group Def Model (Off)', cid: 'conv-b2', keepOpen: false }]);
+    assert.equal(openState, false);
+    assert.equal(JSON.parse(storage.get('ag.prism.effortMemory.v1')).models['Group Def Model'], 'off');
 
     // 7) Commit failure must NOT overwrite effortMemory
     selectedModel = OPT.srcOff;

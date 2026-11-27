@@ -37,7 +37,6 @@
   var resolveEffortStrings = core.resolveEffortStrings;
   var resolveEffortTitle = core.resolveEffortTitle;
   var isClaudeModel = core.isClaudeModel;
-  var isOffLevel = core.isOffLevel;
   var parseModelLabel = core.parseModelLabel;
   var _slug = core._slug;
   var _isOrch = core._isOrch;
@@ -63,6 +62,36 @@
   var _saveEffMem = core._saveEffMem;
   var _setTxtNode = core._setTxtNode;
   var _setEffTxtNode = core._setEffTxtNode;
+
+  // Resolve a UI slot against the full set of committable host tiers.
+  // A null result leaves the row on the native click path (including fixed-only).
+  function resolveCarryOverEffort(activeSlot, available, remembered, hostDefault) {
+    if (available.size === 1 && available.has("fixed")) return null;
+
+    var anchor = activeSlot;
+    if (activeSlot === "auto" && available.has("auto")) return "auto";
+    if (activeSlot === "low" && !available.has("low") && available.has("minimal")) return "minimal";
+    if (!activeSlot || activeSlot === "auto") {
+      if (available.has(remembered)) return remembered;
+      if (available.has(hostDefault)) return hostDefault;
+      anchor = "medium";
+    }
+
+    // Searching from the top makes ties favor higher tiers. With a Max anchor,
+    // the nearest tier is also the highest available tier.
+    var anchorIndex = AG_EFFORT_ORDER.indexOf(anchor);
+    var firstRank = available.size === 1 ? 0 : 1;
+    var best = null, bestDistance = Infinity;
+    for (var i = AG_EFFORT_ORDER.length - 1; i >= firstRank; i -= 1) {
+      var key = AG_EFFORT_ORDER[i];
+      var distance = Math.abs(i - anchorIndex);
+      if (available.has(key) && distance < bestDistance) {
+        best = key;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
 
   function _clearChildren(el) {
     if (!el) return;
@@ -1413,8 +1442,6 @@
       }
     }
 
-    var _EFF_LADDER = ["minimal", "low", "medium", "high", "xhigh", "max"];
-
     function _canCloseMenu(c) {
       return Boolean(c && typeof c.setIsOpen === "function");
     }
@@ -1437,7 +1464,7 @@
             if (dp && dp.effort) dEff = dp.effort;
           }
           if (dEff === "extra") dEff = "xhigh";
-          if (dEff && dEff !== "off" && !isOffLevel(dEff) && avail.has(dEff)) {
+          if (avail.has(dEff)) {
             hostDefKey = dEff;
             break;
           }
@@ -1448,100 +1475,32 @@
           if (!hostDefKey && opt && (opt.isDefault === true || opt.default === true)) hostDefKey = ek;
         });
       }
-      if (!hostDefKey && avail.has("medium")) hostDefKey = "medium";
       return hostDefKey;
     }
 
-    function _pickCarryOverOpt(ctx, prof, curProf) {
-      if (!prof || prof.locked || !Array.isArray(prof.levels) || prof.levels.length < 2) return null;
-      var hasOpts = Array.isArray(ctx && ctx.modelOptions) && ctx.modelOptions.length > 0;
-      var inModelOpts = function (opt) {
-        if (!_okOpt(opt)) return false;
-        if (!hasOpts) return true;
-        return ctx.modelOptions.some(function (o) { return _okOpt(o) && (o === opt || o.label === opt.label); });
-      };
+    function _pickCarryOverOpt(ctx, baseName, curProf) {
+      var byEffort = _luEff(ctx.effortIndex, baseName);
+      if (!byEffort) return null;
+
+      var modelOptions = ctx.modelOptions;
+      var hasOpts = Array.isArray(modelOptions) && modelOptions.length > 0;
       var avail = new Map();
-      for (var i = 0; i < prof.levels.length; i += 1) {
-        var lv = prof.levels[i];
-        var ek = String((lv && lv.effort) || "").trim().toLowerCase();
-        if (ek === "extra") ek = "xhigh";
-        if (!ek || ek === "off" || isOffLevel(ek)) continue;
-        if (inModelOpts(lv.modelOption) && !avail.has(ek)) avail.set(ek, lv.modelOption);
-      }
-      if (!avail.size) return null;
-
-      var remRaw = rememberEffort && prof.baseName ? String(_effMap.get(prof.baseName) || "").trim().toLowerCase() : "";
-      var rem = remRaw === "extra" ? "xhigh" : remRaw;
-      if (rem === "off" || isOffLevel(rem)) rem = "";
-
-      var fiveSlotKeys = [];
-      var slotLow = avail.has("low") ? "low" : avail.has("minimal") ? "minimal" : "";
-      var slotMed = avail.has("medium") ? "medium" : "";
-      var slotHigh = avail.has("high") ? "high" : "";
-      var slotMax = avail.has("max") ? "max" : avail.has("xhigh") ? "xhigh" : "";
-      if (slotLow) fiveSlotKeys.push(slotLow);
-      if (slotMed) fiveSlotKeys.push(slotMed);
-      if (slotHigh) fiveSlotKeys.push(slotHigh);
-      if (slotMax) fiveSlotKeys.push(slotMax);
-
-      function pickNearest(anchorIdx, candidates) {
-        var bestKey = "";
-        var bestDist = 999;
-        var list = candidates && candidates.length ? candidates : _EFF_LADDER;
-        for (var j = 0; j < list.length; j += 1) {
-          var k = list[j];
-          if (!avail.has(k)) continue;
-          var ladderIdx = _EFF_LADDER.indexOf(k);
-          if (ladderIdx < 0) continue;
-          var d = Math.abs(ladderIdx - anchorIdx);
-          if (d < bestDist || (d === bestDist && rem && k === rem)) {
-            bestDist = d;
-            bestKey = k;
-          }
+      byEffort.forEach(function (opt, key) {
+        if (!_EFF_V[key] || !_okOpt(opt)) return;
+        if (!hasOpts || modelOptions.some(function (o) { return _okOpt(o) && (o === opt || o.label === opt.label); })) {
+          avail.set(key, opt);
         }
-        return bestKey ? avail.get(bestKey) : null;
-      }
-
-      // Fixed fallback order (never selects off):
-      // 1) Target model's remembered effort (if committable & not off)
-      // 2) Target model's host default tier (if committable & not off)
-      // 3) Closest committable 5-slot tier to "medium"
-      function pickFallback() {
-        if (rem && avail.has(rem)) return avail.get(rem);
-        var hostDef = _resolveHostDefaultEffort(ctx, prof.baseName, avail);
-        if (hostDef && avail.has(hostDef)) return avail.get(hostDef);
-        var nearMed = pickNearest(2, fiveSlotKeys) || pickNearest(2, null);
-        if (nearMed) return nearMed;
-        if (avail.has("auto")) return avail.get("auto");
-        return null;
-      }
+      });
+      if (!avail.size) return null;
 
       var curMapped = curProf
         ? mapEffortProfileTo5Slots(curProf, resolveEffortStrings(doc, win), { triggerLocked: _isTrigLocked(doc) })
         : null;
       var activeSlot = curMapped && !curMapped.isFixedOnly ? curMapped.activeSlotId : null;
-      if (!activeSlot) return pickFallback();
-
-      if (activeSlot === "auto") {
-        return avail.has("auto") ? avail.get("auto") : pickFallback();
-      }
-      if (activeSlot === "low") {
-        if (slotLow) return avail.get(slotLow);
-        return pickNearest(1, fiveSlotKeys) || pickNearest(1, null) || pickFallback();
-      }
-      if (activeSlot === "max") {
-        if (slotMax) return avail.get(slotMax);
-        return pickNearest(4, fiveSlotKeys) || pickNearest(4, null) || pickFallback();
-      }
-      if (activeSlot === "medium") {
-        if (slotMed) return avail.get(slotMed);
-        return pickNearest(2, fiveSlotKeys) || pickNearest(2, null) || pickFallback();
-      }
-      if (activeSlot === "high") {
-        if (slotHigh) return avail.get(slotHigh);
-        return pickNearest(3, fiveSlotKeys) || pickNearest(3, null) || pickFallback();
-      }
-      return pickFallback();
+      var remembered = rememberEffort ? _effMap.get(baseName) : null;
+      var hostDefault = _resolveHostDefaultEffort(ctx, baseName, avail);
+      var effort = resolveCarryOverEffort(activeSlot, avail, remembered, hostDefault);
+      return avail.get(effort) || null;
     }
 
     function _bindPnl(panel) {
@@ -1569,13 +1528,11 @@
         if (!base || _isOrch(base)) return null;
         var ctx = getLiveContext();
         if (!_canCm(ctx) || !_canCloseMenu(ctx)) return null;
-        var prof = resolveModelEffortProfile(ctx, base, _curEffMap(), null, doc, win);
-        if (!prof || prof.locked || !prof.levels || prof.levels.length < 2) return null;
         var cur = getActiveProfile(ctx);
-        if (cur && !cur.isOrchestrator && cur.baseName === prof.baseName) return null;
-        var opt = _pickCarryOverOpt(ctx, prof, cur);
+        if (cur && !cur.isOrchestrator && cur.baseName === base) return null;
+        var opt = _pickCarryOverOpt(ctx, base, cur);
         if (!_okOpt(opt)) return null;
-        return { ctx: ctx, base: prof.baseName || base, targetOption: opt, isOrch: false };
+        return { ctx: ctx, base: base, targetOption: opt, isOrch: false };
       }
       function onUpC(ev) { if (rKeep(ev.target)) _stp(ev); }
       function onCkC(ev) {
@@ -2135,6 +2092,7 @@
     resolveModelEffortProfile: resolveModelEffortProfile,
     normalizeEffortIndex: normalizeEffortIndex,
     mapEffortProfileTo5Slots: mapEffortProfileTo5Slots,
+    resolveCarryOverEffort: resolveCarryOverEffort,
     resolveEffortStrings: resolveEffortStrings,
     markNoTranslate: markNoTranslate,
     _rdAgFiber: _rdAgFiber,
