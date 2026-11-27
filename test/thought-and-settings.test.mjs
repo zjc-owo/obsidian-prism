@@ -602,7 +602,8 @@ test('UX-A2 Direction A 5-level Effort integration: neutral segmented control, E
     });
     const root = box.children[0];
     assert.ok(String(root.className || '').includes('ces-seg-group'));
-    assert.equal(root.children.length, 5, 'Direction A segmented control must render exactly 5 buttons');
+    assert.equal(root.children.filter((c) => c.tagName === 'BUTTON').length, 5, 'Direction A segmented control must render exactly 5 buttons');
+    assert.equal(root.children.filter((c) => String(c.className || '').includes('ces-seg-thumb')).length, 1, 'Direction A segmented control must include 1 sliding thumb');
     assert.equal(root.getAttribute('data-ces-active-slot'), 'high');
     assert.equal(root.hasAttribute('data-energy'), false, 'Direction A control must not emit legacy starfield data-energy');
     mounted.unmount();

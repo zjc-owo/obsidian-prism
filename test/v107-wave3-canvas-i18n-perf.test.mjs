@@ -434,7 +434,8 @@ test('Wave 3 P2-2 vendor/effort-slider/upstream-client (Direction A): 5-level se
   const mounted = api.mountCodexEffortSlider({ container, seat, document: doc, window: win });
   assert.equal(canvasCreations, 0, 'Direction A segmented effort control must create 0 canvas elements');
   assert.equal(clock.rafs.size, 0, 'Direction A segmented effort control must schedule 0 rAF loops');
-  assert.equal(container.children[0].children.length, 5, 'Direction A segmented effort control must render 5 buttons');
+  assert.equal(container.children[0].children.filter((c) => c.tagName === 'BUTTON').length, 5, 'Direction A segmented effort control must render 5 buttons');
+  assert.equal(container.children[0].children.filter((c) => String(c.className || '').includes('ces-seg-thumb')).length, 1, 'Direction A segmented effort control must render 1 sliding thumb');
   mounted.unmount();
 });
 

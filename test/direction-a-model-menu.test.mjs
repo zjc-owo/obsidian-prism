@@ -1490,14 +1490,22 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     head.append(title, val);
     const group = document.createElement('div');
     group.className = 'ces-seg-group';
+    group.setAttribute('role', 'radiogroup');
+    group.setAttribute('data-ces-active-slot', 'high');
+    const thumb = document.createElement('span');
+    thumb.className = 'ces-seg-thumb';
+    thumb.setAttribute('aria-hidden', 'true');
+    group.appendChild(thumb);
     const labels = ['自动', '低', '中', '高', '极高'];
     const segBtns = labels.map((lb, idx) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'ces-seg-btn';
+      b.setAttribute('role', 'radio');
       b.textContent = lb;
       if (idx === 0) { b.disabled = true; b.setAttribute('aria-disabled', 'true'); b.classList.add('is-disabled'); }
-      if (idx === 3) { b.setAttribute('data-active', 'true'); b.classList.add('is-active'); }
+      if (idx === 3) { b.setAttribute('data-active', 'true'); b.setAttribute('aria-checked', 'true'); b.classList.add('is-active'); }
+      else { b.setAttribute('aria-checked', 'false'); }
       group.appendChild(b);
       return b;
     });
@@ -1712,6 +1720,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
       const fpCs = getComputedStyle(flatPanel);
       const ovCs = getComputedStyle(ov);
       const gCs = getComputedStyle(group);
+      const thCs = getComputedStyle(thumb);
       const bAct = getComputedStyle(segBtns[3]);
       const bInact = getComputedStyle(segBtns[2]);
       const bDis = getComputedStyle(segBtns[0]);
@@ -1807,6 +1816,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
           gap: gCs.columnGap,
           cols: gCs.gridTemplateColumns.split(' ').length,
         },
+        segThumb: { bg: thCs.backgroundColor, height: thCs.height, radius: thCs.borderTopLeftRadius, shadow: thCs.boxShadow, lv: thCs.getPropertyValue('--lv').trim() },
         segActive: { bg: bAct.backgroundColor, color: bAct.color, weight: bAct.fontWeight, height: bAct.height, radius: bAct.borderTopLeftRadius, fontSize: bAct.fontSize, shadow: bAct.boxShadow },
         segInactive: { bg: bInact.backgroundColor, color: bInact.color, height: bInact.height },
         segDisabled: { opacity: bDis.opacity, cursor: bDis.cursor },
@@ -2000,9 +2010,13 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(d.segActive.fontSize, '11.5px');
   assert.equal(d.segActive.weight, '500');
   assert.equal(d.segActive.shadow, 'none');
-  // Active segment fill must be neutral (NOT accent orange/coral!)
-  assert.notDeepEqual(toRgb(d.segActive.bg), [224, 138, 95], 'Active segment must NOT use accent fill');
-  assert.ok(toAlpha(d.segActive.bg) > toAlpha(d.segGroup.bg), 'Active segment must be visibly brighter than outer track in dark mode');
+  // Active button background is transparent (provided by independent .ces-seg-thumb)
+  assert.equal(toAlpha(d.segActive.bg), 0, 'Active segment button must not paint its own background (provided by .ces-seg-thumb)');
+  assert.equal(d.segThumb.height, '24px');
+  assert.equal(d.segThumb.radius, '6px');
+  assert.equal(d.segThumb.lv, '.67');
+  assert.ok(toAlpha(d.segThumb.bg) > toAlpha(d.segGroup.bg), 'Active thumb must be visibly brighter than outer track in dark mode');
+  assert.notEqual(d.segThumb.shadow, 'none', 'Active thumb must render 3-layer effort glow in dark mode');
   assert.equal(toAlpha(d.segInactive.bg), 0, 'Inactive segment must have transparent background');
   assert.equal(d.segDisabled.cursor, 'not-allowed');
   assert.equal(d.sep.height, '1px');
@@ -2101,8 +2115,9 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(l.panel.padding, '6px');
   assert.ok(l.panel.shadow.includes('rgba(0, 0, 0, 0.12)'), `Light popover shadow must be neutral --ag-ui-shadow-pop, got ${l.panel.shadow}`);
   assert.ok(toAlpha(l.segGroup.bg) > 0 && toAlpha(l.segGroup.bg) <= 0.06, `Light segmented track alpha should be ~0.04, got ${l.segGroup.bg}`);
-  assert.ok(toAlpha(l.segActive.bg) > toAlpha(l.segGroup.bg), 'Light active segment must be darker than outer track');
-  assert.notDeepEqual(toRgb(l.segActive.bg), [194, 96, 58], 'Light active segment must NOT use accent fill');
+  assert.equal(toAlpha(l.segActive.bg), 0, 'Light active segment button must stay transparent (provided by .ces-seg-thumb)');
+  assert.deepEqual(toRgb(l.segThumb.bg), [255, 255, 255], 'Light active thumb background must be #FFFFFF');
+  assert.notEqual(l.segThumb.shadow, 'none', 'Light active thumb must render attenuated 3-layer effort glow');
   assert.deepEqual(toRgb(l.rowSel.checkColor), [194, 96, 58], 'Light Claude selected row host check must be #C2603A');
   assert.deepEqual(toRgb(l.rowFallback.afterBg), [194, 96, 58], 'Light Claude fallback ::after check must be #C2603A');
   assert.equal(l.dot.display, 'none', 'Trigger .ag-cs-model-glyph dot must not render in light theme');
@@ -2110,4 +2125,627 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(l.dot.rectHeight, 0, 'Light trigger .ag-cs-model-glyph dot must have 0 rendered height');
   assert.deepEqual(toRgb(res.lightDeepseekAccent), [79, 91, 213], 'Light DeepSeek --ag-ui-accent must stay #4F5BD5');
   assert.deepEqual(toRgb(l.paneAccentColor), [46, 139, 98], 'Light per-pane OpenAI --ag-ui-accent must stay #2E8B62');
+});
+
+test('Codex model-row carry-over mapping, single commit + menu close, Orchestrator keep-open, fixed pass-through, and out-of-range fallback', () => {
+  const storage = new Map();
+  const env = createMiniDom({ lang: 'zh-CN', storage });
+
+  const OPT = {
+    orch: { label: 'Orchestrator (Opus 5.5)', modelId: 'orch', value: 10 },
+    opusAuto: { label: 'Claude Opus 5.5 (Auto)', modelId: 'opus-auto', value: 20 },
+    opusLow: { label: 'Claude Opus 5.5 (Low)', modelId: 'opus-low', value: 21 },
+    opusMed: { label: 'Claude Opus 5.5 (Medium)', modelId: 'opus-med', value: 22 },
+    opusHigh: { label: 'Claude Opus 5.5 (High)', modelId: 'opus-high', value: 23 },
+    opusMax: { label: 'Claude Opus 5.5 (Max)', modelId: 'opus-max', value: 24 },
+    neonOff: { label: 'Gemini 4 Neon (Off)', modelId: 'neon-off', value: 30 },
+    neonLow: { label: 'Gemini 4 Neon (Low)', modelId: 'neon-low', value: 31 },
+    neonMed: { label: 'Gemini 4 Neon (Medium)', modelId: 'neon-med', value: 32 },
+    neonHigh: { label: 'Gemini 4 Neon (High)', modelId: 'neon-high', value: 33 },
+    neonXHigh: { label: 'Gemini 4 Neon (XHigh)', modelId: 'neon-xh', value: 34 },
+    flashMin: { label: 'Gemini 3.8 Flash (Minimal)', modelId: 'flash-min', value: 40 },
+    flashMed: { label: 'Gemini 3.8 Flash (Medium)', modelId: 'flash-med', value: 41 },
+    flashHigh: { label: 'Gemini 3.8 Flash (High)', modelId: 'flash-high', value: 42 },
+    carbMed: { label: 'Gemini 4 Carbon (Medium)', modelId: 'carb-med', value: 50 },
+    carbHigh: { label: 'Gemini 4 Carbon (High)', modelId: 'carb-high', value: 51 },
+    pairLow: { label: 'Pair Model (Low)', modelId: 'pair-low', value: 60 },
+    pairHigh: { label: 'Pair Model (High)', modelId: 'pair-high', value: 61 },
+    lowMedLow: { label: 'LowMed Model (Low)', modelId: 'lm-low', value: 70 },
+    lowMedMed: { label: 'LowMed Model (Medium)', modelId: 'lm-med', value: 71 },
+    fixedOnly: { label: 'Fixed Only Model', modelId: 'fixed-only', value: 80 },
+  };
+
+  const effortIndex = new Map([
+    ['Claude Opus 5.5', new Map([['auto', OPT.opusAuto], ['low', OPT.opusLow], ['medium', OPT.opusMed], ['high', OPT.opusHigh], ['max', OPT.opusMax]])],
+    ['Gemini 4 Neon', new Map([['off', OPT.neonOff], ['low', OPT.neonLow], ['medium', OPT.neonMed], ['high', OPT.neonHigh], ['xhigh', OPT.neonXHigh]])],
+    ['Gemini 3.8 Flash', new Map([['minimal', OPT.flashMin], ['medium', OPT.flashMed], ['high', OPT.flashHigh]])],
+    ['Gemini 4 Carbon', new Map([['medium', OPT.carbMed], ['high', OPT.carbHigh]])],
+    ['Pair Model', new Map([['low', OPT.pairLow], ['high', OPT.pairHigh]])],
+    ['LowMed Model', new Map([['low', OPT.lowMedLow], ['medium', OPT.lowMedMed]])],
+  ]);
+  const modelOptions = Object.values(OPT);
+
+  let selectedModel = OPT.opusMax;
+  let openState = true;
+  const setIsOpenCalls = [];
+  const commitCalls = [];
+  const orchPick = { model: OPT.opusHigh.value, select(v) { orchPick.model = v === 0 ? OPT.opusHigh.value : v; } };
+
+  const makeFiber = () => ({
+    memoizedProps: {
+      value: {
+        effortIndex,
+        modelOptions,
+        get selectedModel() { return selectedModel; },
+        orchestratorPlanners: [OPT.opusAuto, OPT.opusLow, OPT.opusMed, OPT.opusHigh, OPT.opusMax],
+        orchestratorPlannerIndex: effortIndex,
+        orchestratorDefaultPlanner: OPT.opusHigh,
+        orchestratorPick: orchPick,
+      },
+    },
+    return: {
+      memoizedProps: {
+        modelOptions,
+        get selectedModel() { return selectedModel; },
+        get open() { return openState; },
+        setIsOpen(next) { openState = Boolean(next); setIsOpenCalls.push(Boolean(next)); },
+        setSelectedModel(opt) { selectedModel = opt; openState = false; },
+      },
+      return: {
+        memoizedProps: { conversationId: 'conv-codex', placement: 'top-start' },
+        return: {
+          memoizedProps: {
+            value: {
+              setModelConfigByLabelForConversation(label, cid, keepOpen) {
+                commitCalls.push({ label, cid, keepOpen });
+                const hit = modelOptions.find((o) => o.label === label);
+                if (hit) selectedModel = hit;
+              },
+            },
+          },
+          return: null,
+        },
+      },
+    },
+  });
+
+  const panel = new env.MiniEl('div', { 'data-testid': 'model-selector-panel', role: 'menu' });
+  const addGroupRow = (base, eff) => {
+    const r = new env.MiniEl('div', { role: 'menuitem' });
+    const g = new env.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': base }, base);
+    const s = new env.MiniEl('span', {}, eff);
+    r.appendChild(g);
+    r.appendChild(s);
+    panel.appendChild(r);
+    return r;
+  };
+  const orchRow = new env.MiniEl('div', { role: 'menuitem', 'data-testid': 'model-selector-orchestrator' }, 'Orchestrator');
+  panel.appendChild(orchRow);
+  const opusRow = addGroupRow('Claude Opus 5.5', 'Max');
+  const neonRow = addGroupRow('Gemini 4 Neon', 'High');
+  const flashRow = addGroupRow('Gemini 3.8 Flash', 'Medium');
+  const carbRow = addGroupRow('Gemini 4 Carbon', 'Medium');
+  const pairRow = addGroupRow('Pair Model', 'High');
+  const lowMedRow = addGroupRow('LowMed Model', 'Medium');
+  const fixedRow = new env.MiniEl('div', { role: 'menuitem', 'data-testid': 'model-selector-item', 'data-model-label': 'Fixed Only Model' }, 'Fixed Only Model');
+  let nativeFixedClicks = 0;
+  fixedRow.addEventListener('click', () => {
+    nativeFixedClicks += 1;
+    selectedModel = OPT.fixedOnly;
+    openState = false;
+  });
+  panel.appendChild(fixedRow);
+  panel.__reactFiber$test = makeFiber();
+  env.body.appendChild(panel);
+
+  const obs = upstreamClient.installAntigravityObserver({
+    document: env.doc,
+    window: env.win,
+    MutationObserver: env.win.MutationObserver,
+  });
+
+  // 1) Opus (Max) -> click Neon: carries over Max -> XHigh in 1 single commit, updates effortMemory, closes menu
+  commitCalls.length = 0;
+  setIsOpenCalls.length = 0;
+  openState = true;
+  neonRow.click();
+  assert.equal(commitCalls.length, 1, 'Model row click must issue exactly 1 commit');
+  assert.deepEqual(commitCalls[0], { label: 'Gemini 4 Neon (XHigh)', cid: 'conv-codex', keepOpen: false });
+  assert.equal(openState, false, 'Clicking a normal model row must close the menu');
+  assert.deepEqual(setIsOpenCalls, [false]);
+  assert.equal(JSON.parse(storage.get('ag.prism.effortMemory.v1')).models['Gemini 4 Neon'], 'xhigh');
+
+  // 2) Opus (Low) -> click Flash (no low, has minimal): carries over Low -> Minimal in 1 commit & closes
+  openState = true;
+  selectedModel = OPT.opusLow;
+  obs.rescan();
+  commitCalls.length = 0;
+  flashRow.click();
+  assert.equal(commitCalls.length, 1);
+  assert.equal(commitCalls[0].label, 'Gemini 3.8 Flash (Minimal)');
+  assert.equal(commitCalls[0].keepOpen, false);
+  assert.equal(openState, false);
+
+  // 3) Opus (Auto) -> click Neon (no auto, effortMemory has xhigh): falls back to effortMemory xhigh in 1 commit
+  openState = true;
+  selectedModel = OPT.opusAuto;
+  obs.rescan();
+  commitCalls.length = 0;
+  neonRow.click();
+  assert.equal(commitCalls.length, 1);
+  assert.equal(commitCalls[0].label, 'Gemini 4 Neon (XHigh)');
+  assert.equal(openState, false);
+
+  // 4) Opus (Auto) -> click Carbon (no auto, no effortMemory): falls back to host default Medium in 1 commit
+  openState = true;
+  selectedModel = OPT.opusAuto;
+  obs.rescan();
+  commitCalls.length = 0;
+  carbRow.click();
+  assert.equal(commitCalls.length, 1);
+  assert.equal(commitCalls[0].label, 'Gemini 4 Carbon (Medium)');
+  assert.equal(openState, false);
+
+  // 5) Carbon (Medium) -> click Pair Model ([low, high], no medium): nearest supported tier (Low) in 1 commit
+  openState = true;
+  selectedModel = OPT.carbMed;
+  obs.rescan();
+  commitCalls.length = 0;
+  pairRow.click();
+  assert.equal(commitCalls.length, 1);
+  assert.equal(commitCalls[0].label, 'Pair Model (Low)');
+  assert.equal(openState, false);
+
+  // 6) Carbon (High) -> click LowMed Model ([low, medium], no high): nearest supported tier (Medium) in 1 commit
+  openState = true;
+  selectedModel = OPT.carbHigh;
+  obs.rescan();
+  commitCalls.length = 0;
+  lowMedRow.click();
+  assert.equal(commitCalls.length, 1);
+  assert.equal(commitCalls[0].label, 'LowMed Model (Medium)');
+  assert.equal(openState, false);
+
+  // 7) Neon (Off, out of 5 slots -> no active segment) -> click Opus: falls back to Opus effortMemory (max)
+  openState = true;
+  selectedModel = OPT.opusMax;
+  obs.rescan(); // record Opus -> max in effortMemory
+  selectedModel = OPT.neonOff;
+  obs.rescan();
+  assert.equal(panel.querySelector('.ces-seg-thumb').hidden, true, 'Out-of-5-slot Off must hide thumb');
+  commitCalls.length = 0;
+  opusRow.click();
+  assert.equal(commitCalls.length, 1);
+  assert.equal(commitCalls[0].label, 'Claude Opus 5.5 (Max)');
+  assert.equal(openState, false);
+
+  // 8) Fixed-only model row passes straight through without hijacking (0 _commitAgOpt calls, native handler switches & closes)
+  openState = true;
+  commitCalls.length = 0;
+  fixedRow.click();
+  assert.equal(commitCalls.length, 0, 'Fixed-only model row must pass through to host directly');
+  assert.equal(nativeFixedClicks, 1);
+  assert.equal(selectedModel, OPT.fixedOnly);
+  assert.equal(openState, false);
+
+  // 9) Orchestrator row keeps menu OPEN (keepOpen=true, does NOT call setIsOpen(false)) so L2 submenu stays accessible
+  openState = true;
+  commitCalls.length = 0;
+  setIsOpenCalls.length = 0;
+  orchRow.click();
+  assert.equal(commitCalls.length, 1);
+  assert.equal(commitCalls[0].label, 'Orchestrator (Opus 5.5)');
+  assert.equal(commitCalls[0].keepOpen, true, 'Orchestrator row click must preserve keepOpen=true');
+  assert.equal(openState, true, 'Orchestrator row click must NOT close menu');
+  assert.equal(setIsOpenCalls.includes(false), false);
+
+  obs.stop();
+});
+
+test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, user-only one-shot sweep, 0 idle rAF, reduced-motion, keyboard skip, carry-over single commit, Orchestrator keep-open, and out-of-range/fixed states', async (t) => {
+  const chromeBin = findChromiumBinary();
+  if (!chromeBin) {
+    const reason = 'No Chromium/Chrome/Edge binary found';
+    if (shouldRequireBrowser()) assert.fail(`${reason}; refusing to skip under CI/PRISM_REQUIRE_BROWSER=1`);
+    t.skip(reason);
+    return;
+  }
+
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const effortCoreSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'effort-core.js'), 'utf8');
+  const upstreamClientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
+
+  // Static CSS gates on new sliding-thumb & sweep rules: zero infinite, valid minifyCss output
+  const segLines = css.split('\n').filter((l) => l.includes('ces-seg-'));
+  assert.ok(segLines.length >= 10, 'style.css must define sliding thumb and sweep rules');
+  assert.equal(segLines.some((l) => /\binfinite\b/i.test(l)), false, 'New segmented thumb/sweep CSS must contain zero infinite animations');
+  const minCss = cdp.minifyCss(css);
+  assert.ok(minCss.includes('calc((100% - 12px) / 5)'), 'minifyCss must preserve calc spaces for thumb width');
+  assert.ok(minCss.includes('translateX(calc(var(--ces-seg-i,0) * (100% + 2px)))'), 'minifyCss must preserve calc spaces for thumb translateX');
+  assert.ok(minCss.includes('@keyframes ces-seg-sweep{'), 'minifyCss must preserve @keyframes ces-seg-sweep');
+
+  const evalScript = `(async () => {
+    window.__agCodexEffortSliderDisableAutoBoot = true;
+    const style = document.createElement('style');
+    style.textContent = ${JSON.stringify(css)};
+    document.head.appendChild(style);
+
+    const html = document.documentElement;
+    html.setAttribute('data-ag-cs-style', '1');
+    html.setAttribute('data-ag-cs-palette', 'obsidian');
+    html.setAttribute('data-ag-cs-theme', 'dark');
+    html.setAttribute('data-ag-cs-model-camp', 'gemini');
+    html.setAttribute('data-ag-cs-lang', 'zh-CN');
+
+    // Load real effort-core.js and upstream-client.js in browser context
+    (0, eval)(${JSON.stringify(effortCoreSrc)});
+    (0, eval)(${JSON.stringify(upstreamClientSrc)});
+
+    // Instrument rAF to verify 0 idle rAF calls
+    let rafCalls = 0;
+    const origRaf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (cb) => { rafCalls += 1; return origRaf(cb); };
+
+    const OPT = {
+      orch: { label: 'Orchestrator (Opus 5.5)', modelId: 'orch', value: 10 },
+      opusAuto: { label: 'Claude Opus 5.5 (Auto)', modelId: 'opus-auto', value: 20 },
+      opusLow: { label: 'Claude Opus 5.5 (Low)', modelId: 'opus-low', value: 21 },
+      opusMed: { label: 'Claude Opus 5.5 (Medium)', modelId: 'opus-med', value: 22 },
+      opusHigh: { label: 'Claude Opus 5.5 (High)', modelId: 'opus-high', value: 23 },
+      opusMax: { label: 'Claude Opus 5.5 (Max)', modelId: 'opus-max', value: 24 },
+      neonOff: { label: 'Gemini 4 Neon (Off)', modelId: 'neon-off', value: 30 },
+      neonLow: { label: 'Gemini 4 Neon (Low)', modelId: 'neon-low', value: 31 },
+      neonMed: { label: 'Gemini 4 Neon (Medium)', modelId: 'neon-med', value: 32 },
+      neonHigh: { label: 'Gemini 4 Neon (High)', modelId: 'neon-high', value: 33 },
+      neonXHigh: { label: 'Gemini 4 Neon (XHigh)', modelId: 'neon-xh', value: 34 },
+      skipLow: { label: 'Skip Model (Low)', modelId: 'skip-low', value: 40 },
+      skipHigh: { label: 'Skip Model (High)', modelId: 'skip-high', value: 41 },
+      skipMax: { label: 'Skip Model (Max)', modelId: 'skip-max', value: 42 },
+      fixedOnly: { label: 'Fixed Only Model', modelId: 'fixed-only', value: 50 },
+    };
+    const effortIndex = new Map([
+      ['Claude Opus 5.5', new Map([['auto', OPT.opusAuto], ['low', OPT.opusLow], ['medium', OPT.opusMed], ['high', OPT.opusHigh], ['max', OPT.opusMax]])],
+      ['Gemini 4 Neon', new Map([['off', OPT.neonOff], ['low', OPT.neonLow], ['medium', OPT.neonMed], ['high', OPT.neonHigh], ['xhigh', OPT.neonXHigh]])],
+      ['Skip Model', new Map([['low', OPT.skipLow], ['high', OPT.skipHigh], ['max', OPT.skipMax]])],
+    ]);
+    const modelOptions = Object.values(OPT);
+
+    let selectedModel = OPT.opusHigh;
+    let openState = true;
+    const commitCalls = [];
+    const orchPick = { model: OPT.opusHigh.value, select(v) { orchPick.model = v === 0 ? OPT.opusHigh.value : v; } };
+
+    const makeFiber = () => ({
+      memoizedProps: {
+        value: {
+          effortIndex,
+          modelOptions,
+          get selectedModel() { return selectedModel; },
+          orchestratorPlanners: [OPT.opusAuto, OPT.opusLow, OPT.opusMed, OPT.opusHigh, OPT.opusMax],
+          orchestratorPlannerIndex: effortIndex,
+          orchestratorDefaultPlanner: OPT.opusHigh,
+          orchestratorPick: orchPick,
+        },
+      },
+      return: {
+        memoizedProps: {
+          modelOptions,
+          get selectedModel() { return selectedModel; },
+          get open() { return openState; },
+          setIsOpen(next) { openState = Boolean(next); },
+          setSelectedModel(opt) { selectedModel = opt; openState = false; },
+        },
+        return: {
+          memoizedProps: { conversationId: 'conv-e2e', placement: 'top-start' },
+          return: {
+            memoizedProps: {
+              value: {
+                setModelConfigByLabelForConversation(label, cid, keepOpen) {
+                  commitCalls.push({ label, cid, keepOpen });
+                  const hit = modelOptions.find((o) => o.label === label);
+                  if (hit) selectedModel = hit;
+                },
+              },
+            },
+            return: null,
+          },
+        },
+      },
+    });
+
+    const panel = document.createElement('div');
+    panel.setAttribute('data-testid', 'model-selector-panel');
+    panel.setAttribute('role', 'menu');
+    panel.style.width = '316px';
+    const listWrap = document.createElement('div');
+    const orchRow = document.createElement('div');
+    orchRow.setAttribute('role', 'menuitem');
+    orchRow.setAttribute('data-testid', 'model-selector-orchestrator');
+    orchRow.textContent = 'Orchestrator';
+    const mkRow = (base, eff) => {
+      const r = document.createElement('div');
+      r.setAttribute('role', 'menuitem');
+      const g = document.createElement('span');
+      g.setAttribute('data-testid', 'model-selector-effort-group');
+      g.setAttribute('data-model-base', base);
+      g.textContent = base;
+      const s = document.createElement('span');
+      s.textContent = eff;
+      r.append(g, s);
+      return r;
+    };
+    const opusRow = mkRow('Claude Opus 5.5', 'High');
+    const neonRow = mkRow('Gemini 4 Neon', 'High');
+    listWrap.append(orchRow, opusRow, neonRow);
+    panel.appendChild(listWrap);
+    panel.__reactFiber$e2e = makeFiber();
+    document.body.appendChild(panel);
+
+    const obs = window.AntigravityCodexEffortSlider.installAntigravityObserver({
+      document,
+      window,
+    });
+
+    const group = panel.querySelector('.ces-seg-group');
+    const thumb = panel.querySelector('.ces-seg-thumb');
+    const btns = [...panel.querySelectorAll('.ces-seg-btn')];
+    const valEl = panel.querySelector('.ces-ag-effort-value');
+
+    // 1) Initial mount: direct position at slot 3 (high), no sweep, idle 0 rAF
+    const openSweeping = thumb.classList.contains('is-sweeping');
+    const openThumbLeft = thumb.getBoundingClientRect().left;
+    const openBtn3Left = btns[3].getBoundingClientRect().left;
+    const openRole = group.getAttribute('role');
+    const openBtnRoles = btns.map((b) => b.getAttribute('role'));
+
+    await new Promise((r) => setTimeout(r, 120));
+    const idleRafCount = rafCalls;
+
+    // 2) External host sync must NOT sweep
+    selectedModel = OPT.opusMed;
+    obs.rescan();
+    const extSyncSweeping = thumb.classList.contains('is-sweeping');
+
+    // 3) User click triggers one-shot sweep (iteration 1) and animationend removes class
+    const animEndPromise = new Promise((resolve) => {
+      const t = setTimeout(() => resolve({ timedOut: true }), 1800);
+      thumb.addEventListener('animationend', (ev) => {
+        clearTimeout(t);
+        resolve({ timedOut: false, animationName: ev.animationName, pseudoElement: ev.pseudoElement });
+      }, { once: true });
+    });
+    btns[4].click(); // switch to Max (index 4)
+    const afterClickSweeping = thumb.classList.contains('is-sweeping');
+    const sweepAfterCs = getComputedStyle(thumb, '::after');
+    const sweepAnimMeta = {
+      name: sweepAfterCs.animationName,
+      duration: sweepAfterCs.animationDuration,
+      iter: sweepAfterCs.animationIterationCount,
+    };
+    const animEndRes = await animEndPromise;
+    const afterEndSweeping = thumb.classList.contains('is-sweeping');
+    const rafAfterSweep = rafCalls;
+
+    // 4) Measure thumb position & --lv & boxShadow across all 5 slots (dark & light)
+    const snapStyle = document.createElement('style');
+    snapStyle.textContent = '.ces-seg-thumb{transition:none !important;}';
+    document.head.appendChild(snapStyle);
+    const slotIds = ['auto', 'low', 'medium', 'high', 'max'];
+    const slotOpts = [OPT.opusAuto, OPT.opusLow, OPT.opusMed, OPT.opusHigh, OPT.opusMax];
+    const measureSlots = (theme, camp) => {
+      html.setAttribute('data-ag-cs-theme', theme);
+      html.setAttribute('data-ag-cs-model-camp', camp);
+      return slotIds.map((id, idx) => {
+        selectedModel = slotOpts[idx];
+        obs.rescan();
+        const tRect = thumb.getBoundingClientRect();
+        const bRect = btns[idx].getBoundingClientRect();
+        const cs = getComputedStyle(thumb);
+        return {
+          id,
+          leftDiff: Math.abs(tRect.left - bRect.left),
+          widthDiff: Math.abs(tRect.width - bRect.width),
+          height: Math.round(tRect.height),
+          lv: Number(cs.getPropertyValue('--lv').trim()),
+          bg: cs.backgroundColor,
+          shadow: cs.boxShadow,
+        };
+      });
+    };
+    const darkSlots = measureSlots('dark', 'gemini');
+    const lightSlots = measureSlots('light', 'gemini');
+    snapStyle.remove();
+    html.setAttribute('data-ag-cs-theme', 'dark');
+
+    // 5) Keyboard arrows skip disabled slots (Skip Model has low, high, max; auto & medium disabled)
+    selectedModel = OPT.skipLow;
+    obs.rescan();
+    btns[1].focus();
+    group.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    const afterRightSlot = group.getAttribute('data-ces-active-slot');
+    const afterRightFocus = document.activeElement?.getAttribute('data-ces-slot');
+    group.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+    const afterLeftSlot = group.getAttribute('data-ces-active-slot');
+    group.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+    const afterEndSlot = group.getAttribute('data-ces-active-slot');
+    group.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+    const afterHomeSlot = group.getAttribute('data-ces-active-slot');
+
+    // 6) Model-row click carries over effort in 1 commit & closes menu; Orchestrator keeps menu open
+    selectedModel = OPT.opusMax;
+    obs.rescan();
+    openState = true;
+    commitCalls.length = 0;
+    neonRow.click();
+    const afterModelClick = {
+      commits: commitCalls.slice(),
+      openState,
+      selectedLabel: selectedModel.label,
+    };
+
+    openState = true;
+    commitCalls.length = 0;
+    orchRow.click();
+    const afterOrchClick = {
+      commits: commitCalls.slice(),
+      openState,
+      selectedLabel: selectedModel.label,
+    };
+
+    // 7) Out-of-5-slots (Off) hides thumb & shows faithful label; fixed-only disables group & hides thumb
+    selectedModel = OPT.neonOff;
+    obs.rescan();
+    const offState = {
+      thumbHidden: thumb.hidden,
+      thumbDisplay: getComputedStyle(thumb).display,
+      valText: valEl.textContent,
+      checkedCount: btns.filter((b) => b.getAttribute('aria-checked') === 'true').length,
+    };
+
+    selectedModel = OPT.fixedOnly;
+    obs.rescan();
+    const fixedState = {
+      groupDisabled: group.getAttribute('aria-disabled'),
+      groupLocked: group.getAttribute('data-ces-locked'),
+      allBtnsDisabled: btns.every((b) => b.disabled && b.getAttribute('aria-disabled') === 'true'),
+      thumbHidden: thumb.hidden,
+      thumbDisplay: getComputedStyle(thumb).display,
+      valText: valEl.textContent,
+    };
+
+    // Prepare for CDP prefers-reduced-motion check
+    selectedModel = OPT.opusMed;
+    obs.rescan();
+    window.__testCtx = { group, thumb, btns };
+
+    return {
+      openSweeping,
+      openLeftDiff: Math.abs(openThumbLeft - openBtn3Left),
+      openRole,
+      openBtnRoles,
+      idleRafCount,
+      extSyncSweeping,
+      afterClickSweeping,
+      sweepAnimMeta,
+      animEndRes,
+      afterEndSweeping,
+      rafAfterSweep,
+      darkSlots,
+      lightSlots,
+      kbd: { afterRightSlot, afterRightFocus, afterLeftSlot, afterEndSlot, afterHomeSlot },
+      afterModelClick,
+      afterOrchClick,
+      offState,
+      fixedState,
+    };
+  })()`;
+
+  const res = await runInHeadlessChromium(evalScript, chromeBin, {
+    onCdp: async (send, evalVal) => {
+      await send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+      });
+      const reducedEval = await send('Runtime.evaluate', {
+        expression: `(() => {
+          const { thumb, btns } = window.__testCtx;
+          const beforeCs = getComputedStyle(thumb);
+          const transitionDuration = beforeCs.transitionDuration;
+          btns[3].click();
+          const sweepingAfterClick = thumb.classList.contains('is-sweeping');
+          const afterAnim = getComputedStyle(thumb, '::after').animationName;
+          const staticGlowShadow = getComputedStyle(thumb).boxShadow;
+          const leftDiff = Math.abs(thumb.getBoundingClientRect().left - btns[3].getBoundingClientRect().left);
+          return { transitionDuration, sweepingAfterClick, afterAnim, staticGlowShadow, leftDiff };
+        })()`,
+        returnByValue: true,
+      });
+      await send('Emulation.setEmulatedMedia', { features: [] });
+      return { ...evalVal, reducedMotion: reducedEval.result?.value };
+    },
+  });
+
+  // 1) Initial open position & ARIA radiogroup
+  assert.equal(res.openSweeping, false, 'Opening menu must NOT trigger sweep');
+  assert.ok(res.openLeftDiff <= 1, `Opening menu must place thumb directly at active slot on frame 1 (diff=${res.openLeftDiff}px)`);
+  assert.equal(res.openRole, 'radiogroup');
+  assert.deepEqual(res.openBtnRoles, ['radio', 'radio', 'radio', 'radio', 'radio']);
+  assert.equal(res.idleRafCount, 0, 'Idle segmented control must schedule 0 rAF calls');
+
+  // 2) External sync & user-initiated one-shot sweep
+  assert.equal(res.extSyncSweeping, false, 'External host sync must NOT trigger sweep');
+  assert.equal(res.afterClickSweeping, true, 'User click must add is-sweeping class');
+  assert.equal(res.sweepAnimMeta.name, 'ces-seg-sweep');
+  assert.equal(res.sweepAnimMeta.duration, '0.7s');
+  assert.equal(res.sweepAnimMeta.iter, '1');
+  assert.equal(res.animEndRes.timedOut, false, 'Sweep animationend must fire in Chromium');
+  assert.equal(res.afterEndSweeping, false, 'is-sweeping class must be removed on animationend');
+  assert.equal(res.rafAfterSweep, 0, 'Sweep must use pure CSS with 0 JS rAF calls');
+
+  // 3) All 5 slot positions, --lv values, and monotonic dark/light glow alphas
+  const expectedLvs = [0, 0.15, 0.33, 0.67, 1];
+  const extractLayerAlphas = (shadowStr) => {
+    const matches = [...String(shadowStr).matchAll(/\/\s*([\d.]+)\)/g)].map((m) => Number(m[1]));
+    return matches;
+  };
+  for (let i = 0; i < 5; i++) {
+    const ds = res.darkSlots[i];
+    const ls = res.lightSlots[i];
+    assert.ok(ds.leftDiff <= 1, `Dark thumb left must match button ${ds.id} within 1px (got ${ds.leftDiff})`);
+    assert.ok(ds.widthDiff <= 1, `Dark thumb width must match button ${ds.id} within 1px (got ${ds.widthDiff})`);
+    assert.equal(ds.height, 24);
+    assert.equal(ds.lv, expectedLvs[i], `Dark --lv for ${ds.id} must be ${expectedLvs[i]}`);
+    assert.equal(ls.lv, expectedLvs[i], `Light --lv for ${ls.id} must be ${expectedLvs[i]}`);
+    assert.deepEqual(toRgb(ls.bg), [255, 255, 255], 'Light thumb background must be #fff');
+    assert.ok(Math.abs(toAlpha(ds.bg) - 0.12) < 0.01, `Dark thumb background must be rgba(255,255,255,.12), got ${ds.bg}`);
+
+    const dAlphas = extractLayerAlphas(ds.shadow);
+    const lAlphas = extractLayerAlphas(ls.shadow);
+    assert.equal(dAlphas.length, 2, `Dark shadow for ${ds.id} must have 2 color-mix accent layers, got ${ds.shadow}`);
+    assert.equal(lAlphas.length, 2, `Light shadow for ${ls.id} must have 2 color-mix accent layers, got ${ls.shadow}`);
+    assert.ok(Math.abs(lAlphas[0] / dAlphas[0] - 0.6) < 0.03, `Light layer 2 alpha must be ~0.6x dark (${lAlphas[0]} vs ${dAlphas[0]})`);
+    assert.ok(Math.abs(lAlphas[1] / dAlphas[1] - 0.6) < 0.03, `Light layer 3 alpha must be ~0.6x dark (${lAlphas[1]} vs ${dAlphas[1]})`);
+    if (i > 0) {
+      const prevD = extractLayerAlphas(res.darkSlots[i - 1].shadow);
+      const prevL = extractLayerAlphas(res.lightSlots[i - 1].shadow);
+      assert.ok(dAlphas[0] > prevD[0] && dAlphas[1] > prevD[1], `Dark glow alpha must increase from slot ${i - 1} to ${i}`);
+      assert.ok(lAlphas[0] > prevL[0] && lAlphas[1] > prevL[1], `Light glow alpha must increase from slot ${i - 1} to ${i}`);
+    }
+  }
+
+  // 4) prefers-reduced-motion: no transition, no sweep, static glow preserved
+  assert.equal(res.reducedMotion.transitionDuration, '0s', 'prefers-reduced-motion must disable thumb transition');
+  assert.equal(res.reducedMotion.sweepingAfterClick, false, 'prefers-reduced-motion must not trigger sweep class');
+  assert.equal(res.reducedMotion.afterAnim, 'none', 'prefers-reduced-motion must disable sweep animation');
+  assert.ok(res.reducedMotion.leftDiff <= 1, 'prefers-reduced-motion must snap thumb directly into target slot');
+  assert.ok(res.reducedMotion.staticGlowShadow && res.reducedMotion.staticGlowShadow !== 'none', 'prefers-reduced-motion must preserve static glow');
+
+  // 5) Keyboard skips disabled slots & moves focus
+  assert.equal(res.kbd.afterRightSlot, 'high', 'ArrowRight must skip disabled medium slot');
+  assert.equal(res.kbd.afterRightFocus, 'high', 'ArrowRight must move focus to newly active radio button');
+  assert.equal(res.kbd.afterLeftSlot, 'low', 'ArrowLeft must skip disabled medium slot');
+  assert.equal(res.kbd.afterEndSlot, 'max', 'End must jump to last enabled slot');
+  assert.equal(res.kbd.afterHomeSlot, 'low', 'Home must skip disabled auto slot');
+
+  // 6) Model-row carry-over single commit + close; Orchestrator stays open
+  assert.equal(res.afterModelClick.commits.length, 1, 'Model row click must commit exactly once');
+  assert.equal(res.afterModelClick.commits[0].label, 'Gemini 4 Neon (XHigh)');
+  assert.equal(res.afterModelClick.commits[0].keepOpen, false);
+  assert.equal(res.afterModelClick.openState, false, 'Normal model click must close menu');
+  assert.equal(res.afterOrchClick.commits.length, 1);
+  assert.equal(res.afterOrchClick.commits[0].label, 'Orchestrator (Opus 5.5)');
+  assert.equal(res.afterOrchClick.commits[0].keepOpen, true);
+  assert.equal(res.afterOrchClick.openState, true, 'Orchestrator click must keep menu open');
+
+  // 7) Out-of-5-slots and fixed-only states
+  assert.equal(res.offState.thumbHidden, true);
+  assert.equal(res.offState.thumbDisplay, 'none', 'Out-of-5-slots tier must hide thumb');
+  assert.equal(res.offState.valText, 'Off');
+  assert.equal(res.offState.checkedCount, 0);
+
+  assert.equal(res.fixedState.groupDisabled, 'true');
+  assert.equal(res.fixedState.groupLocked, 'true');
+  assert.equal(res.fixedState.allBtnsDisabled, true, 'Fixed-only model must disable all 5 buttons');
+  assert.equal(res.fixedState.thumbHidden, true);
+  assert.equal(res.fixedState.thumbDisplay, 'none', 'Fixed-only model must hide thumb');
+  assert.equal(res.fixedState.valText, '固定');
 });

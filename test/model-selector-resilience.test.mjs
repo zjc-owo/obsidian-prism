@@ -493,14 +493,16 @@ test('Scenario 1 (Jio / 普通会员): 3.8 Flash 4档(含Minimal)联动保活，
   assert.equal(env.html.getAttribute('data-ces-slider-ready'), '1', 'Valid ctx + open panel must set data-ces-slider-ready="1"');
   assert.ok(panel.querySelector('.ces-ag-section'), 'Must mount effort slider section');
 
-  // 1) 从 Claude Sonnet 4.6 (Thinking) 点击切换到 Gemini 3.8 Flash -> 拦截保持菜单常开，顶部分段联动 5 档（低/中/高启用，自动/极高禁用）
+  // 1) 从 Claude Sonnet 4.6 (Thinking) 点击切换到 Gemini 3.8 Flash -> 拦截单次提交并关闭菜单（Codex 交互），顶部分段联动 5 档（低/中/高启用，自动/极高禁用）
   const resSwitch = env.simulateNativeClick(flashRow.groupSpan, () => { isOpen = false; });
   assert.equal(resSwitch.pu._stopped, true);
   assert.equal(resSwitch.ck.defaultPrevented, true);
-  assert.equal(resSwitch.nativeCalled, false, 'Switching to a new tunable multi-effort model must keep menu open');
-  assert.equal(isOpen, true);
+  assert.equal(resSwitch.nativeCalled, false, 'Switching to a new tunable multi-effort model must intercept native click and commit once');
+  assert.equal(isOpen, false, 'Clicking a normal model row must close the menu after single mapped commit');
   assert.equal(committed.length, 1);
   assert.equal(committed[0].label, 'Gemini 3.8 Flash (Medium)');
+  assert.equal(committed[0].keepOpen, false);
+  isOpen = true;
   const segBtns = panel.querySelectorAll('.ces-seg-btn');
   assert.equal(segBtns.length, 5, 'Direction A segmented control must always show 5 slots');
   assert.equal(segBtns.filter((b) => b.getAttribute('aria-disabled') === 'false').length, 3, '3.8 Flash enables Low/Medium/High slots (Auto & Max disabled)');
@@ -601,13 +603,13 @@ test('Scenario 2 (Ultra 20x + v2.34.0): slug effortIndex + 无 eKa.Provider + �
   assert.equal(rOrch.ck.defaultPrevented, false);
   assert.equal(rOrch.nativeCalled, true);
 
-  // 点击新多档 Claude Opus 5.5 -> 降级走 unwrappedSetSelectedModel 并保持菜单常开
+  // 点击新多档 Claude Opus 5.5 -> 降级走 unwrappedSetSelectedModel 带档位单次提交并关闭菜单
   isOpen = true;
   const rOpus = env.simulateNativeClick(opusRow.groupSpan);
   assert.equal(rOpus.ck.defaultPrevented, true);
   assert.deepEqual(unwrappedCalls, ['Claude Opus 5.5 (Low)']);
   assert.equal(selectedModel.label, 'Claude Opus 5.5 (Low)');
-  assert.equal(isOpen, true);
+  assert.equal(isOpen, false);
 
   panel.remove();
   agObs.rescan();
@@ -653,7 +655,7 @@ test('Scenario 3 (Antigravity v2.33 旧版): 展示名键 + eKa.Provider 提交�
   const rOk = env.simulateNativeClick(cRow.groupSpan);
   assert.equal(rOk.ck.defaultPrevented, true);
   assert.equal(commits.length, 1);
-  assert.equal(commits[0].keepOpen, true);
+  assert.equal(commits[0].keepOpen, false);
 
   // 模拟提交失败 -> 切换到另一个未选中行时必须 Fail-Open 放行给原生点击
   shouldFailCommit = true;
@@ -911,16 +913,15 @@ test('Scenario 6 (Pro 会员矩阵): 含 Argon/Flash/Claude/GPT-OSS 与只含 Ar
   }
   assert.equal(commits.length, commitsBeforeDisabled, 'Disabled/restricted models must NEVER call _commitAgOpt');
 
-  // 3) 切到可调 Gemini 4 Argon 与 Gemini 3.8 Flash 正常联动并保持菜单常开
+  // 3) 切到可调 Gemini 4 Argon 与 Gemini 3.8 Flash 时带入当前分段档位（High）并单次提交
   isOpen = true;
   const rArg = env.simulateNativeClick(argonRow.groupSpan);
   assert.equal(rArg.ck.defaultPrevented, true);
-  assert.equal(selectedModel.label, 'Gemini 4 Argon (Medium)');
-  assert.equal(isOpen, true);
+  assert.equal(selectedModel.label, 'Gemini 4 Argon (High)');
 
   const rFlash = env.simulateNativeClick(flashRow.groupSpan);
   assert.equal(rFlash.ck.defaultPrevented, true);
-  assert.equal(selectedModel.label, 'Gemini 3.8 Flash (Low)');
+  assert.equal(selectedModel.label, 'Gemini 3.8 Flash (High)');
   const flashSegs = panel.querySelectorAll('.ces-seg-btn');
   assert.equal(flashSegs.length, 5);
   assert.equal(flashSegs.filter((b) => b.getAttribute('aria-disabled') === 'false').length, 2);
