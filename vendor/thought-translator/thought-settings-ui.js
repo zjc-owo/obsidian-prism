@@ -22,49 +22,49 @@
   ];
   const WB_DATA = {
     'zh-CN': [
-      'OpenAI 兼容主力渠道|自定义渠道|译文阅读视图|纯译文沉浸|译文+原文对照|润色文风预设|专业工程手稿|精炼核心要点|自定义提示词|在此输入仅保存在本机私密配置 (~/.gemini/config/) 的自定义系统提示词，绝不写入 Git 仓库…|OpenAI 兼容渠道预设|+ 新增渠道|删除当前|渠道名称|例如：主力网关 / 本地 Ollama|拉取模型列表|保存渠道配置|发送测试消息|清空缓存|密钥与自定义提示词以 0600 权限独立保存在本机 ~/.gemini/config/，脱敏回显，不进入公开 Git 仓库。|本地渠道可留空免密|本地免密|清除密钥|待保存清除|正在拉取上游模型列表…|拉取模型失败|正在保存配置…|保存失败（守护进程离线）|正在保存并发送测试消息…|测试连接失败|✓ 已清空双端转译缓存|✓ 已清空前端缓存|开启后点击展开英文思考块可见译文；本身已是目标语言的思考块自动保留原文；免费机翻在代理环境下会自动跟随系统代理。|Prism 后台服务未连接，请确认插件守护进程已启动。|自定义代理地址|自动检测|自定义|直连|留空自动检测环境变量与系统代理；支持 http://、https://、socks5://、socks5h://|已启用直连模式，将忽略环境变量与系统代理。|✓ 代理地址格式有效（保存后优先使用此代理，凭证自动脱敏）|✓ 已保存带认证代理（凭证已脱敏，清空或覆盖可修改）|✕ 代理地址无效：仅支持 http://、https://、socks5://、socks5h://（端口 1-65535，禁止换行或控制字符）|清除|「正在探索」工具摘要翻译|仅批量翻译探索/工具列表中的自然语言短句（默认关闭），自动保护文件名、路径、行号与退出码，关闭后立即无损还原原文。|已开启|已关闭',
+      'OpenAI 兼容主力渠道|自定义渠道|译文阅读视图|纯译文沉浸|双语左右对照|润色文风预设|专业工程手稿|精炼核心要点|自定义提示词|在此输入仅保存在本机私密配置 (~/.gemini/config/) 的自定义系统提示词，绝不写入 Git 仓库…|OpenAI 兼容渠道预设|+ 新增渠道|删除当前|渠道名称|例如：主力网关 / 本地 Ollama|拉取模型列表|保存渠道配置|发送测试消息|清空缓存|密钥与自定义提示词以 0600 权限独立保存在本机 ~/.gemini/config/，脱敏回显，不进入公开 Git 仓库。|本地渠道可留空免密|本地免密|清除密钥|待保存清除|正在拉取上游模型列表…|拉取模型失败|正在保存配置…|保存失败（守护进程离线）|正在保存并发送测试消息…|测试连接失败|✓ 已清空双端转译缓存|✓ 已清空前端缓存|开启后点击展开英文思考块可见译文；本身已是目标语言的思考块自动保留原文；免费机翻在代理环境下会自动跟随系统代理。|Prism 后台服务未连接，请确认插件守护进程已启动。|自定义代理地址|自动检测|自定义|直连|留空自动检测环境变量与系统代理；支持 http://、https://、socks5://、socks5h://|已启用直连模式，将忽略环境变量与系统代理。|✓ 代理地址格式有效（保存后优先使用此代理，凭证自动脱敏）|✓ 已保存带认证代理（凭证已脱敏，清空或覆盖可修改）|✕ 代理地址无效：仅支持 http://、https://、socks5://、socks5h://（端口 1-65535，禁止换行或控制字符）|清除|「正在探索」工具摘要翻译|仅批量翻译探索/工具列表中的自然语言短句（默认关闭），自动保护文件名、路径、行号与退出码，关闭后立即无损还原原文。|已开启|已关闭',
       ['已保存 {0}（留空保持不变）', '缓存 {0} 条', '前端缓存 {0} 条 / 磁盘缓存 {1} 条', '▾ 从已拉取的 {0} 个上游模型中快速选择…', '✓ 成功拉取 {0} 个模型 · {1}ms', '✓ 已保存（{0} · {1}）', '✓ 连通正常 · {0}ms · {1} 回复: 「{2}」'],
       '渠道',
       '未设模型',
     ],
     'zh-TW': [
-      'OpenAI 相容主力管道|自訂管道|譯文閱讀視圖|純譯文沉浸|譯文+原文對照|潤飾文風預設|專業工程手稿|精煉核心要點|自訂提示詞|在此輸入僅儲存在本機私密設定 (~/.gemini/config/) 的自訂系統提示詞，絕不寫入 Git 儲存庫…|OpenAI 相容管道預設|+ 新增管道|刪除目前|管道名稱|例如：主力閘道 / 本機 Ollama|擷取模型清單|儲存管道設定|傳送測試訊息|清除快取|金鑰與自訂提示詞以 0600 權限獨立儲存在本機 ~/.gemini/config/，遮罩回顯，不進入公開 Git 儲存庫。|本機管道可留空免密|本機免密|清除金鑰|待儲存清除|正在擷取上游模型清單…|擷取模型失敗|正在儲存設定…|儲存失敗（守護行程離線）|正在儲存並傳送測試訊息…|測試連線失敗|✓ 已清除雙端轉譯快取|✓ 已清除前端快取|開啟後點擊展開英文思考區塊即可見譯文；本身已是目標語言的思考區塊自動保留原文；免費機翻在代理環境下會自動跟隨系統代理。|Prism 背景服務未連線，請確認外掛守護行程已啟動。|自訂代理位址|自動偵測|自訂|直連|留空自動偵測環境變數與系統代理；支援 http://、https://、socks5://、socks5h://|已啟用直連模式，將略過環境變數與系統代理。|✓ 代理位址格式有效（儲存後優先使用此代理，憑證自動遮罩）|✓ 已儲存含驗證代理（憑證已遮罩，清空或覆寫可修改）|✕ 代理位址無效：僅支援 http://、https://、socks5://、socks5h://（連接埠 1-65535，禁止換行或控制字元）|清除|「正在探索」工具摘要翻譯|僅批次翻譯探索/工具清單中的自然語言短句（預設關閉），自動保護檔名、路徑、行號與結束碼，關閉後立即無損還原原文。|已開啟|已關閉',
+      'OpenAI 相容主力管道|自訂管道|譯文閱讀視圖|純譯文沉浸|雙語左右對照|潤飾文風預設|專業工程手稿|精煉核心要點|自訂提示詞|在此輸入僅儲存在本機私密設定 (~/.gemini/config/) 的自訂系統提示詞，絕不寫入 Git 儲存庫…|OpenAI 相容管道預設|+ 新增管道|刪除目前|管道名稱|例如：主力閘道 / 本機 Ollama|擷取模型清單|儲存管道設定|傳送測試訊息|清除快取|金鑰與自訂提示詞以 0600 權限獨立儲存在本機 ~/.gemini/config/，遮罩回顯，不進入公開 Git 儲存庫。|本機管道可留空免密|本機免密|清除金鑰|待儲存清除|正在擷取上游模型清單…|擷取模型失敗|正在儲存設定…|儲存失敗（守護行程離線）|正在儲存並傳送測試訊息…|測試連線失敗|✓ 已清除雙端轉譯快取|✓ 已清除前端快取|開啟後點擊展開英文思考區塊即可見譯文；本身已是目標語言的思考區塊自動保留原文；免費機翻在代理環境下會自動跟隨系統代理。|Prism 背景服務未連線，請確認外掛守護行程已啟動。|自訂代理位址|自動偵測|自訂|直連|留空自動偵測環境變數與系統代理；支援 http://、https://、socks5://、socks5h://|已啟用直連模式，將略過環境變數與系統代理。|✓ 代理位址格式有效（儲存後優先使用此代理，憑證自動遮罩）|✓ 已儲存含驗證代理（憑證已遮罩，清空或覆寫可修改）|✕ 代理位址無效：僅支援 http://、https://、socks5://、socks5h://（連接埠 1-65535，禁止換行或控制字元）|清除|「正在探索」工具摘要翻譯|僅批次翻譯探索/工具清單中的自然語言短句（預設關閉），自動保護檔名、路徑、行號與結束碼，關閉後立即無損還原原文。|已開啟|已關閉',
       ['已儲存 {0}（留空維持不變）', '快取 {0} 筆', '前端快取 {0} 筆 / 磁碟快取 {1} 筆', '▾ 從已擷取的 {0} 個上游模型中快速選擇…', '✓ 成功擷取 {0} 個模型 · {1}ms', '✓ 已儲存（{0} · {1}）', '✓ 連線正常 · {0}ms · {1} 回覆: 「{2}」'],
       '管道',
       '未設模型',
     ],
     en: [
-      'Primary OpenAI Profile|Profile|Reading View|Translated Only|Bilingual Stacked|Polishing Style|Technical Manuscript|Concise Key Points|Custom Prompt|Enter local-only custom system prompt (saved in ~/.gemini/config/, never in Git)…|OpenAI Endpoint Profiles|+ New|Delete|Profile Name|e.g. Primary Gateway / Local Ollama|Fetch Models|Save Config|Send Test Message|Clear Cache|API keys & custom prompts are stored locally in ~/.gemini/config/ (0600) and never touch Git.|Optional for local endpoint|Keyless OK|Clear|Pending clear|Fetching upstream /models…|Failed to fetch models|Saving configuration…|Save failed (daemon offline)|Testing endpoint latency…|Connection test failed|✓ Cleared translation cache|✓ Cleared local cache|Expand an English thinking block to view translations; blocks already in your target language keep the original text; free machine translation automatically follows your system proxy.|Prism background service is disconnected. Please make sure the plugin daemon is running.|Custom Proxy URL|Auto|Custom|Direct|Leave blank to auto-detect env & OS system proxy; supports http://, https://, socks5://, socks5h://|Direct mode enabled: env & OS system proxies are bypassed.|✓ Proxy URL valid (prioritized after save; credentials redacted)|✓ Saved proxy with redacted credentials (clear or overwrite to change)|✕ Invalid proxy URL: only http://, https://, socks5://, socks5h:// (port 1–65535, no control chars)|Clear|Translate "Exploring" Tool Summaries|Batch-translate short English prose in Exploring/tool lists (off by default); auto-protects filenames, paths, line refs & exit codes, and restores raw text when off.|On|Off',
+      'Primary OpenAI Profile|Profile|Reading View|Translated Only|Bilingual Side-by-Side|Polishing Style|Technical Manuscript|Concise Key Points|Custom Prompt|Enter local-only custom system prompt (saved in ~/.gemini/config/, never in Git)…|OpenAI Endpoint Profiles|+ New|Delete|Profile Name|e.g. Primary Gateway / Local Ollama|Fetch Models|Save Config|Send Test Message|Clear Cache|API keys & custom prompts are stored locally in ~/.gemini/config/ (0600) and never touch Git.|Optional for local endpoint|Keyless OK|Clear|Pending clear|Fetching upstream /models…|Failed to fetch models|Saving configuration…|Save failed (daemon offline)|Testing endpoint latency…|Connection test failed|✓ Cleared translation cache|✓ Cleared local cache|Expand an English thinking block to view translations; blocks already in your target language keep the original text; free machine translation automatically follows your system proxy.|Prism background service is disconnected. Please make sure the plugin daemon is running.|Custom Proxy URL|Auto|Custom|Direct|Leave blank to auto-detect env & OS system proxy; supports http://, https://, socks5://, socks5h://|Direct mode enabled: env & OS system proxies are bypassed.|✓ Proxy URL valid (prioritized after save; credentials redacted)|✓ Saved proxy with redacted credentials (clear or overwrite to change)|✕ Invalid proxy URL: only http://, https://, socks5://, socks5h:// (port 1–65535, no control chars)|Clear|Translate "Exploring" Tool Summaries|Batch-translate short English prose in Exploring/tool lists (off by default); auto-protects filenames, paths, line refs & exit codes, and restores raw text when off.|On|Off',
       ['Saved {0} (leave blank to keep)', 'Cache: {0}', 'Frontend: {0} / Daemon: {1}', '▾ Quick-select from {0} models…', '✓ Loaded {0} models · {1}ms', '✓ Saved ({0} · {1})', '✓ Connected · {0}ms · Reply: "{2}"'],
       'Profile',
       'No model',
     ],
     ja: [
-      'OpenAI 互換メインプロファイル|カスタム接続先|翻訳表示モード|翻訳のみ|翻訳＋原文対照|文体プリセット|技術ノート調|要点簡潔|カスタムプロンプト|ローカル専用システムプロンプトを入力（~/.gemini/config/ に保存され、Gitには含まれません）…|OpenAI 互換接続先プリセット|+ 追加|削除|接続先名|例: メインGW / ローカル Ollama|モデル一覧取得|設定を保存|接続テスト送信|キャッシュ消去|APIキーとカスタムプロンプトは ~/.gemini/config/ (0600) にローカル保存され、Gitには一切書き込まれません。|ローカル接続先は空欄可|キー不要|キー消去|保存時に消去|上流のモデル一覧を取得中…|モデル一覧の取得に失敗しました|設定を保存中…|保存失敗（デーモンオフライン）|保存して接続テストを送信中…|接続テストに失敗しました|✓ 翻訳キャッシュを消去しました|✓ ローカルキャッシュを消去しました|有効化後に英語の思考ブロックを展開すると訳文が表示されます。既に対象言語の思考ブロックは原文を保持し、無料機械翻訳はシステムプロキシに自動追従します。|Prism バックグラウンドサービスに接続されていません。プラグインのデーモンが起動しているか確認してください。|カスタムプロキシ URL|自動検出|カスタム|直接接続|空欄で環境変数とシステムプロキシを自動検出します（http://、https://、socks5://、socks5h:// 対応）|直接接続モード：環境変数およびシステムプロキシを無視します。|✓ プロキシ形式は有効です（保存後に優先適用・認証情報は自動マスク）|✓ 認証付きプロキシ保存済み（認証情報はマスク済・消去または上書きで変更可）|✕ 無効なプロキシ URL：http://、https://、socks5://、socks5h://（ポート 1–65535・制御文字不可）のみ対応|消去|「探索中」ツール要約の翻訳|探索・ツール一覧の自然言語短文を一括翻訳します（初期設定オフ）。ファイル名・パス・行番号・終了コードを自動保護し、オフ時に原文へ即時復元します。|オン|オフ',
+      'OpenAI 互換メインプロファイル|カスタム接続先|翻訳表示モード|翻訳のみ|左右二言語対照|文体プリセット|技術ノート調|要点簡潔|カスタムプロンプト|ローカル専用システムプロンプトを入力（~/.gemini/config/ に保存され、Gitには含まれません）…|OpenAI 互換接続先プリセット|+ 追加|削除|接続先名|例: メインGW / ローカル Ollama|モデル一覧取得|設定を保存|接続テスト送信|キャッシュ消去|APIキーとカスタムプロンプトは ~/.gemini/config/ (0600) にローカル保存され、Gitには一切書き込まれません。|ローカル接続先は空欄可|キー不要|キー消去|保存時に消去|上流のモデル一覧を取得中…|モデル一覧の取得に失敗しました|設定を保存中…|保存失敗（デーモンオフライン）|保存して接続テストを送信中…|接続テストに失敗しました|✓ 翻訳キャッシュを消去しました|✓ ローカルキャッシュを消去しました|有効化後に英語の思考ブロックを展開すると訳文が表示されます。既に対象言語の思考ブロックは原文を保持し、無料機械翻訳はシステムプロキシに自動追従します。|Prism バックグラウンドサービスに接続されていません。プラグインのデーモンが起動しているか確認してください。|カスタムプロキシ URL|自動検出|カスタム|直接接続|空欄で環境変数とシステムプロキシを自動検出します（http://、https://、socks5://、socks5h:// 対応）|直接接続モード：環境変数およびシステムプロキシを無視します。|✓ プロキシ形式は有効です（保存後に優先適用・認証情報は自動マスク）|✓ 認証付きプロキシ保存済み（認証情報はマスク済・消去または上書きで変更可）|✕ 無効なプロキシ URL：http://、https://、socks5://、socks5h://（ポート 1–65535・制御文字不可）のみ対応|消去|「探索中」ツール要約の翻訳|探索・ツール一覧の自然言語短文を一括翻訳します（初期設定オフ）。ファイル名・パス・行番号・終了コードを自動保護し、オフ時に原文へ即時復元します。|オン|オフ',
       ['保存済み {0}（空欄で維持）', 'キャッシュ {0} 件', 'フロント {0} 件 / デーモン {1} 件', '▾ 取得した {0} 個のモデルから選択…', '✓ {0} 個のモデルを取得 · {1}ms', '✓ 保存完了（{0} · {1}）', '✓ 接続正常 · {0}ms · {1} 応答: 「{2}」'],
       'プロファイル',
       'モデル未設定',
     ],
     ko: [
-      'OpenAI 호환 기본 프로필|사용자 지정 프로필|번역 보기|번역만 보기|번역+원문 대조|문체 프리셋|기술 원고체|핵심 요약|사용자 프롬프트|로컬 전용 시스템 프롬프트 입력 (~/.gemini/config/에 저장, Git 미포함)…|OpenAI 호환 프로필 프리셋|+ 추가|삭제|프로필 이름|예: 메인 게이트웨이 / 로컬 Ollama|모델 목록 가져오기|설정 저장|테스트 전송|캐시 비우기|API 키와 프롬프트는 ~/.gemini/config/ (0600)에 로컬 저장되며 Git에 기록되지 않습니다.|로컬 엔드포인트는 비워 둘 수 있음|키 불필요|키 지우기|저장 시 삭제|모델 목록을 불러오는 중…|모델 목록 가져오기 실패|설정을 저장하는 중…|저장 실패(데몬 오프라인)|저장 후 연결 테스트 중…|연결 테스트 실패|✓ 양쪽 번역 캐시를 비웠습니다|✓ 로컬 캐시를 비웠습니다|활성화 후 영어 사고 블록을 펼치면 번역이 표시됩니다. 이미 대상 언어인 블록은 원문을 유지하며 무료 기계 번역은 시스템 프록시를 따릅니다.|Prism 백그라운드 서비스가 연결되지 않았습니다. 데몬이 실행 중인지 확인하세요.|사용자 프록시 URL|자동 감지|사용자 지정|직접 연결|비워 두면 환경 변수 및 시스템 프록시를 자동 감지합니다 (http://, https://, socks5://, socks5h:// 지원)|직접 연결 모드: 환경 변수 및 시스템 프록시를 무시합니다.|✓ 유효한 프록시 URL입니다 (저장 후 우선 적용, 인증 정보 자동 마스킹)|✓ 인증 포함 프록시 저장됨 (인증 정보 마스킹됨, 지우거나 덮어써서 변경)|✕ 잘못된 프록시 URL: http://, https://, socks5://, socks5h://만 지원 (포트 1–65535, 제어 문자 불가)|지우기|"탐색 중" 도구 요약 번역|탐색/도구 목록의 짧은 영어 문장을 일괄 번역합니다(기본 꺼짐). 파일명·경로·줄 번호·종료 코드를 자동 보호하며, 끄면 즉시 원문으로 복원됩니다.|켜짐|꺼짐',
+      'OpenAI 호환 기본 프로필|사용자 지정 프로필|번역 보기|번역만 보기|좌우 이중언어 대조|문체 프리셋|기술 원고체|핵심 요약|사용자 프롬프트|로컬 전용 시스템 프롬프트 입력 (~/.gemini/config/에 저장, Git 미포함)…|OpenAI 호환 프로필 프리셋|+ 추가|삭제|프로필 이름|예: 메인 게이트웨이 / 로컬 Ollama|모델 목록 가져오기|설정 저장|테스트 전송|캐시 비우기|API 키와 프롬프트는 ~/.gemini/config/ (0600)에 로컬 저장되며 Git에 기록되지 않습니다.|로컬 엔드포인트는 비워 둘 수 있음|키 불필요|키 지우기|저장 시 삭제|모델 목록을 불러오는 중…|모델 목록 가져오기 실패|설정을 저장하는 중…|저장 실패(데몬 오프라인)|저장 후 연결 테스트 중…|연결 테스트 실패|✓ 양쪽 번역 캐시를 비웠습니다|✓ 로컬 캐시를 비웠습니다|활성화 후 영어 사고 블록을 펼치면 번역이 표시됩니다. 이미 대상 언어인 블록은 원문을 유지하며 무료 기계 번역은 시스템 프록시를 따릅니다.|Prism 백그라운드 서비스가 연결되지 않았습니다. 데몬이 실행 중인지 확인하세요.|사용자 프록시 URL|자동 감지|사용자 지정|직접 연결|비워 두면 환경 변수 및 시스템 프록시를 자동 감지합니다 (http://, https://, socks5://, socks5h:// 지원)|직접 연결 모드: 환경 변수 및 시스템 프록시를 무시합니다.|✓ 유효한 프록시 URL입니다 (저장 후 우선 적용, 인증 정보 자동 마스킹)|✓ 인증 포함 프록시 저장됨 (인증 정보 마스킹됨, 지우거나 덮어써서 변경)|✕ 잘못된 프록시 URL: http://, https://, socks5://, socks5h://만 지원 (포트 1–65535, 제어 문자 불가)|지우기|"탐색 중" 도구 요약 번역|탐색/도구 목록의 짧은 영어 문장을 일괄 번역합니다(기본 꺼짐). 파일명·경로·줄 번호·종료 코드를 자동 보호하며, 끄면 즉시 원문으로 복원됩니다.|켜짐|꺼짐',
       ['{0} 저장됨(비우면 유지)', '캐시 {0}개', '프론트 {0} / 데몬 {1}', '▾ 가져온 {0}개 모델 중 빠른 선택…', '✓ {0}개 모델 로드 · {1}ms', '✓ 저장됨 ({0} · {1})', '✓ 연결 정상 · {0}ms · {1} 응답: "{2}"'],
       '프로필',
       '모델 없음',
     ],
     es: [
-      'Perfil OpenAI principal|Perfil personalizado|Vista de lectura|Solo traducción|Bilingüe apilado|Estilo de pulido|Manuscrito técnico|Puntos clave concisos|Prompt personalizado|Introduce un prompt de sistema local (~/.gemini/config/, nunca en Git)…|Perfiles OpenAI compatibles|+ Nuevo|Eliminar|Nombre del perfil|ej. Pasarela principal / Ollama local|Obtener modelos|Guardar config.|Enviar prueba|Limpiar caché|Las claves API y prompts se guardan localmente en ~/.gemini/config/ (0600) y nunca entran en Git.|Opcional para servidor local|Sin clave|Borrar clave|Pendiente borrar|Obteniendo /models…|Error al obtener modelos|Guardando configuración…|Error al guardar (demonio offline)|Probando latencia del endpoint…|Error de conexión|✓ Caché de traducción limpiada|✓ Caché local limpiada|Expande un bloque de pensamiento en inglés para ver la traducción; los bloques ya en tu idioma conservan el original y la traducción gratuita sigue al proxy del sistema.|El servicio en segundo plano de Prism está desconectado. Verifica que el demonio esté en ejecución.|URL de proxy personalizada|Auto|Personalizado|Directo|Deja vacío para detectar el proxy del entorno y sistema; admite http://, https://, socks5://, socks5h://|Modo directo activado: se omiten los proxies de entorno y sistema.|✓ URL de proxy válida (priorizada al guardar; credenciales ocultas)|✓ Proxy guardado con credenciales ocultas (borra o sobrescribe para cambiar)|✕ URL de proxy inválida: solo http://, https://, socks5://, socks5h:// (puerto 1–65535, sin caracteres de control)|Borrar|Traducir resúmenes "Explorando"|Traduce en lote frases cortas de herramientas (desactivado por defecto); protege rutas, líneas y códigos de salida, y restaura el original al apagar.|Activado|Desactivado',
+      'Perfil OpenAI principal|Perfil personalizado|Vista de lectura|Solo traducción|Bilingüe lado a lado|Estilo de pulido|Manuscrito técnico|Puntos clave concisos|Prompt personalizado|Introduce un prompt de sistema local (~/.gemini/config/, nunca en Git)…|Perfiles OpenAI compatibles|+ Nuevo|Eliminar|Nombre del perfil|ej. Pasarela principal / Ollama local|Obtener modelos|Guardar config.|Enviar prueba|Limpiar caché|Las claves API y prompts se guardan localmente en ~/.gemini/config/ (0600) y nunca entran en Git.|Opcional para servidor local|Sin clave|Borrar clave|Pendiente borrar|Obteniendo /models…|Error al obtener modelos|Guardando configuración…|Error al guardar (demonio offline)|Probando latencia del endpoint…|Error de conexión|✓ Caché de traducción limpiada|✓ Caché local limpiada|Expande un bloque de pensamiento en inglés para ver la traducción; los bloques ya en tu idioma conservan el original y la traducción gratuita sigue al proxy del sistema.|El servicio en segundo plano de Prism está desconectado. Verifica que el demonio esté en ejecución.|URL de proxy personalizada|Auto|Personalizado|Directo|Deja vacío para detectar el proxy del entorno y sistema; admite http://, https://, socks5://, socks5h://|Modo directo activado: se omiten los proxies de entorno y sistema.|✓ URL de proxy válida (priorizada al guardar; credenciales ocultas)|✓ Proxy guardado con credenciales ocultas (borra o sobrescribe para cambiar)|✕ URL de proxy inválida: solo http://, https://, socks5://, socks5h:// (puerto 1–65535, sin caracteres de control)|Borrar|Traducir resúmenes "Explorando"|Traduce en lote frases cortas de herramientas (desactivado por defecto); protege rutas, líneas y códigos de salida, y restaura el original al apagar.|Activado|Desactivado',
       ['Guardado {0} (vacío para mantener)', 'Caché: {0}', 'Frontend: {0} / Demonio: {1}', '▾ Selección rápida de {0} modelos…', '✓ {0} modelos cargados · {1}ms', '✓ Guardado ({0} · {1})', '✓ Conectado · {0}ms · Respuesta: "{2}"'],
       'Perfil',
       'Sin modelo',
     ],
     fr: [
-      'Profil OpenAI principal|Profil personnalisé|Mode d’affichage|Traduction seule|Bilingue empilé|Style d’affinage|Manuscrit technique|Points clés concis|Prompt personnalisé|Saisissez un prompt système local (~/.gemini/config/, jamais dans Git)…|Profils OpenAI compatibles|+ Nouveau|Supprimer|Nom du profil|ex. Passerelle principale / Ollama local|Charger les modèles|Enregistrer|Tester l’envoi|Vider le cache|Clés API et prompts sont stockés localement dans ~/.gemini/config/ (0600), jamais dans Git.|Facultatif en local|Sans clé|Effacer clé|Suppression en attente|Récupération de /models…|Échec de récupération des modèles|Enregistrement…|Échec (démon hors ligne)|Test de connexion en cours…|Échec du test de connexion|✓ Cache de traduction vidé|✓ Cache local vidé|Dépliez un bloc de réflexion en anglais pour voir sa traduction ; les blocs déjà dans votre langue restent intacts et la traduction gratuite suit le proxy système.|Le service d’arrière-plan Prism est déconnecté. Vérifiez que le démon est démarré.|URL de proxy personnalisée|Auto|Personnalisé|Direct|Laisser vide pour détecter le proxy système/env ; supporte http://, https://, socks5://, socks5h://|Mode direct activé : les proxies système et env sont ignorés.|✓ URL de proxy valide (prioritaire après sauvegarde ; identifiants masqués)|✓ Proxy enregistré avec identifiants masqués (effacer ou écraser pour modifier)|✕ URL invalide : uniquement http://, https://, socks5://, socks5h:// (port 1–65535, sans caractères de contrôle)|Effacer|Traduire les résumés « Exploring »|Traduit par lots les courtes phrases des listes d’outils (désactivé par défaut) ; protège chemins, lignes et codes de sortie.|Activé|Désactivé',
+      'Profil OpenAI principal|Profil personnalisé|Mode d’affichage|Traduction seule|Bilingue côte à côte|Style d’affinage|Manuscrit technique|Points clés concis|Prompt personnalisé|Saisissez un prompt système local (~/.gemini/config/, jamais dans Git)…|Profils OpenAI compatibles|+ Nouveau|Supprimer|Nom du profil|ex. Passerelle principale / Ollama local|Charger les modèles|Enregistrer|Tester l’envoi|Vider le cache|Clés API et prompts sont stockés localement dans ~/.gemini/config/ (0600), jamais dans Git.|Facultatif en local|Sans clé|Effacer clé|Suppression en attente|Récupération de /models…|Échec de récupération des modèles|Enregistrement…|Échec (démon hors ligne)|Test de connexion en cours…|Échec du test de connexion|✓ Cache de traduction vidé|✓ Cache local vidé|Dépliez un bloc de réflexion en anglais pour voir sa traduction ; les blocs déjà dans votre langue restent intacts et la traduction gratuite suit le proxy système.|Le service d’arrière-plan Prism est déconnecté. Vérifiez que le démon est démarré.|URL de proxy personnalisée|Auto|Personnalisé|Direct|Laisser vide pour détecter le proxy système/env ; supporte http://, https://, socks5://, socks5h://|Mode direct activé : les proxies système et env sont ignorés.|✓ URL de proxy valide (prioritaire après sauvegarde ; identifiants masqués)|✓ Proxy enregistré avec identifiants masqués (effacer ou écraser pour modifier)|✕ URL invalide : uniquement http://, https://, socks5://, socks5h:// (port 1–65535, sans caractères de contrôle)|Effacer|Traduire les résumés « Exploring »|Traduit par lots les courtes phrases des listes d’outils (désactivé par défaut) ; protège chemins, lignes et codes de sortie.|Activé|Désactivé',
       ['Enregistré {0} (laisser vide pour garder)', 'Cache : {0}', 'Client : {0} / Démon : {1}', '▾ Choisir parmi {0} modèles…', '✓ {0} modèles chargés · {1}ms', '✓ Enregistré ({0} · {1})', '✓ Connecté · {0}ms · Réponse : « {2} »'],
       'Profil',
       'Aucun modèle',
     ],
     de: [
-      'Primäres OpenAI-Profil|Benutzerdefiniertes Profil|Leseansicht|Nur Übersetzung|Zweisprachig gestapelt|Stilvorgabe|Technisches Manuskript|Prägnante Kernpunkte|Eigener Prompt|Lokalen System-Prompt eingeben (~/.gemini/config/, niemals in Git)…|OpenAI-kompatible Profile|+ Neu|Löschen|Profilname|z. B. Haupt-Gateway / Lokales Ollama|Modelle abrufen|Speichern|Test senden|Cache leeren|API-Schlüssel & Prompts werden lokal in ~/.gemini/config/ (0600) gespeichert und landen nie in Git.|Für lokal optional|Ohne Schlüssel|Löschen|Löschen vorgemerkt|Rufe /models ab…|Modellabruf fehlgeschlagen|Speichere Konfiguration…|Speichern fehlgeschlagen (Daemon offline)|Teste Endpunktlatenz…|Verbindungstest fehlgeschlagen|✓ Übersetzungscache geleert|✓ Lokalen Cache geleert|Englische Denkblöcke beim Aufklappen übersetzen; Blöcke in der Zielsprache bleiben unverändert und kostenlose MT folgt dem Systemproxy.|Der Prism-Hintergrunddienst ist getrennt. Bitte prüfen, ob der Daemon läuft.|Eigene Proxy-URL|Auto|Benutzerdef.|Direkt|Leer lassen für Auto-Erkennung von Env- & Systemproxy; unterstützt http://, https://, socks5://, socks5h://|Direktmodus aktiv: Env- und Systemproxies werden umgangen.|✓ Gültige Proxy-URL (nach Speichern bevorzugt; Zugangsdaten maskiert)|✓ Proxy mit maskierten Zugangsdaten gespeichert (zum Ändern leeren/überschreiben)|✕ Ungültige Proxy-URL: nur http://, https://, socks5://, socks5h:// (Port 1–65535, keine Steuerzeichen)|Leeren|„Exploring“-Tool-Kurztexte übersetzen|Übersetzt kurze englische Tool-Hinweise im Batch (standardmäßig aus); schützt Dateinamen, Pfade, Zeilen & Exitcodes.|Ein|Aus',
+      'Primäres OpenAI-Profil|Benutzerdefiniertes Profil|Leseansicht|Nur Übersetzung|Zweisprachig nebeneinander|Stilvorgabe|Technisches Manuskript|Prägnante Kernpunkte|Eigener Prompt|Lokalen System-Prompt eingeben (~/.gemini/config/, niemals in Git)…|OpenAI-kompatible Profile|+ Neu|Löschen|Profilname|z. B. Haupt-Gateway / Lokales Ollama|Modelle abrufen|Speichern|Test senden|Cache leeren|API-Schlüssel & Prompts werden lokal in ~/.gemini/config/ (0600) gespeichert und landen nie in Git.|Für lokal optional|Ohne Schlüssel|Löschen|Löschen vorgemerkt|Rufe /models ab…|Modellabruf fehlgeschlagen|Speichere Konfiguration…|Speichern fehlgeschlagen (Daemon offline)|Teste Endpunktlatenz…|Verbindungstest fehlgeschlagen|✓ Übersetzungscache geleert|✓ Lokalen Cache geleert|Englische Denkblöcke beim Aufklappen übersetzen; Blöcke in der Zielsprache bleiben unverändert und kostenlose MT folgt dem Systemproxy.|Der Prism-Hintergrunddienst ist getrennt. Bitte prüfen, ob der Daemon läuft.|Eigene Proxy-URL|Auto|Benutzerdef.|Direkt|Leer lassen für Auto-Erkennung von Env- & Systemproxy; unterstützt http://, https://, socks5://, socks5h://|Direktmodus aktiv: Env- und Systemproxies werden umgangen.|✓ Gültige Proxy-URL (nach Speichern bevorzugt; Zugangsdaten maskiert)|✓ Proxy mit maskierten Zugangsdaten gespeichert (zum Ändern leeren/überschreiben)|✕ Ungültige Proxy-URL: nur http://, https://, socks5://, socks5h:// (Port 1–65535, keine Steuerzeichen)|Leeren|„Exploring“-Tool-Kurztexte übersetzen|Übersetzt kurze englische Tool-Hinweise im Batch (standardmäßig aus); schützt Dateinamen, Pfade, Zeilen & Exitcodes.|Ein|Aus',
       ['{0} gespeichert (leer lassen zum Behalten)', 'Cache: {0}', 'Frontend: {0} / Daemon: {1}', '▾ Schnellauswahl aus {0} Modellen…', '✓ {0} Modelle geladen · {1}ms', '✓ Gespeichert ({0} · {1})', '✓ Verbunden · {0}ms · Antwort: „{2}“'],
       'Profil',
       'Kein Modell',
@@ -668,10 +668,10 @@
       usageBanner.style.display = 'flex';
       usageBanner.style.flexDirection = 'column';
       usageBanner.style.gap = '6px';
-      usageBanner.style.padding = '7px 10px';
-      usageBanner.style.borderRadius = 'var(--ag-cs-r-md, 8px)';
-      usageBanner.style.border = '1px solid var(--ag-cs-border-1, rgba(128, 128, 128, 0.22))';
-      usageBanner.style.background = 'var(--ag-cs-pill-bg, rgba(128, 128, 128, 0.06))';
+      usageBanner.style.padding = '8px 10px';
+      usageBanner.style.borderRadius = 'var(--ag-ui-r-sm, 8px)';
+      usageBanner.style.border = '1px solid var(--ag-ui-border, var(--ag-cs-border-1, rgba(128, 128, 128, 0.22)))';
+      usageBanner.style.backgroundColor = 'color-mix(in srgb, var(--ag-ui-fg, var(--foreground, currentColor)) 3%, transparent)';
     }
     const usageTopRow = mkEl('div', 'ag-cs-thought-bar');
     if (usageTopRow.style) {
@@ -696,7 +696,7 @@
     bridgeWarnEl.setAttribute('data-testid', 'thought-bridge-warning');
     bridgeWarnEl.setAttribute('role', 'status');
     if (bridgeWarnEl.style) {
-      bridgeWarnEl.style.color = 'var(--warning, #D97706)';
+      bridgeWarnEl.style.color = 'var(--ag-ui-warn, var(--warning, #D97706))';
       bridgeWarnEl.style.fontWeight = '500';
       bridgeWarnEl.style.opacity = '1';
     }
@@ -711,8 +711,8 @@
       diagPanel.style.flexDirection = 'column';
       diagPanel.style.gap = '4px';
       diagPanel.style.paddingTop = '6px';
-      diagPanel.style.borderTop = '1px solid var(--ag-cs-border-1, rgba(128, 128, 128, 0.18))';
-      diagPanel.style.fontSize = '11.5px';
+      diagPanel.style.borderTop = '1px solid var(--ag-ui-border, var(--ag-cs-border-1, rgba(128, 128, 128, 0.18)))';
+      diagPanel.style.fontSize = 'var(--ag-ui-fs-meta, 11px)';
     }
 
     const mkDiagRow = (tid) => {
@@ -756,11 +756,12 @@
     diagCmdCode.setAttribute('data-testid', 'thought-diag-cmd');
     diagCmdCode.textContent = 'node tools/install-plugin.cjs --status';
     if (diagCmdCode.style) {
-      diagCmdCode.style.fontFamily = 'monospace';
-      diagCmdCode.style.fontSize = '11px';
+      diagCmdCode.style.fontFamily = 'var(--ag-cs-mono-stack, ui-monospace, monospace)';
+      diagCmdCode.style.fontSize = 'var(--ag-ui-fs-meta, 11px)';
       diagCmdCode.style.padding = '2px 6px';
-      diagCmdCode.style.borderRadius = '4px';
-      diagCmdCode.style.background = 'var(--ag-cs-pill-bg, rgba(128, 128, 128, 0.14))';
+      diagCmdCode.style.borderRadius = 'var(--ag-ui-r-sm, 6px)';
+      diagCmdCode.style.border = '1px solid var(--ag-ui-border, rgba(128, 128, 128, 0.2))';
+      diagCmdCode.style.backgroundColor = 'var(--ag-ui-hover, var(--ag-cs-pill-bg, rgba(128, 128, 128, 0.12)))';
       diagCmdCode.style.userSelect = 'all';
     }
     const diagCopyBtn = doc.createElement('button');
@@ -809,11 +810,11 @@
       if (item.val.style) {
         item.val.style.color =
           kind === 'ok'
-            ? 'var(--success, #50A37B)'
+            ? 'var(--ag-ui-ok, var(--success, #50A37B))'
             : kind === 'err'
-            ? 'var(--error, #E5534B)'
+            ? 'var(--ag-ui-danger, var(--error, #E5534B))'
             : kind === 'warn'
-            ? 'var(--warning, #D97706)'
+            ? 'var(--ag-ui-warn, var(--warning, #D97706))'
             : '';
       }
     };
@@ -1299,11 +1300,11 @@
         } else if (check.ok) {
           proxyHintEl.setAttribute('data-state', 'ok');
           proxyHintEl.textContent = check.savedAuth || state.hasProxyCredentials ? pack.proxyHintSavedAuth : pack.proxyHintValid;
-          if (proxyHintEl.style) proxyHintEl.style.color = 'var(--success, #50A37B)';
+          if (proxyHintEl.style) proxyHintEl.style.color = 'var(--ag-ui-ok, var(--success, #50A37B))';
         } else {
           proxyHintEl.setAttribute('data-state', 'err');
           proxyHintEl.textContent = pack.proxyHintInvalid;
-          if (proxyHintEl.style) proxyHintEl.style.color = 'var(--error, #E5534B)';
+          if (proxyHintEl.style) proxyHintEl.style.color = 'var(--ag-ui-danger, var(--error, #E5534B))';
         }
       });
     };
@@ -1538,10 +1539,11 @@
     const cacheStatsBadge = mkEl('span', 'ag-cs-thought-cache-badge');
     cacheStatsBadge.setAttribute('data-testid', 'thought-cache-stats');
     if (cacheStatsBadge.style) {
-      cacheStatsBadge.style.fontSize = '11px';
-      cacheStatsBadge.style.opacity = '0.75';
+      cacheStatsBadge.style.fontSize = 'var(--ag-ui-fs-meta, 11px)';
+      cacheStatsBadge.style.color = 'var(--ag-ui-fg-muted, var(--muted-foreground))';
+      cacheStatsBadge.style.fontVariantNumeric = 'tabular-nums';
       cacheStatsBadge.style.alignSelf = 'center';
-      cacheStatsBadge.style.padding = '0 4px';
+      cacheStatsBadge.style.padding = '0 6px';
     }
     cacheStatsBadge.textContent = initialPack.cacheBadge(0);
 

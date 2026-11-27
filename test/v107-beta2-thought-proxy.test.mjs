@@ -1021,6 +1021,8 @@ test('4) Issue #27 five root-cause regressions: streaming wakeup without flags.l
   });
   docEl.setAttribute('data-ag-cs-lang', 'zh-CN');
   docEl.setAttribute('data-ag-cs-motion', 'off');
+  const streamSrc = fs.readFileSync(path.join(ROOT_DIR, 'stream-choreography.js'), 'utf8');
+  vm.runInNewContext(streamSrc, sandbox);
   vm.runInNewContext(clientSrc, sandbox);
   const api = sandbox.__agPrismThought;
 

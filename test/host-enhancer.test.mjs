@@ -1147,8 +1147,7 @@ test('stream-choreography keeps sparks/auto-unfold independent of composerRestyl
 
     env.html.setAttribute('data-ag-cs-accent', 'mono');
     streamCtl.syncThinkingSparks({ brand: 'antigravity' });
-    assert.ok(trig.querySelector('.ag-cs-thinking-spark'), 'Thinking spark must mount even when composerRestyle is false');
-    assert.equal(monoCalls[monoCalls.length - 1], true, 'accent="mono" must request monochrome spark SVG');
+    assert.equal(trig.querySelector('.ag-cs-thinking-spark'), null, 'Retired thinking spark must not mount');
 
     streamCtl.syncWorkedForAutoUnfold();
     assert.equal(innerClicked, 1, 'Tool-group auto-unfold must remain active when composerRestyle is false');

@@ -314,7 +314,6 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
     document.body.appendChild(probe);
 
     const p1 = document.createElement('div');
-    p1.setAttribute('data-ag-cs-pane-camp', 'gemini');
     p1.setAttribute('data-ag-ui-camp', 'gemini');
     const p1Probe = document.createElement('div');
     p1Probe.style.color = 'var(--ag-ui-accent)';
@@ -323,15 +322,11 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
     document.body.appendChild(p1);
 
     const p2 = document.createElement('div');
-    p2.setAttribute('data-ag-cs-pane-camp', 'openai');
     p2.setAttribute('data-ag-ui-camp', 'deepseek');
     const p2Probe = document.createElement('div');
     p2Probe.style.color = 'var(--ag-ui-accent)';
     p2Probe.style.backgroundColor = 'var(--ag-ui-accent-soft)';
-    const p2Spark = document.createElement('span');
-    p2Spark.className = 'ag-cs-thinking-spark';
     p2.appendChild(p2Probe);
-    p2.appendChild(p2Spark);
     document.body.appendChild(p2);
 
     const html = document.documentElement;
@@ -400,17 +395,17 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
     body.style.setProperty('--foreground', '#e6eef8');
     const hostDarkBodyVars = read(probe);
 
-    // Case 4: Dual split panes (p1 gemini, p2 DeepSeek: legacy pane-camp=openai + new ui-camp=deepseek)
+    // Case 4: Dual split panes (p1 gemini, p2 DeepSeek via Direction A data-ag-ui-camp)
     body.style.removeProperty('--background');
     body.style.removeProperty('--card');
     body.style.removeProperty('--foreground');
     html.setAttribute('data-ag-cs-palette', 'obsidian');
     html.removeAttribute('data-ag-cs-theme');
     const darkP1 = { accent: getComputedStyle(p1Probe).color, soft: getComputedStyle(p1Probe).backgroundColor };
-    const darkP2 = { accent: getComputedStyle(p2Probe).color, soft: getComputedStyle(p2Probe).backgroundColor, spark: getComputedStyle(p2Spark).color };
+    const darkP2 = { accent: getComputedStyle(p2Probe).color, soft: getComputedStyle(p2Probe).backgroundColor };
     html.setAttribute('data-ag-cs-theme', 'light');
     const lightP1 = { accent: getComputedStyle(p1Probe).color, soft: getComputedStyle(p1Probe).backgroundColor };
-    const lightP2 = { accent: getComputedStyle(p2Probe).color, soft: getComputedStyle(p2Probe).backgroundColor, spark: getComputedStyle(p2Spark).color };
+    const lightP2 = { accent: getComputedStyle(p2Probe).color, soft: getComputedStyle(p2Probe).backgroundColor };
 
     // Case 5: Home studio panel typography & stat card compact geometry
     const homePanel = document.createElement('div');
@@ -565,16 +560,14 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
   assert.deepEqual(toRgb(res.hostDarkBodyVars.bg), [16, 24, 32], 'host + dark must derive --ag-ui-bg from body --background');
   assert.deepEqual(toRgb(res.hostDarkBodyVars.surface1), [24, 36, 48], 'host + dark must derive --ag-ui-surface-1 from body --card');
 
-  // Case 4: Dual split panes + DeepSeek legacy spark color separation
+  // Case 4: Dual split panes via Direction A data-ag-ui-camp (legacy thinking spark & pane-camp retired in Batch 4)
   assert.deepEqual(toRgb(res.darkP1.accent), [110, 160, 247], 'Dark left pane Gemini accent must be #6EA0F7');
   assert.deepEqual(toRgb(res.darkP2.accent), [139, 150, 248], 'Dark right pane DeepSeek accent must be #8B96F8');
   assert.notEqual(res.darkP1.soft, res.darkP2.soft, 'Dark per-pane --ag-ui-accent-soft must recompute independently');
-  assert.deepEqual(toRgb(res.darkP2.spark), [116, 170, 156], 'Dark legacy thinking spark for DeepSeek (pane-camp=openai) must stay #74AA9C');
 
   assert.deepEqual(toRgb(res.lightP1.accent), [47, 107, 216], 'Light left pane Gemini accent must be #2F6BD8');
   assert.deepEqual(toRgb(res.lightP2.accent), [79, 91, 213], 'Light right pane DeepSeek accent must be #4F5BD5');
   assert.notEqual(res.lightP1.soft, res.lightP2.soft, 'Light per-pane --ag-ui-accent-soft must recompute independently');
-  assert.deepEqual(toRgb(res.lightP2.spark), [13, 148, 136], 'Light legacy thinking spark for DeepSeek (pane-camp=openai) must stay #0D9488');
 
   // Case 5: Home studio panel typography & stat card compact geometry
   const h = res.home;
@@ -935,7 +928,7 @@ function createRuntimeHarness({ href = 'vscode-file://vscode-app/index.html', pa
   };
 }
 
-test('ui-runtime separates data-ag-ui-camp from legacy data-ag-cs-pane-camp (DeepSeek, unknown brand, dual pane) and cleans up on teardown', () => {
+test('ui-runtime stamps Direction A data-ag-ui-camp (DeepSeek, unknown brand, dual pane), retires legacy data-ag-cs-pane-camp, and cleans up on teardown', () => {
   const { sandbox, doc, html, body, docListeners, makePane } = createRuntimeHarness();
   const expr = cdp.buildInjectExpression({
     ...cdp.DEFAULT_CONFIG,
@@ -959,11 +952,11 @@ test('ui-runtime separates data-ag-ui-camp from legacy data-ag-cs-pane-camp (Dee
   const api = sandbox.window.__agPrism;
   assert.ok(api, 'Prism runtime must mount');
 
-  // Initial split view: pane 1 is primary (gemini), pane 2 is claude
+  // Initial split view: pane 1 is primary (gemini), pane 2 is claude; legacy data-ag-cs-pane-camp is retired
   assert.equal(html.getAttribute('data-ag-cs-model-camp'), 'gemini');
-  assert.equal(p1.cv.getAttribute('data-ag-cs-pane-camp'), 'gemini');
+  assert.equal(p1.cv.hasAttribute('data-ag-cs-pane-camp'), false);
   assert.equal(p1.cv.getAttribute('data-ag-ui-camp'), 'gemini');
-  assert.equal(p2.cv.getAttribute('data-ag-cs-pane-camp'), 'claude');
+  assert.equal(p2.cv.hasAttribute('data-ag-cs-pane-camp'), false);
   assert.equal(p2.cv.getAttribute('data-ag-ui-camp'), 'claude');
 
   // Focusing pane 2 updates html global camp to claude while preserving pane 1
@@ -978,53 +971,57 @@ test('ui-runtime separates data-ag-ui-camp from legacy data-ag-cs-pane-camp (Dee
   api.sync();
   assert.equal(p2.cv.hasAttribute('data-ag-ui-camp'), false);
   assert.equal(p2.tilingPane.hasAttribute('data-ag-ui-camp'), false);
-  assert.equal(p2.cv.getAttribute('data-ag-cs-pane-camp'), 'claude');
+  assert.equal(p2.cv.hasAttribute('data-ag-cs-pane-camp'), false);
   assert.equal(p1.cv.getAttribute('data-ag-ui-camp'), 'gemini');
   assert.equal(html.getAttribute('data-ag-cs-model-camp'), 'antigravity');
   p2.card.appendChild(p2.btn);
 
-  // DeepSeek: legacy data-ag-cs-pane-camp stays 'openai' (brand), Direction A data-ag-ui-camp & html camp become 'deepseek'
+  // DeepSeek: Direction A data-ag-ui-camp & html camp become 'deepseek'; legacy pane-camp remains absent
   p2.lbl.textContent = 'DeepSeek R1';
   api.sync();
-  assert.equal(p2.cv.getAttribute('data-ag-cs-pane-camp'), 'openai', 'Legacy data-ag-cs-pane-camp must keep mInfo.brand ("openai") for DeepSeek');
-  assert.equal(p2.tilingPane.getAttribute('data-ag-cs-pane-camp'), 'openai');
+  assert.equal(p2.cv.hasAttribute('data-ag-cs-pane-camp'), false);
+  assert.equal(p2.tilingPane.hasAttribute('data-ag-cs-pane-camp'), false);
   assert.equal(p2.cv.getAttribute('data-ag-ui-camp'), 'deepseek', 'Direction A data-ag-ui-camp must be "deepseek"');
   assert.equal(p2.tilingPane.getAttribute('data-ag-ui-camp'), 'deepseek');
   assert.equal(html.getAttribute('data-ag-cs-model-camp'), 'deepseek');
 
-  // Unknown brand: legacy pane-camp stays 'gemini' (mInfo.brand default), Direction A ui-camp & html camp become 'antigravity'
+  // Unknown brand: Direction A ui-camp & html camp become 'antigravity'
   p2.lbl.textContent = 'Custom Mystery Model';
   api.sync();
-  assert.equal(p2.cv.getAttribute('data-ag-cs-pane-camp'), 'gemini', 'Legacy data-ag-cs-pane-camp stays mInfo.brand ("gemini") for unknown model');
+  assert.equal(p2.cv.hasAttribute('data-ag-cs-pane-camp'), false);
   assert.equal(p2.cv.getAttribute('data-ag-ui-camp'), 'antigravity', 'Direction A data-ag-ui-camp falls back to "antigravity"');
   assert.equal(html.getAttribute('data-ag-cs-model-camp'), 'antigravity');
 
   // GPT / Orchestrator
   p2.lbl.textContent = 'GPT-5.4 (High)';
   api.sync();
-  assert.equal(p2.cv.getAttribute('data-ag-cs-pane-camp'), 'openai');
+  assert.equal(p2.cv.hasAttribute('data-ag-cs-pane-camp'), false);
   assert.equal(p2.cv.getAttribute('data-ag-ui-camp'), 'openai');
   assert.equal(html.getAttribute('data-ag-cs-model-camp'), 'openai');
 
   p2.lbl.textContent = 'Orchestrator (Auto)';
   api.sync();
-  assert.equal(p2.cv.getAttribute('data-ag-cs-pane-camp'), 'antigravity');
+  assert.equal(p2.cv.hasAttribute('data-ag-cs-pane-camp'), false);
   assert.equal(p2.cv.getAttribute('data-ag-ui-camp'), 'antigravity');
   assert.equal(html.getAttribute('data-ag-cs-model-camp'), 'antigravity');
 
-  // destroy() clears data-ag-cs-model-camp, data-ag-ui-camp, and data-ag-cs-pane-camp
+  // destroy() clears data-ag-cs-model-camp, data-ag-ui-camp, and any stale legacy data-ag-cs-pane-camp
+  p2.cv.setAttribute('data-ag-cs-pane-camp', 'legacy');
   api.destroy();
   assert.equal(html.hasAttribute('data-ag-cs-model-camp'), false);
   assert.equal(p1.cv.hasAttribute('data-ag-ui-camp'), false);
   assert.equal(p2.cv.hasAttribute('data-ag-ui-camp'), false);
+  assert.equal(p2.cv.hasAttribute('data-ag-cs-pane-camp'), false);
   assert.equal(p2.tilingPane.hasAttribute('data-ag-ui-camp'), false);
 
-  // REMOVE_EXPRESSION also cleans stale data-ag-cs-model-camp and data-ag-ui-camp
+  // REMOVE_EXPRESSION also cleans stale data-ag-cs-model-camp, data-ag-ui-camp, and legacy data-ag-cs-pane-camp
   html.setAttribute('data-ag-cs-model-camp', 'deepseek');
   p2.cv.setAttribute('data-ag-ui-camp', 'deepseek');
+  p2.cv.setAttribute('data-ag-cs-pane-camp', 'openai');
   vm.runInContext(cdp.REMOVE_EXPRESSION, sandbox);
   assert.equal(html.hasAttribute('data-ag-cs-model-camp'), false);
   assert.equal(p2.cv.hasAttribute('data-ag-ui-camp'), false);
+  assert.equal(p2.cv.hasAttribute('data-ag-cs-pane-camp'), false);
 });
 
 test('In-memory old daemon hot-upgrade with leftover vendor/periodic-picker files revokes Ch8 via Page.removeScriptToEvaluateOnNewDocument using new cdp compat probe', async () => {
@@ -1930,9 +1927,8 @@ test('stream-choreography emits streamDone({ error: true }) for legacy error sel
   ctl.syncHeroCCaustics([]);
   assert.equal(events.some((e) => e.type === 'streamDone' && e.payload?.error === true), false, 'Hidden/subagent errors must not emit streamDone(error:true)');
 
-  // 2) Each legacy visible error selector triggers streamDone({ error: true })
+  // 2) Each active visible error selector triggers streamDone({ error: true }) (retired .ag-cs-thinking-spark removed in Batch 4)
   const legacySelectors = [
-    () => new env.MiniEl('span', { class: 'ag-cs-thinking-spark', 'data-state': 'error' }),
     () => new env.MiniEl('div', { 'data-testid': 'agent-error' }),
     () => new env.MiniEl('div', { role: 'alert', 'data-error': 'true' }),
   ];

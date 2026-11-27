@@ -66,8 +66,21 @@
   const A_SRW = 'data-op-show-raw';
   const A_MRW = 'data-op-manual-raw';
   const A_BIL = 'data-op-bilingual';
+  const A_CVW = 'data-op-card-view';
   const A_PNL = 'data-op-thought-panel';
   const C_OV = 'ag-prism-thought-overlay';
+  const C_HD = 'ag-prism-thought-head';
+  const C_HR = 'ag-prism-thought-head-right';
+  const C_TL = 'ag-prism-thought-title';
+  const C_SG = 'ag-prism-thought-seg';
+  const C_SB = 'ag-prism-thought-seg-btn';
+  const C_SD = 'ag-prism-thought-stream-dot';
+  const C_GD = 'ag-prism-thought-grid';
+  const C_CL = 'ag-prism-thought-cell';
+  const C_CS = 'ag-prism-thought-cell-src';
+  const C_CD = 'ag-prism-thought-cell-dst';
+  const C_CP = 'ag-prism-thought-cell-pending';
+  const C_BQ = 'ag-prism-thought-bq';
   const C_BD = 'ag-prism-thought-body';
   const C_FB = 'ag-prism-thought-fallback-badge';
   const C_RB = 'ag-prism-thought-retranslate-btn';
@@ -89,33 +102,34 @@
   // 7:pendingMachine, 8:pendingAi, 9:streaming, 10:settling,
   // 11:errProxy, 12:errRateLimit, 13:errAuth, 14:errTimeout, 15:errOffline,
   // 16:badgeProxy, 17:badgeRateLimit, 18:badgeAuth, 19:badgeTimeout, 20:badgeOffline, 21:badgeGeneric,
-  // 22:truncFmt ({0}k/{1}k)
+  // 22:truncFmt ({0}k/{1}k),
+  // 23:cardTitle, 24:tabCompare, 25:tabTranslated, 26:tabOriginal, 27:translating
   const ZH_TW_PACK =
-    '原文|收起原文|機翻降級|AI 未就緒，已降級機翻|重新轉譯|轉譯未完成|↻ 重試|機翻中…|AI 轉譯中…|思考輸出中…|收束中…|代理或網路不可達|請求限流冷卻中|金鑰或權限異常|轉譯逾時|後台服務未連線|代理失敗 · 重試|限流冷卻 · 重試|驗證失敗 · 重試|逾時 · 重試|服務離線 · 重試|轉譯失敗 · 重試|已安全分段譯前 {0}k 字（共 {1}k）'.split(
+    '原文|收起原文|機翻降級|AI 未就緒，已降級機翻|重新轉譯|轉譯未完成|↻ 重試|機翻中…|AI 轉譯中…|思考輸出中…|收束中…|代理或網路不可達|請求限流冷卻中|金鑰或權限異常|轉譯逾時|後台服務未連線|代理失敗 · 重試|限流冷卻 · 重試|驗證失敗 · 重試|逾時 · 重試|服務離線 · 重試|轉譯失敗 · 重試|已安全分段譯前 {0}k 字（共 {1}k）|思考過程|對照|譯文|原文|翻譯中…'.split(
       '|'
     );
   const CLIENT_I18N = {
     'zh-CN':
-      '原文|收起原文|机翻降级|AI 未就绪，已降级机翻|重新转译|转译未完成|↻ 重试|机翻中…|AI 转译中…|思考输出中…|收束中…|代理或网络不可达|请求限流冷却中|密钥或权限异常|转译超时|后台服务未连接|代理失败 · 重试|限流冷却 · 重试|鉴权失败 · 重试|超时 · 重试|服务离线 · 重试|转译失败 · 重试|已安全分段译前 {0}k 字（共 {1}k）'.split(
+      '原文|收起原文|机翻降级|AI 未就绪，已降级机翻|重新转译|转译未完成|↻ 重试|机翻中…|AI 转译中…|思考输出中…|收束中…|代理或网络不可达|请求限流冷却中|密钥或权限异常|转译超时|后台服务未连接|代理失败 · 重试|限流冷却 · 重试|鉴权失败 · 重试|超时 · 重试|服务离线 · 重试|转译失败 · 重试|已安全分段译前 {0}k 字（共 {1}k）|思考过程|对照|译文|原文|翻译中…'.split(
         '|'
       ),
     'zh-TW': ZH_TW_PACK,
-    en: 'Raw|Hide Raw|Fallback|AI unavailable; machine fallback|Retranslate|Translation incomplete|↻ Retry|Translating…|AI polishing…|Streaming…|Settling…|Proxy or network unreachable|Rate-limited (cooling down)|API key or auth error|Translation timed out|Daemon service offline|Proxy error · Retry|Rate limit · Retry|Auth error · Retry|Timed out · Retry|Offline · Retry|Failed · Retry|Translated first {0}k / {1}k chars'.split(
+    en: 'Raw|Hide Raw|Fallback|AI unavailable; machine fallback|Retranslate|Translation incomplete|↻ Retry|Translating…|AI polishing…|Streaming…|Settling…|Proxy or network unreachable|Rate-limited (cooling down)|API key or auth error|Translation timed out|Daemon service offline|Proxy error · Retry|Rate limit · Retry|Auth error · Retry|Timed out · Retry|Offline · Retry|Failed · Retry|Translated first {0}k / {1}k chars|Thought Process|Compare|Translated|Original|Translating…'.split(
       '|'
     ),
-    ja: '原文|原文を隠す|機械翻訳代替|AI未設定・機械翻訳代替|再翻訳|翻訳未完了|↻ 再試行|翻訳中…|AI翻訳中…|出力中…|整理中…|プロキシまたは接続不可|レート制限クールダウン中|APIキーまたは認証エラー|翻訳タイムアウト|バックグラウンド未接続|プロキシ失敗 · 再試行|制限中 · 再試行|認証エラー · 再試行|タイムアウト · 再試行|オフライン · 再試行|失敗 · 再試行|先頭 {0}k 字を翻訳済（全 {1}k 字）'.split(
+    ja: '原文|原文を隠す|機械翻訳代替|AI未設定・機械翻訳代替|再翻訳|翻訳未完了|↻ 再試行|翻訳中…|AI翻訳中…|出力中…|整理中…|プロキシまたは接続不可|レート制限クールダウン中|APIキーまたは認証エラー|翻訳タイムアウト|バックグラウンド未接続|プロキシ失敗 · 再試行|制限中 · 再試行|認証エラー · 再試行|タイムアウト · 再試行|オフライン · 再試行|失敗 · 再試行|先頭 {0}k 字を翻訳済（全 {1}k 字）|思考プロセス|対照|訳文|原文|翻訳中…'.split(
       '|'
     ),
-    ko: '원문|원문 숨기기|기계 번역 대체|AI 미준비로 기계 번역 사용|재번역|번역 미완료|↻ 재시도|번역 중…|AI 다듬는 중…|출력 중…|정리 중…|프록시 또는 네트워크 연결 불가|요청 제한 대기 중|API 키 또는 인증 오류|번역 시간 초과|백그라운드 서비스 오프라인|프록시 오류 · 재시도|요청 제한 · 재시도|인증 실패 · 재시도|시간 초과 · 재시도|오프라인 · 재시도|번역 실패 · 재시도|앞부분 {0}k / 전체 {1}k자 번역 완료'.split(
+    ko: '원문|원문 숨기기|기계 번역 대체|AI 미준비로 기계 번역 사용|재번역|번역 미완료|↻ 재시도|번역 중…|AI 다듬는 중…|출력 중…|정리 중…|프록시 또는 네트워크 연결 불가|요청 제한 대기 중|API 키 또는 인증 오류|번역 시간 초과|백그라운드 서비스 오프라인|프록시 오류 · 재시도|요청 제한 · 재시도|인증 실패 · 재시도|시간 초과 · 재시도|오프라인 · 재시도|번역 실패 · 재시도|앞부분 {0}k / 전체 {1}k자 번역 완료|사고 과정|대조|번역|원문|번역 중…'.split(
       '|'
     ),
-    es: 'Original|Ocultar original|Respaldo MT|IA no disponible; traducción automática|Retraducir|Traducción incompleta|↻ Reintentar|Traduciendo…|Puliendo con IA…|Transmitiendo…|Finalizando…|Proxy o red inaccesible|Límite de tasa (en espera)|Error de clave API o autenticación|Tiempo de espera agotado|Servicio en segundo plano desconectado|Error de proxy · Reintentar|Límite · Reintentar|Error auth · Reintentar|Tiempo agotado · Reintentar|Sin conexión · Reintentar|Error · Reintentar|Primeros {0}k / {1}k caracteres traducidos'.split(
+    es: 'Original|Ocultar original|Respaldo MT|IA no disponible; traducción automática|Retraducir|Traducción incompleta|↻ Reintentar|Traduciendo…|Puliendo con IA…|Transmitiendo…|Finalizando…|Proxy o red inaccesible|Límite de tasa (en espera)|Error de clave API o autenticación|Tiempo de espera agotado|Servicio en segundo plano desconectado|Error de proxy · Reintentar|Límite · Reintentar|Error auth · Reintentar|Tiempo agotado · Reintentar|Sin conexión · Reintentar|Error · Reintentar|Primeros {0}k / {1}k caracteres traducidos|Proceso de pensamiento|Comparar|Traducción|Original|Traduciendo…'.split(
       '|'
     ),
-    fr: 'Original|Masquer l’original|Secours MT|IA indisponible ; traduction auto|Retraduire|Traduction incomplète|↻ Réessayer|Traduction…|Affinage IA…|Diffusion…|Finalisation…|Proxy ou réseau inaccessible|Limite atteinte (refroidissement)|Erreur de clé API ou d’authentification|Délai dépassé|Service d’arrière-plan hors ligne|Erreur proxy · Réessayer|Limite · Réessayer|Erreur auth · Réessayer|Délai · Réessayer|Hors ligne · Réessayer|Échec · Réessayer|Premiers {0}k / {1}k caractères traduits'.split(
+    fr: 'Original|Masquer l’original|Secours MT|IA indisponible ; traduction auto|Retraduire|Traduction incomplète|↻ Réessayer|Traduction…|Affinage IA…|Diffusion…|Finalisation…|Proxy ou réseau inaccessible|Limite atteinte (refroidissement)|Erreur de clé API ou d’authentification|Délai dépassé|Service d’arrière-plan hors ligne|Erreur proxy · Réessayer|Limite · Réessayer|Erreur auth · Réessayer|Délai · Réessayer|Hors ligne · Réessayer|Échec · Réessayer|Premiers {0}k / {1}k caractères traduits|Réflexion|Comparé|Traduction|Original|Traduction…'.split(
       '|'
     ),
-    de: 'Original|Original ausblenden|MT-Fallback|KI nicht verfügbar; maschineller Fallback|Neu übersetzen|Übersetzung unvollständig|↻ Erneut|Übersetze…|KI-Feinschliff…|Streaming…|Abschluss…|Proxy oder Netzwerk nicht erreichbar|Rate-Limit (Abkühlung)|API-Schlüssel- oder Auth-Fehler|Zeitüberschreitung|Hintergrunddienst offline|Proxy-Fehler · Erneut|Rate-Limit · Erneut|Auth-Fehler · Erneut|Zeitlimit · Erneut|Offline · Erneut|Fehlgeschlagen · Erneut|Erste {0}k / {1}k Zeichen übersetzt'.split(
+    de: 'Original|Original ausblenden|MT-Fallback|KI nicht verfügbar; maschineller Fallback|Neu übersetzen|Übersetzung unvollständig|↻ Erneut|Übersetze…|KI-Feinschliff…|Streaming…|Abschluss…|Proxy oder Netzwerk nicht erreichbar|Rate-Limit (Abkühlung)|API-Schlüssel- oder Auth-Fehler|Zeitüberschreitung|Hintergrunddienst offline|Proxy-Fehler · Erneut|Rate-Limit · Erneut|Auth-Fehler · Erneut|Zeitlimit · Erneut|Offline · Erneut|Fehlgeschlagen · Erneut|Erste {0}k / {1}k Zeichen übersetzt|Denkprozess|Vergleich|Übersetzung|Original|Übersetze…'.split(
       '|'
     ),
   };
@@ -154,6 +168,8 @@
   const panelActiveEntry = new WeakMap();
   const panelStreamStates = new WeakMap();
   const panelSettleTimers = new WeakMap();
+  const panelRenderState = new WeakMap();
+  const gridCellCache = new WeakMap();
 
   const K_TC = 'textContent';
   const K_NV = 'nodeValue';
@@ -492,7 +508,7 @@
         });
         obs.observe(btn, {
           attributes: true,
-          attributeFilter: ['class', 'aria-expanded', 'data-op-thought-state', 'data-ag-cs-spark-streaming'],
+          attributeFilter: ['class', 'aria-expanded', 'data-op-thought-state'],
           characterData: true,
           childList: true,
           subtree: true,
@@ -812,7 +828,13 @@
     return latinWords >= 2 || (latinWords === 1 && tokens.length > 0 && TOOL_VERB_RE.test(prose)) || kana >= 3 || han >= 3 || ((tl === 'es' || tl === 'fr' || tl === 'de') && cjk >= 2);
   }
 
-  const getStore = () => W.localStorage || null;
+  const getStore = () => {
+    try {
+      return W.localStorage || null;
+    } catch (_) {
+      return null;
+    }
+  };
 
   function setActiveStyleTag(nextTag) {
     if (!nextTag || nextTag === activeStyleTag) return false;
@@ -1296,25 +1318,110 @@
     }
   }
 
+  function findOverlayPart(ov, cls) {
+    if (!ov) return null;
+    const direct = findChildByClass(ov, cls);
+    if (direct) return direct;
+    const head = findChildByClass(ov, C_HD);
+    if (head) {
+      const inHead = findChildByClass(head, cls);
+      if (inHead) return inHead;
+      const right = findChildByClass(head, C_HR);
+      if (right) {
+        const inRight = findChildByClass(right, cls);
+        if (inRight) return inRight;
+      }
+    }
+    return typeof ov.querySelector === 'function' ? ov.querySelector(`.${cls}`) : null;
+  }
+
+  function resolveCardView(panel) {
+    if (!panel) return currentViewMode === 'bilingual' ? 'bilingual' : 'immersive';
+    if (ga(panel, A_FLD) === '1') return 'failed';
+    const explicit = ga(panel, A_CVW);
+    if (explicit === 'bilingual' || explicit === 'immersive' || explicit === 'raw') return explicit;
+    const manualRaw = ga(panel, A_MRW);
+    if (manualRaw === '1') return 'bilingual';
+    if (manualRaw === '0') return 'immersive';
+    return currentViewMode === 'bilingual' ? 'bilingual' : 'immersive';
+  }
+
+  function syncOverlayHeaderUi(ov, panel, cardView) {
+    if (!ov) return;
+    const t = getClientPack();
+    const effectiveView = cardView === 'failed' ? 'raw' : cardView;
+    const modeLabel = effectiveView === 'bilingual' ? t[24] : effectiveView === 'raw' ? t[26] : t[25];
+    const titleEl = findOverlayPart(ov, C_TL);
+    if (titleEl) stc(titleEl, `${t[23]} · ${modeLabel}`);
+    const seg = findOverlayPart(ov, C_SG);
+    if (seg && seg.children) {
+      for (let i = 0; i < seg.children.length; i++) {
+        const b = seg.children[i];
+        const m = ga(b, 'data-thought-seg');
+        if (!m) continue;
+        const active = cardView === m;
+        sa(b, 'aria-checked', String(active));
+        sa(b, 'data-active', active ? '1' : '0');
+        sa(b, 'tabindex', active ? '0' : '-1');
+        stc(b, m === 'bilingual' ? t[24] : m === 'raw' ? t[26] : t[25]);
+      }
+    }
+    const tb = findChildByClass(ov, C_TB);
+    if (tb) {
+      const showRaw = ga(panel, A_SRW) === '1';
+      sa(tb, 'aria-pressed', String(showRaw));
+      stc(tb, showRaw ? t[1] : t[0]);
+    }
+  }
+
+  function setOverlayStreamingDot(ov, active) {
+    if (!ov) return;
+    if (active) sa(ov, 'data-streaming', '1');
+    else ra(ov, 'data-streaming');
+    const dot = findOverlayPart(ov, C_SD);
+    if (dot) {
+      dot.hidden = !active;
+      if (dot[K_ST]) dot[K_ST].display = active ? '' : 'none';
+    }
+  }
+
   function applyPanelViewMode(panel) {
     if (!panel) return;
     const ov = findDirectOverlay(panel);
     const isFailed = ga(panel, A_FLD) === '1';
-    const manualRaw = ga(panel, A_MRW);
-    const shouldShowRaw = isFailed || (manualRaw === '1' ? true : manualRaw === '0' ? false : currentViewMode === 'bilingual');
+    const cardView = resolveCardView(panel);
+    const shouldShowRaw = isFailed || cardView === 'bilingual' || cardView === 'raw';
 
     if (shouldShowRaw) sa(panel, A_SRW, '1');
     else ra(panel, A_SRW);
 
-    if (currentViewMode === 'bilingual' && shouldShowRaw && !isFailed) sa(panel, A_BIL, '1');
+    if (cardView === 'bilingual' && !isFailed) sa(panel, A_BIL, '1');
     else ra(panel, A_BIL);
 
     if (ov) {
-      const toggleBtn = findChildByClass(ov, C_TB);
-      if (toggleBtn) {
-        sa(toggleBtn, 'aria-pressed', String(shouldShowRaw));
-        const t = getClientPack();
-        stc(toggleBtn, shouldShowRaw ? t[1] : t[0]);
+      sa(ov, 'data-thought-card-view', isFailed ? 'failed' : cardView);
+      syncOverlayHeaderUi(ov, panel, isFailed ? 'failed' : cardView);
+      if (!isFailed) {
+        const st = panelRenderState.get(panel) || {
+          text: '',
+          isStreaming: ga(panel, A_PND) === '1',
+          isPending: ga(panel, A_PND) === '1',
+          isFailed: false,
+        };
+        if (cardView === 'bilingual' || cardView === 'raw') {
+          renderComparisonGrid(panel, ov, st.text, Boolean(st.isStreaming || st.isPending), cardView);
+        } else if (cardView === 'immersive' && st.text && !panelSettleTimers.has(panel) && !panelStreamStates.has(panel)) {
+          const body = findChildByClass(ov, C_BD);
+          const wantSig = `${st.isStreaming ? 's' : 'f'}:${resolveActiveLang()}:${st.text}`;
+          if (body && ga(body, 'data-body-sig') !== wantSig) {
+            if (st.isStreaming) {
+              renderIncrementalStreamDom(panel, body, st.text, nowMs(), false);
+            } else {
+              renderSafeMarkdownDom(body, st.text, ensurePanelFileMap(panel), panel, null);
+            }
+            sa(body, 'data-body-sig', wantSig);
+          }
+        }
       }
     }
   }
@@ -1325,24 +1432,29 @@
     const t = getClientPack();
     qsa(SEL_OVERLAY).forEach((ov) => {
       const panel = parEl(ov);
-      const fb = findChildByClass(ov, C_FB);
+      const fb = findOverlayPart(ov, C_FB);
       if (fb) {
         stc(fb, t[2]);
         fb.title = t[3];
       }
-      const trc = findChildByClass(ov, C_TRC);
+      const trc = findOverlayPart(ov, C_TRC);
       if (trc && !trc.hidden) {
         const sK = ga(trc, 'data-sent-k') || '46';
         const tK = ga(trc, 'data-total-k') || '48';
         stc(trc, (t[22] || '').replace('{0}', sK).replace('{1}', tK));
       }
-      const rb = findChildByClass(ov, C_RB);
+      const rb = findOverlayPart(ov, C_RB);
       if (rb) {
         rb.title = t[4];
         sa(rb, 'aria-label', t[4]);
       }
-      const tb = findChildByClass(ov, C_TB);
-      if (tb) stc(tb, ga(panel, A_SRW) === '1' ? t[1] : t[0]);
+      const cardView = resolveCardView(panel);
+      syncOverlayHeaderUi(ov, panel, cardView);
+      const grid = findChildByClass(ov, C_GD);
+      if (grid && typeof grid.querySelectorAll === 'function') {
+        const pendingNodes = grid.querySelectorAll(`.${C_CP}`);
+        for (let i = 0; i < pendingNodes.length; i++) stc(pendingNodes[i], t[27]);
+      }
       const body = findChildByClass(ov, C_BD);
       if (body) {
         const errBar = findChildByClass(body, C_EB);
@@ -1366,18 +1478,22 @@
     qsa(SEL_OVERLAY).forEach((ov) => {
       const p = parEl(ov);
       if (p) {
-        if (resetManual) ra(p, A_MRW);
+        if (resetManual) {
+          ra(p, A_MRW);
+          ra(p, A_CVW);
+        }
         applyPanelViewMode(p);
       }
     });
   }
 
-  const PANEL_CLEAN_ATTRS = [A_RDY, A_PND, A_FLD, A_FBK, A_SIG, A_SRW, A_MRW, A_BIL, A_PNL];
+  const PANEL_CLEAN_ATTRS = [A_RDY, A_PND, A_FLD, A_FBK, A_SIG, A_SRW, A_MRW, A_BIL, A_CVW, A_PNL];
 
   function cleanOverlayKeepRaw(panel) {
     if (!panel) return;
     claimPanelEntry(panel, null);
     clearPanelStreamState(panel);
+    panelRenderState.delete(panel);
     unlockHeight(panel);
     clearPanelWaitTimer(panel);
     clearTriggerStatusBadge(panel);
@@ -1430,19 +1546,7 @@
   }
 
   function isTriggerStreaming(btn) {
-    if (!btn) return false;
-    if (ga(btn, 'data-op-thought-state') === 'streaming' || ga(btn, 'data-ag-cs-spark-streaming') === '1') return true;
-    try {
-      if (
-        btn.querySelector &&
-        btn.querySelector(
-          '.animate-shimmer-text, .animate-spin, .animate-pulse, [class*="animate-shimmer"], .ag-cs-thinking-spark[data-state="streaming"]'
-        )
-      ) return true;
-    } catch (_) {}
-    const txt = (tc(btn) || '').trim();
-    if (!txt || /已思考|Thought\s+for|Thought\s+process/i.test(txt)) return false;
-    return /thinking|正在思考|思考中|推演中|諗緊/i.test(txt) && !/\d+\s*(s|sec|秒|m|min|分)/i.test(txt);
+    return Boolean(W.__agPrismStreamChoreography?.isThoughtTriggerStreaming?.(btn));
   }
 
   function isOverlayOrIgnoredElement(el) {
@@ -1579,6 +1683,33 @@
     }
   }
 
+  function collectRawPreText(node) {
+    if (!node) return '';
+    const out = [];
+    const walk = (n) => {
+      if (!n) return;
+      if (n.nodeType === 3) {
+        out.push(n[K_NV] !== undefined && n[K_NV] !== null ? String(n[K_NV]) : String(tc(n) || ''));
+        return;
+      }
+      if (n.nodeType !== 1 || isOverlayOrIgnoredElement(n)) return;
+      const tag = n.tagName ? String(n.tagName).toUpperCase() : '';
+      if (SKIP_TAGS.has(tag)) return;
+      if (tag === 'BR') {
+        out.push('\n');
+        return;
+      }
+      const chs = n[K_CN];
+      if (chs && chs.length) {
+        for (let i = 0; i < chs.length; i++) walk(chs[i]);
+      } else if (typeof tc(n) === 'string' && (!n.children || !n.children.length)) {
+        out.push(tc(n));
+      }
+    };
+    walk(node);
+    return out.join('').replace(/\r\n/g, '\n').replace(/^\n+|\n+$/g, '');
+  }
+
   function collectCleanText(node, chunks, fm) {
     if (!node) return;
     const nt = node.nodeType;
@@ -1604,6 +1735,239 @@
       chunks.push(tc(node));
     }
     if (isBlock) chunks.push('\n');
+  }
+
+  function collectPresentationInlineMd(node, out) {
+    if (!node) return;
+    const nt = node.nodeType;
+    if (nt === 3) {
+      if (node[K_NV] !== undefined && node[K_NV] !== null) out.push(String(node[K_NV]));
+      else if (tc(node)) out.push(String(tc(node)));
+      return;
+    }
+    if (nt !== 1 || isOverlayOrIgnoredElement(node)) return;
+    const tag = node.tagName ? String(node.tagName).toUpperCase() : '';
+    if (SKIP_TAGS.has(tag)) return;
+    if (tag === 'BR') {
+      out.push('\n');
+      return;
+    }
+    if (tag === 'CODE') {
+      const inner = String(tc(node) || '').replace(/\r\n/g, '\n');
+      if (inner) {
+        if (/^`.*`$/.test(inner.trim())) out.push(inner);
+        else out.push(`\`${inner}\``);
+      }
+      return;
+    }
+    if (tag === 'STRONG' || tag === 'B') {
+      const sub = [];
+      const chs = node[K_CN];
+      if (chs && chs.length) {
+        for (let i = 0; i < chs.length; i++) collectPresentationInlineMd(chs[i], sub);
+      } else if (typeof tc(node) === 'string') {
+        sub.push(tc(node));
+      }
+      const txt = sub.join('').trim();
+      if (txt) out.push(`**${txt}**`);
+      return;
+    }
+    const chs = node[K_CN];
+    if (chs && chs.length) {
+      for (let i = 0; i < chs.length; i++) collectPresentationInlineMd(chs[i], out);
+    } else if (typeof tc(node) === 'string' && (!node.children || !node.children.length)) {
+      out.push(tc(node));
+    }
+  }
+
+  function hasStructuralBlockDescendant(node) {
+    const chs = node && node[K_CN];
+    if (!chs || !chs.length) return false;
+    for (let i = 0; i < chs.length; i++) {
+      const ch = chs[i];
+      if (!ch || ch.nodeType !== 1 || isOverlayOrIgnoredElement(ch)) continue;
+      const tag = ch.tagName ? String(ch.tagName).toUpperCase() : '';
+      if (SKIP_TAGS.has(tag)) continue;
+      if (
+        tag === 'P' ||
+        tag === 'PRE' ||
+        tag === 'UL' ||
+        tag === 'OL' ||
+        tag === 'BLOCKQUOTE' ||
+        tag === 'DIV' ||
+        tag === 'SECTION' ||
+        tag === 'ARTICLE' ||
+        /^H[1-6]$/.test(tag)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function pushInlineTextAsBlocks(rawText, out) {
+    const cleaned = String(rawText || '').replace(/\r\n/g, '\n').trim();
+    if (!cleaned) return;
+    const parsed = groupMarkdownBlocks(splitMarkdownBlocks(cleaned, false));
+    for (let i = 0; i < parsed.length; i++) out.push(parsed[i]);
+  }
+
+  function collectPresentationBlocks(node, out) {
+    if (!node) return;
+    const nt = node.nodeType;
+    if (nt === 3) {
+      const s = node[K_NV] !== undefined && node[K_NV] !== null ? String(node[K_NV]) : String(tc(node) || '');
+      if (s.trim()) pushInlineTextAsBlocks(s, out);
+      return;
+    }
+    if (nt !== 1 || isOverlayOrIgnoredElement(node)) return;
+    const tag = node.tagName ? String(node.tagName).toUpperCase() : '';
+    if (SKIP_TAGS.has(tag)) return;
+    if (tag === 'PRE') {
+      const rawCode = collectRawPreText(node);
+      if (rawCode) out.push({ k: 'pre', x: rawCode });
+      return;
+    }
+    if (tag === 'CODE') {
+      const inner = String(tc(node) || '').replace(/\r\n/g, '\n');
+      if (inner.includes('\n')) {
+        const trimmed = inner.replace(/^\n+|\n+$/g, '');
+        if (trimmed) out.push({ k: 'pre', x: trimmed });
+        return;
+      }
+    }
+    if (tag === 'UL' || tag === 'OL') {
+      const items = [];
+      const chs = node[K_CN];
+      if (chs && chs.length) {
+        for (let i = 0; i < chs.length; i++) {
+          const ch = chs[i];
+          if (!ch || ch.nodeType !== 1 || isOverlayOrIgnoredElement(ch)) continue;
+          const cTag = ch.tagName ? String(ch.tagName).toUpperCase() : '';
+          if (cTag === 'LI') {
+            const buf = [];
+            collectPresentationInlineMd(ch, buf);
+            const line = buf.join('').replace(/[ \t]+/g, ' ').replace(/\n+/g, ' ').trim();
+            if (line) items.push(line);
+          } else {
+            collectPresentationBlocks(ch, out);
+          }
+        }
+      }
+      if (items.length) {
+        const block = { k: tag === 'OL' ? 'ol' : 'ul', items };
+        if (tag === 'OL') block.numbering = ['start', 'type', 'reversed'].map((attr) => ga(node, attr) ?? null);
+        out.push(block);
+      }
+      return;
+    }
+    if (tag === 'BLOCKQUOTE') {
+      const lines = [];
+      const chs = node[K_CN];
+      if (chs && chs.length) {
+        for (let i = 0; i < chs.length; i++) {
+          const ch = chs[i];
+          if (!ch || (ch.nodeType === 1 && isOverlayOrIgnoredElement(ch))) continue;
+          const buf = [];
+          collectPresentationInlineMd(ch, buf);
+          const parts = buf.join('').replace(/\r\n/g, '\n').split('\n');
+          for (let j = 0; j < parts.length; j++) {
+            const line = parts[j].replace(/[ \t]+/g, ' ').trim();
+            if (line) lines.push(line.replace(/^>\s+/, ''));
+          }
+        }
+      } else if (typeof tc(node) === 'string') {
+        const line = tc(node).replace(/[ \t]+/g, ' ').trim();
+        if (line) lines.push(line.replace(/^>\s+/, ''));
+      }
+      if (lines.length) out.push({ k: 'bq', lines });
+      return;
+    }
+    if (tag === 'P' || /^H[1-6]$/.test(tag) || !hasStructuralBlockDescendant(node)) {
+      const buf = [];
+      collectPresentationInlineMd(node, buf);
+      const txt = buf.join('').replace(/\r\n/g, '\n');
+      if (txt.trim()) {
+        if (tag === 'P' && !txt.includes('```') && !/^\s*(?:[-*•>]|(?:\d+[.)]))\s+/m.test(txt)) {
+          const cleanLines = txt
+            .split('\n')
+            .map((l) => l.replace(/[ \t]+/g, ' ').trim())
+            .filter(Boolean);
+          for (let i = 0; i < cleanLines.length; i++) out.push({ k: 'p', x: cleanLines[i] });
+        } else {
+          pushInlineTextAsBlocks(txt, out);
+        }
+      }
+      return;
+    }
+    const chs = node[K_CN];
+    let inlineRun = [];
+    const flushRun = () => {
+      if (!inlineRun.length) return;
+      pushInlineTextAsBlocks(inlineRun.join(''), out);
+      inlineRun = [];
+    };
+    if (chs && chs.length) {
+      for (let i = 0; i < chs.length; i++) {
+        const ch = chs[i];
+        if (!ch || (ch.nodeType === 1 && isOverlayOrIgnoredElement(ch))) continue;
+        const cTag = ch.nodeType === 1 && ch.tagName ? String(ch.tagName).toUpperCase() : '';
+        if (
+          ch.nodeType === 1 &&
+          (cTag === 'P' ||
+            cTag === 'PRE' ||
+            cTag === 'UL' ||
+            cTag === 'OL' ||
+            cTag === 'BLOCKQUOTE' ||
+            cTag === 'DIV' ||
+            cTag === 'SECTION' ||
+            cTag === 'ARTICLE' ||
+            /^H[1-6]$/.test(cTag))
+        ) {
+          flushRun();
+          collectPresentationBlocks(ch, out);
+        } else {
+          collectPresentationInlineMd(ch, inlineRun);
+        }
+      }
+      flushRun();
+    }
+  }
+
+  function extractPresentationSourceBlocks(panel) {
+    const chs = panel && panel[K_CN];
+    if (!chs || !chs.length) return [];
+    const out = [];
+    let inlineRun = [];
+    const flushRun = () => {
+      if (!inlineRun.length) return;
+      pushInlineTextAsBlocks(inlineRun.join(''), out);
+      inlineRun = [];
+    };
+    for (let i = 0; i < chs.length; i++) {
+      const ch = chs[i];
+      if (!ch || (ch.nodeType === 1 && isOverlayOrIgnoredElement(ch))) continue;
+      const cTag = ch.nodeType === 1 && ch.tagName ? String(ch.tagName).toUpperCase() : '';
+      if (
+        ch.nodeType === 1 &&
+        (cTag === 'P' ||
+          cTag === 'PRE' ||
+          cTag === 'UL' ||
+          cTag === 'OL' ||
+          cTag === 'BLOCKQUOTE' ||
+          cTag === 'DIV' ||
+          cTag === 'SECTION' ||
+          cTag === 'ARTICLE' ||
+          /^H[1-6]$/.test(cTag))
+      ) {
+        flushRun();
+        collectPresentationBlocks(ch, out);
+      } else {
+        collectPresentationInlineMd(ch, inlineRun);
+      }
+    }
+    flushRun();
+    return out;
   }
 
   function extractPanelInfo(panel) {
@@ -1811,7 +2175,7 @@
     if (last < plainSlice.length) ap(parent, ctn(doc, plainSlice.slice(last)));
   }
 
-  function appendInlineFormatted(parent, lineText, doc, fm, panel, depth = 0) {
+  function appendInlineFormatted(parent, lineText, doc, fm, panel, depth = 0, sourceInlineCode = null) {
     const tokenRe = /(\[([^\[\]\n]+)\]\(((?:\([^()\s]*\)|[^()\s])+)\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*)/g;
     let lastIdx = 0;
     let m;
@@ -1835,9 +2199,11 @@
           ap(parent, ctn(doc, cleanLabel));
         }
       } else if (m[4] !== undefined) {
-        const codeInner = m[4];
-        const hit = lookupFileTarget(fm, codeInner);
-        if (hit && (hit.u || hit.r)) {
+        const codeInner = sourceInlineCode ? sourceInlineCode.get(m[4]) : m[4];
+        const hit = codeInner && lookupFileTarget(fm, codeInner);
+        if (codeInner === undefined) {
+          ap(parent, ctn(doc, m[0]));
+        } else if (hit && (hit.u || hit.r)) {
           ap(parent, createFilePill(doc, codeInner.trim(), hit.u, hit.e, panel, hit.r));
         } else {
           const code = ce(doc, 'code', 'ag-prism-thought-code');
@@ -1846,7 +2212,7 @@
         }
       } else if (m[5] !== undefined) {
         const strong = ce(doc, 'strong');
-        if (depth < 2) appendInlineFormatted(strong, m[5], doc, fm, panel, depth + 1);
+        if (depth < 2) appendInlineFormatted(strong, m[5], doc, fm, panel, depth + 1, sourceInlineCode);
         else stc(strong, m[5]);
         ap(parent, strong);
       }
@@ -1933,7 +2299,7 @@
     return `${c}:${totalLen}:${(h >>> 0).toString(36)}`;
   }
 
-  function splitMarkdownBlocks(markdownText, isStreaming = false, metaOut = null) {
+  function splitMarkdownBlocks(markdownText, isStreaming = false, metaOut = null, sourceCodeLines = null) {
     const src = String(markdownText || '');
     const lines = src.split('\n');
     const lastLineIdx = lines.length - 1;
@@ -1949,6 +2315,20 @@
       const rawLine = origLine.endsWith('\r') ? origLine.slice(0, -1) : origLine;
       const trimmed = rawLine.trim();
       const isTailLine = isStreaming && i === lastLineIdx;
+      const sourceCandidates = !inFence && !trimmed.startsWith('```')
+        ? sourceCodeLines?.get(trimmed.replace(/[ \t]+/g, ' '))
+        : null;
+      const bareCodeEnd = sourceCandidates ? findBareCodeEnd(lines, i, sourceCandidates) : i;
+      if (bareCodeEnd > i) {
+        blocks.push({ k: 'pre', x: lines.slice(i, bareCodeEnd).join('\n') });
+        for (; i < bareCodeEnd; i++) cursor += lines[i].length + Number(i < lastLineIdx);
+        i--;
+        if (i !== lastLineIdx) {
+          safeEnd = cursor;
+          safeCount = blocks.length;
+        }
+        continue;
+      }
       let commitSafe = false;
       if (!inFence && trimmed.startsWith('```')) {
         inFence = true;
@@ -1962,10 +2342,19 @@
         if (!isTailLine || !/^`{1,2}$/.test(trimmed)) fenceLines.push(rawLine);
       } else if (!trimmed) {
         commitSafe = true;
-      } else if (!(isTailLine && (/^`{1,2}$/.test(trimmed) || /^[-*•]$/.test(trimmed) || /^\d{1,3}[.)]?$/.test(trimmed) || /^#{1,4}$/.test(trimmed)))) {
-        const ulMatch = /^[-*•]\s+(.+)$/.exec(trimmed);
-        const olMatch = !ulMatch && /^\d+[.)]\s+(.+)$/.exec(trimmed);
-        blocks.push(ulMatch ? { k: 'ul', x: ulMatch[1] } : olMatch ? { k: 'ol', x: olMatch[1] } : { k: 'p', x: trimmed.replace(/^#{1,4}\s+/, '') });
+      } else if (!(isTailLine && (/^`{1,2}$/.test(trimmed) || /^[-*•>]$/.test(trimmed) || /^\d{1,3}[.)]?$/.test(trimmed) || /^#{1,4}$/.test(trimmed)))) {
+        const bqMatch = /^>\s+(.+)$/.exec(trimmed);
+        const ulMatch = !bqMatch && /^[-*•]\s+(.+)$/.exec(trimmed);
+        const olMatch = !bqMatch && !ulMatch && /^\d+[.)]\s+(.+)$/.exec(trimmed);
+        blocks.push(
+          bqMatch
+            ? { k: 'bq', x: bqMatch[1] }
+            : ulMatch
+            ? { k: 'ul', x: ulMatch[1] }
+            : olMatch
+            ? { k: 'ol', x: olMatch[1] }
+            : { k: 'p', x: trimmed.replace(/^#{1,4}\s+/, '') }
+        );
         commitSafe = true;
       }
       if (commitSafe && !isTailLine) {
@@ -2019,7 +2408,270 @@
     }
     st.le = null;
     st.lt = '';
+    if (blockType === 'bq') {
+      return ap(body, ce(doc, 'blockquote', C_BQ));
+    }
     return ap(body, ce(doc, blockType === 'pre' ? 'pre' : 'p', blockType === 'pre' ? 'ag-prism-thought-pre' : 'ag-prism-thought-p'));
+  }
+
+  function groupMarkdownBlocks(flatBlocks) {
+    const out = [];
+    for (let i = 0; i < flatBlocks.length; i++) {
+      const b = flatBlocks[i];
+      if (!b) continue;
+      const prev = out.length ? out[out.length - 1] : null;
+      if ((b.k === 'ul' || b.k === 'ol') && prev && prev.k === b.k) {
+        prev.items.push(b.x);
+      } else if (b.k === 'ul' || b.k === 'ol') {
+        out.push({ k: b.k, items: [b.x] });
+      } else if (b.k === 'bq' && prev && prev.k === 'bq') {
+        prev.lines.push(b.x);
+      } else if (b.k === 'bq') {
+        out.push({ k: 'bq', lines: [b.x] });
+      } else {
+        out.push({ k: b.k, x: b.x });
+      }
+    }
+    return out;
+  }
+
+  function findBareCodeEnd(lines, start, candidates) {
+    let bestEnd = start;
+    for (const sourceLines of candidates) {
+      let end = start;
+      for (let i = 0; i < sourceLines.length; i++) {
+        if (i > 0) while (end < lines.length && !lines[end].trim()) end++;
+        if (lines[end]?.trim().replace(/[ \t]+/g, ' ') !== sourceLines[i]) break;
+        end++;
+        if (i === sourceLines.length - 1) bestEnd = Math.max(bestEnd, end);
+      }
+    }
+    return bestEnd;
+  }
+
+  function isSimilarCode(source, target) {
+    const length = Math.min(source.length, target.length);
+    if (length < 24) return false;
+    let prefix = 0;
+    while (prefix < length && source[prefix] === target[prefix]) prefix++;
+    let suffix = 0;
+    while (prefix + suffix < length &&
+           source[source.length - 1 - suffix] === target[target.length - 1 - suffix]) suffix++;
+    return prefix + suffix >= 0.9 * Math.max(source.length, target.length);
+  }
+
+  function alignThoughtBlocks(srcBlocks, dstBlocks, pending) {
+    const pairs = [];
+    const dstCode = dstBlocks.flatMap((block, index) =>
+      block.k === 'pre' ? [{ index, norm: normalizeTextKey(block.x) }] : []
+    );
+    let si = 0;
+    let di = 0;
+    let codeCursor = 0;
+
+    const addUnmatched = (block) => {
+      pairs.push({ src: null, dst: block.k === 'pre' ? { k: 'literal', x: block.x } : block });
+    };
+    const alignGap = (srcEnd, dstEnd) => {
+      let proseLeft = 0;
+      for (let i = di; i < dstEnd; i++) if (dstBlocks[i].k !== 'pre') proseLeft++;
+      while (si < srcEnd) {
+        const src = srcBlocks[si++];
+        if (src.k === 'pre') {
+          const wait = pending && di === dstEnd && dstEnd === dstBlocks.length && codeCursor === 0;
+          pairs.push({ src, dst: wait ? null : src, pending: wait });
+          continue;
+        }
+        while (proseLeft && dstBlocks[di].k === 'pre') addUnmatched(dstBlocks[di++]);
+        const dst = proseLeft ? dstBlocks[di++] : null;
+        if (dst) proseLeft--;
+        pairs.push({ src, dst, pending: pending && !dst });
+      }
+      while (di < dstEnd) addUnmatched(dstBlocks[di++]);
+    };
+
+    for (let i = 0; i < srcBlocks.length; i++) {
+      if (srcBlocks[i].k !== 'pre') continue;
+      const norm = normalizeTextKey(srcBlocks[i].x);
+      if (!norm) continue;
+      let match = dstCode.findIndex((code, slot) => slot >= codeCursor && code.norm === norm);
+      if (match < 0) match = dstCode.findIndex((code, slot) => slot >= codeCursor && isSimilarCode(norm, code.norm));
+      if (match < 0) continue;
+      alignGap(i, dstCode[match].index);
+      const src = srcBlocks[si++];
+      pairs.push({ src, dst: src });
+      di++;
+      codeCursor = match + 1;
+    }
+    alignGap(srcBlocks.length, dstBlocks.length);
+    return pairs;
+  }
+
+  function renderGroupedBlockIntoCell(cell, blk, doc, fm, panel, sourceInlineCode = null) {
+    if (!cell || !blk) return;
+    if (blk.k === 'pre') {
+      const pre = ce(doc, 'pre', 'ag-prism-thought-pre');
+      const code = ce(doc, 'code', 'ag-prism-thought-pre-code');
+      stc(code, blk.x);
+      ap(pre, code);
+      ap(cell, pre);
+      return;
+    }
+    if (blk.k === 'ul' || blk.k === 'ol') {
+      const listEl = ce(doc, blk.k, blk.k === 'ul' ? 'ag-prism-thought-ul' : 'ag-prism-thought-ol');
+      if (blk.numbering) {
+        for (const [i, attr] of ['start', 'type', 'reversed'].entries()) {
+          if (blk.numbering[i] !== null) sa(listEl, attr, blk.numbering[i]);
+        }
+      }
+      for (let i = 0; i < blk.items.length; i++) {
+        const li = ce(doc, 'li', 'ag-prism-thought-li');
+        appendInlineFormatted(li, blk.items[i], doc, fm, panel, 0, sourceInlineCode);
+        ap(listEl, li);
+      }
+      ap(cell, listEl);
+      return;
+    }
+    if (blk.k === 'bq') {
+      const bq = ce(doc, 'blockquote', C_BQ);
+      for (let i = 0; i < blk.lines.length; i++) {
+        const p = ce(doc, 'p', 'ag-prism-thought-p');
+        appendInlineFormatted(p, blk.lines[i], doc, fm, panel, 0, sourceInlineCode);
+        ap(bq, p);
+      }
+      ap(cell, bq);
+      return;
+    }
+    const p = ce(doc, 'p', 'ag-prism-thought-p');
+    if (blk.k === 'literal') {
+      p.style.whiteSpace = 'pre-wrap';
+      stc(p, blk.x);
+    } else {
+      appendInlineFormatted(p, blk.x, doc, fm, panel, 0, sourceInlineCode);
+    }
+    ap(cell, p);
+  }
+
+  function groupedBlockSig(blk) {
+    if (!blk) return '';
+    if (blk.items) return `${blk.k}:${JSON.stringify(blk.numbering)}:${blk.items.join('\x1f')}`;
+    if (blk.lines) return `${blk.k}:${blk.lines.join('\x1f')}`;
+    return `${blk.k}:${blk.x || ''}`;
+  }
+
+  function renderComparisonGrid(panel, ov, translatedText, isStreamingOrPending, cardView = 'bilingual') {
+    if (!panel || !ov) return;
+    const grid = findChildByClass(ov, C_GD);
+    if (!grid) return;
+    const activeLang = resolveActiveLang();
+    const isRawView = cardView === 'raw';
+    const trStr = typeof translatedText === 'string' ? translatedText : '';
+    const srcBlocks = extractPresentationSourceBlocks(panel);
+    const gridSig = JSON.stringify([srcBlocks, isStreamingOrPending, activeLang, cardView, isRawView ? '' : trStr]);
+    let cache = gridCellCache.get(grid);
+    const childLen = grid.children ? grid.children.length : (grid[K_CN] ? grid[K_CN].length : 0);
+    if (!cache || childLen !== cache.rows.size * 2) {
+      clearEl(grid);
+      cache = { rows: new Map() };
+      gridCellCache.set(grid, cache);
+    }
+    if (cache.sig === gridSig) return;
+    cache.sig = gridSig;
+
+    const doc = docOf(panel);
+    extractPanelInfo(panel);
+    const fm = ensurePanelFileMap(panel);
+    const t = getClientPack();
+    const sourceCodeLines = new Map();
+    const sourceInlineCode = new Map();
+    for (const block of srcBlocks) {
+      if (block.k !== 'pre') {
+        for (const line of block.items || block.lines || [block.x]) {
+          for (const [, code] of line.matchAll(/`([^`\n]+)`/g)) sourceInlineCode.set(code, code);
+        }
+        continue;
+      }
+      const norm = normalizeTextKey(block.x);
+      if (!norm) continue;
+      const lines = norm.split('\n');
+      if (!sourceCodeLines.has(lines[0])) sourceCodeLines.set(lines[0], []);
+      sourceCodeLines.get(lines[0]).push(lines);
+    }
+    const dstBlocks = !isRawView && trStr
+      ? groupMarkdownBlocks(splitMarkdownBlocks(trStr, Boolean(isStreamingOrPending), null, sourceCodeLines))
+      : [];
+    const pairs = isRawView
+      ? srcBlocks.map((src) => ({ src }))
+      : alignThoughtBlocks(srcBlocks, dstBlocks, Boolean(isStreamingOrPending));
+
+    const inlineCodeSig = JSON.stringify(Array.from(sourceInlineCode.keys()));
+    const rows = new Map();
+    let sourceIndex = 0;
+    let extraIndex = 0;
+    for (let i = 0; i < pairs.length; i++) {
+      const pair = pairs[i];
+      const id = pair.src ? sourceIndex++ : --extraIndex;
+      const srcKey = groupedBlockSig(pair.src);
+      const dstKey = pair.dst
+        ? `d|${groupedBlockSig(pair.dst)}|${inlineCodeSig}`
+        : pair.pending
+        ? `p|${activeLang}|${t[27]}`
+        : 'e';
+
+      let row = cache.rows.get(id);
+      if (!row) {
+        const srcEl = ce(doc, 'div', `${C_CL} ${C_CS}`);
+        sa(srcEl, 'data-col', 'src');
+        const dstEl = ce(doc, 'div', `${C_CL} ${C_CD}`);
+        sa(dstEl, 'data-col', 'dst');
+        row = { srcEl, dstEl, srcKey: '', dstKey: '' };
+        if (pair.src) {
+          ap(grid, srcEl);
+          ap(grid, dstEl);
+        }
+      }
+      rows.set(id, row);
+      if (ga(row.srcEl, 'data-pair-idx') !== String(i)) {
+        sa(row.srcEl, 'data-pair-idx', String(i));
+        sa(row.dstEl, 'data-pair-idx', String(i));
+      }
+
+      if (row.srcKey !== srcKey) {
+        clearEl(row.srcEl);
+        if (pair.src) renderGroupedBlockIntoCell(row.srcEl, pair.src, doc, fm, panel);
+        row.srcKey = srcKey;
+      }
+
+      if (!isRawView && row.dstKey !== dstKey) {
+        clearEl(row.dstEl);
+        if (pair.dst) {
+          renderGroupedBlockIntoCell(row.dstEl, pair.dst, doc, fm, panel, sourceInlineCode);
+        } else if (pair.pending) {
+          const pendingEl = ce(doc, 'span', C_CP);
+          sa(pendingEl, 'data-testid', 'thought-cell-translating');
+          stc(pendingEl, t[27]);
+          ap(row.dstEl, pendingEl);
+        }
+        row.dstKey = dstKey;
+      }
+    }
+
+    for (const [id, row] of cache.rows) {
+      if (rows.has(id)) continue;
+      row.srcEl.remove();
+      row.dstEl.remove();
+    }
+
+    // Source rows keep their DOM positions and selection. Only target-only rows move.
+    let before = null;
+    for (const [id, row] of Array.from(rows).reverse()) {
+      if (id < 0 && (row.dstEl.parentNode !== grid || row.dstEl.nextSibling !== before)) {
+        grid.insertBefore(row.srcEl, before);
+        grid.insertBefore(row.dstEl, before);
+      }
+      before = row.srcEl;
+    }
+    cache.rows = rows;
   }
 
   const INLINE_MD_HINT_RE = /[`*\[]|file:\/\/|[A-Za-z0-9_.-]+\.[A-Za-z0-9]{1,8}/;
@@ -2314,22 +2966,35 @@
     if (ov) return ov;
 
     const t = getClientPack();
+    const initView = resolveCardView(panel);
     ov = markNoTr(ce(doc, 'div', C_OV));
     sa(ov, 'data-op-thought', '1');
     sa(ov, 'data-prism-ignore', '1');
     sa(ov, 'data-ag-no-i18n', '');
+    sa(ov, 'data-thought-card-view', initView);
 
-    const body = markNoTr(ce(doc, 'span', C_BD));
-    sa(body, 'data-ag-no-i18n', '');
-    ap(ov, body);
+    const head = markNoTr(ce(doc, 'div', C_HD));
+    sa(head, 'data-testid', 'thought-card-header');
+    sa(head, 'data-ag-no-i18n', '');
+
+    const titleEl = markNoTr(ce(doc, 'span', C_TL));
+    sa(titleEl, 'data-testid', 'thought-card-title');
+    sa(titleEl, 'data-ag-no-i18n', '');
+    const initLbl = initView === 'bilingual' ? t[24] : initView === 'raw' ? t[26] : t[25];
+    stc(titleEl, `${t[23]} · ${initLbl}`);
+    ap(head, titleEl);
+
+    const headRight = markNoTr(ce(doc, 'div', C_HR));
+    sa(headRight, 'data-ag-no-i18n', '');
 
     const fb = markNoTr(ce(doc, 'span', C_FB));
     sa(fb, 'data-testid', 'thought-fallback-badge');
+    sa(fb, 'data-ag-no-i18n', '');
     fb.hidden = true;
     stc(fb, t[2]);
     fb.title = t[3];
     if (fb[K_ST]) fb[K_ST].display = 'none';
-    ap(ov, fb);
+    ap(headRight, fb);
 
     const trc = markNoTr(ce(doc, 'span', C_TRC));
     sa(trc, 'data-testid', 'thought-truncated-badge');
@@ -2337,23 +3002,14 @@
     sa(trc, 'data-prism-ignore', '1');
     sa(trc, 'data-ag-no-i18n', '');
     trc.hidden = true;
-    if (trc[K_ST]) {
-      trc[K_ST].display = 'none';
-      trc[K_ST].marginLeft = '6px';
-      trc[K_ST].padding = '1px 7px';
-      trc[K_ST].borderRadius = '999px';
-      trc[K_ST].fontSize = '10.5px';
-      trc[K_ST].lineHeight = '16px';
-      trc[K_ST].border = '1px solid var(--ag-cs-border-1,rgba(128,128,128,.28))';
-      trc[K_ST].background = 'var(--ag-cs-pill-bg,rgba(128,128,128,.1))';
-      trc[K_ST].color = 'var(--muted-foreground)';
-    }
-    ap(ov, trc);
+    if (trc[K_ST]) trc[K_ST].display = 'none';
+    ap(headRight, trc);
 
     const rb = markNoTr(ce(doc, 'button', C_RB));
     rb.type = 'button';
     sa(rb, 'data-no-press-spring', '1');
     sa(rb, 'data-testid', 'thought-retranslate-btn');
+    sa(rb, 'data-ag-no-i18n', '');
     rb.hidden = true;
     stc(rb, '↻');
     rb.title = t[4];
@@ -2363,17 +3019,93 @@
       stopEv(ev);
       triggerSingleBlockRetranslate(panel);
     });
-    ap(ov, rb);
+    ap(headRight, rb);
+
+    const seg = markNoTr(ce(doc, 'div', C_SG));
+    sa(seg, 'role', 'radiogroup');
+    sa(seg, 'data-testid', 'thought-view-segmented');
+    sa(seg, 'data-ag-no-i18n', '');
+    const segModes = ['bilingual', 'immersive', 'raw'];
+    const segBtns = [];
+    const selectSegMode = (mode) => {
+      sa(panel, A_CVW, mode);
+      sa(panel, A_MRW, mode === 'immersive' ? '0' : '1');
+      applyPanelViewMode(panel);
+    };
+    for (let i = 0; i < segModes.length; i++) {
+      const m = segModes[i];
+      const sb = markNoTr(ce(doc, 'button', C_SB));
+      sb.type = 'button';
+      sa(sb, 'role', 'radio');
+      sa(sb, 'data-no-press-spring', '1');
+      sa(sb, 'data-thought-seg', m);
+      sa(sb, 'data-testid', `thought-seg-${m}`);
+      sa(sb, 'data-ag-no-i18n', '');
+      const active = initView === m;
+      sa(sb, 'aria-checked', String(active));
+      sa(sb, 'data-active', active ? '1' : '0');
+      sa(sb, 'tabindex', active ? '0' : '-1');
+      stc(sb, m === 'bilingual' ? t[24] : m === 'raw' ? t[26] : t[25]);
+      onClk(sb, (ev) => {
+        stopEv(ev);
+        selectSegMode(m);
+      });
+      if (typeof sb.addEventListener === 'function') {
+        sb.addEventListener('keydown', (ev) => {
+          if (!ev) return;
+          const idx = segModes.indexOf(m);
+          let nextIdx = -1;
+          if (ev.key === 'ArrowRight') nextIdx = (idx + 1) % segModes.length;
+          else if (ev.key === 'ArrowLeft') nextIdx = (idx - 1 + segModes.length) % segModes.length;
+          else if (ev.key === 'Home') nextIdx = 0;
+          else if (ev.key === 'End') nextIdx = segModes.length - 1;
+          if (nextIdx >= 0) {
+            stopEv(ev);
+            selectSegMode(segModes[nextIdx]);
+            segBtns[nextIdx]?.focus?.();
+          }
+        });
+      }
+      segBtns.push(sb);
+      ap(seg, sb);
+    }
+    ap(headRight, seg);
+
+    const dot = markNoTr(ce(doc, 'span', C_SD));
+    sa(dot, 'data-testid', 'thought-streaming-dot');
+    sa(dot, 'aria-hidden', 'true');
+    sa(dot, 'data-ag-no-i18n', '');
+    dot.hidden = true;
+    if (dot[K_ST]) dot[K_ST].display = 'none';
+    ap(headRight, dot);
+
+    ap(head, headRight);
+    ap(ov, head);
+
+    const grid = markNoTr(ce(doc, 'div', C_GD));
+    sa(grid, 'data-testid', 'thought-compare-grid');
+    sa(grid, 'data-ag-no-i18n', '');
+    ap(ov, grid);
+
+    const body = markNoTr(ce(doc, 'span', C_BD));
+    sa(body, 'data-ag-no-i18n', '');
+    ap(ov, body);
 
     const tb = markNoTr(ce(doc, 'button', C_TB));
     tb.type = 'button';
+    tb.hidden = true;
+    sa(tb, 'aria-hidden', 'true');
+    sa(tb, 'tabindex', '-1');
     sa(tb, 'data-no-press-spring', '1');
+    sa(tb, 'data-ag-no-i18n', '');
     const showingRaw = ga(panel, A_SRW) === '1';
     sa(tb, 'aria-pressed', String(showingRaw));
     stc(tb, showingRaw ? t[1] : t[0]);
     onClk(tb, (ev) => {
       stopEv(ev);
-      sa(panel, A_MRW, ga(panel, A_SRW) === '1' ? '0' : '1');
+      const nextRaw = ga(panel, A_SRW) !== '1';
+      sa(panel, A_MRW, nextRaw ? '1' : '0');
+      sa(panel, A_CVW, nextRaw ? 'bilingual' : 'immersive');
       applyPanelViewMode(panel);
     });
     ap(ov, tb);
@@ -2386,14 +3118,14 @@
   function syncOverlayBadges(ov, panel, isFallback, isReady, truncInfo = null) {
     if (!ov) return;
     const t = getClientPack();
-    const fb = findChildByClass(ov, C_FB);
+    const fb = findOverlayPart(ov, C_FB);
     if (fb) {
       fb.hidden = !isFallback;
       if (fb[K_ST]) fb[K_ST].display = isFallback ? '' : 'none';
       stc(fb, t[2]);
       fb.title = t[3];
     }
-    const trc = findChildByClass(ov, C_TRC);
+    const trc = findOverlayPart(ov, C_TRC);
     if (trc) {
       const showTrc = Boolean(isReady && truncInfo && truncInfo.truncated);
       trc.hidden = !showTrc;
@@ -2412,7 +3144,7 @@
       if (isFallback) sa(panel, A_FBK, '1');
       else ra(panel, A_FBK);
     }
-    const rb = findChildByClass(ov, C_RB);
+    const rb = findOverlayPart(ov, C_RB);
     if (rb) {
       rb.hidden = !isReady;
       if (rb[K_ST]) rb[K_ST].display = isReady ? '' : 'none';
@@ -2427,16 +3159,19 @@
     clearTriggerStatusBadge(panel);
     const existingOv = findDirectOverlay(panel);
     if (ga(panel, A_RDY) === '1' && existingOv && ga(existingOv, 'data-pending') !== '1') {
-      const rb = findChildByClass(existingOv, C_RB);
+      const rb = findOverlayPart(existingOv, C_RB);
       if (rb) rb.disabled = true;
+      setOverlayStreamingDot(existingOv, true);
       return;
     }
     clearPanelStreamState(panel);
     const ov = ensureOverlayShell(panel);
     sa(ov, 'data-pending', '1');
     ra(ov, 'data-failed');
+    setOverlayStreamingDot(ov, true);
     ra(panel, A_FLD);
     syncOverlayBadges(ov, panel, false, false);
+    panelRenderState.set(panel, { text: '', isStreaming: true, isPending: true, isFailed: false });
 
     const body = findChildByClass(ov, C_BD);
     if (body) {
@@ -2451,17 +3186,53 @@
     }
     sa(panel, A_PND, '1');
     ra(panel, A_RDY);
+    applyPanelViewMode(panel);
   }
 
   function clearPendingKeepRaw(panel) {
     if (!panel || ga(panel, A_RDY) === '1') return;
     unlockHeight(panel);
     ra(panel, A_PND);
+    panelRenderState.delete(panel);
     const ov = findDirectOverlay(panel);
+    if (ov) setOverlayStreamingDot(ov, false);
     if (ov && ga(ov, 'data-pending') === '1') {
       ov.remove();
       if (ga(panel, A_FLD) !== '1') ra(panel, A_PNL);
     }
+  }
+
+  function cleanupCancelledPanel(panel, entry) {
+    if (!panel) return;
+    const owner = panelActiveEntry.get(panel);
+    if (owner && owner !== entry) return;
+    if (owner === entry) panelActiveEntry.delete(panel);
+    if (!isConn(panel)) return;
+    clearPanelStreamState(panel);
+    unlockHeight(panel);
+    ra(panel, A_PND);
+    const ov = findDirectOverlay(panel);
+    const st = panelRenderState.get(panel);
+    const final = st?.lastFinal;
+    const keepText = final?.text || st?.text || '';
+    if (ov && (ga(panel, A_RDY) === '1' || final)) {
+      setOverlayStreamingDot(ov, false);
+      ra(ov, 'data-pending');
+      const engine = final?.engine || st?.engine || '';
+      syncOverlayBadges(ov, panel, engine === 'machine-fallback', true, final?.truncInfo);
+      panelRenderState.set(panel, {
+        text: keepText,
+        engine,
+        lastFinal: final,
+        isStreaming: false,
+        isPending: false,
+        isFailed: false,
+      });
+      if (keepText) sa(panel, A_RDY, '1');
+      applyPanelViewMode(panel);
+      return;
+    }
+    clearPendingKeepRaw(panel);
   }
 
   function renderFailedState(panel, rawText, mode, sig, errInfo = null) {
@@ -2477,8 +3248,17 @@
 
     const existingOv = findDirectOverlay(panel);
     if (ga(panel, A_RDY) === '1' && existingOv) {
-      const rb = findChildByClass(existingOv, C_RB);
+      const rb = findOverlayPart(existingOv, C_RB);
       if (rb) rb.disabled = false;
+      setOverlayStreamingDot(existingOv, false);
+      const st = panelRenderState.get(panel);
+      if (st) {
+        const final = st.lastFinal;
+        if (final) syncOverlayBadges(existingOv, panel, final.engine === 'machine-fallback', true, final.truncInfo);
+        panelRenderState.set(panel, { ...st, text: final?.text || st.text, engine: final?.engine || st.engine,
+          isStreaming: false, isPending: false, isFailed: false });
+        applyPanelViewMode(panel);
+      }
       return;
     }
 
@@ -2487,9 +3267,11 @@
     const ov = ensureOverlayShell(panel);
     ra(ov, 'data-pending');
     sa(ov, 'data-failed', '1');
+    setOverlayStreamingDot(ov, false);
     ra(panel, A_RDY);
     sa(panel, A_FLD, '1');
     syncOverlayBadges(ov, panel, false, false);
+    panelRenderState.set(panel, { text: '', isStreaming: false, isPending: false, isFailed: true });
 
     const body = findChildByClass(ov, C_BD);
     if (body) {
@@ -2535,16 +3317,43 @@
       !hasAttr(panel, A_PND) &&
       (ga(panel, A_FBK) === '1') === isFallback;
 
+    const prevState = panelRenderState.get(panel);
+    const cv = resolveCardView(panel);
+    const activeLang = resolveActiveLang();
+
     if (isPartial) {
+      panelRenderState.set(panel, {
+        text,
+        engine,
+        lastFinal: prevState?.lastFinal,
+        isStreaming: true,
+        isPending: false,
+        isFailed: false,
+      });
+      setOverlayStreamingDot(ov, true);
       if (!lockedHeights.has(panel)) {
         const curH = panel.offsetHeight || 0;
         lockedHeights.set(panel, curH);
         if (curH > 0 && panel[K_ST]) panel[K_ST].minHeight = `${curH}px`;
       }
-      renderIncrementalStreamDom(panel, body, text, streamOpts?.now || nowMs(), Boolean(streamOpts?.anim && !isMotionOff()));
+      if (cv === 'immersive') {
+        renderIncrementalStreamDom(panel, body, text, streamOpts?.now || nowMs(), Boolean(streamOpts?.anim && !isMotionOff()));
+        sa(body, 'data-body-sig', `s:${activeLang}:${text}`);
+      } else {
+        renderComparisonGrid(panel, ov, text, true, cv);
+      }
       if (steadyPartial) return;
       syncOverlayBadges(ov, panel, isFallback, false);
     } else {
+      panelRenderState.set(panel, {
+        text,
+        engine,
+        lastFinal: { text, engine, truncInfo: streamOpts?.truncInfo || null },
+        isStreaming: false,
+        isPending: false,
+        isFailed: false,
+      });
+      setOverlayStreamingDot(ov, false);
       const commitFinalDom = () => {
         panelSettleTimers.delete(panel);
         const prevSt = panelStreamStates.get(panel) || null;
@@ -2553,6 +3362,7 @@
         if (!isConn(panel) || currentMode === 'off') return;
         const prevScrollTop = typeof panel.scrollTop === 'number' ? panel.scrollTop : 0;
         renderSafeMarkdownDom(body, text, ensurePanelFileMap(panel), panel, prevSt);
+        sa(body, 'data-body-sig', `f:${resolveActiveLang()}:${text}`);
         unlockHeight(panel);
         if (prevScrollTop > 0 && typeof panel.scrollTop === 'number') panel.scrollTop = prevScrollTop;
       };
@@ -2804,9 +3614,9 @@
 
         const rem = 30 - (now - entry.pa);
         if (entry.pa > 0 && !entry.dn && rem > 0) {
-          entry.sk = (entry.sk || 0) + 1;
-          if (entry.sk >= 2 && typeof setTimeout === 'function' && rem > 6) {
-            entry.sk = 0;
+          entry.skp = (entry.skp || 0) + 1;
+          if (entry.skp >= 2 && typeof setTimeout === 'function' && rem > 6) {
+            entry.skp = 0;
             entry.pTm = setTimeout(() => {
               entry.pTm = null;
               if (!entry.x && currentMode !== 'off') ensurePacerLoop();
@@ -2817,7 +3627,7 @@
           }
           return;
         }
-        entry.sk = 0;
+        entry.skp = 0;
 
         const dt = entry.pa > 0 ? Math.min(80, Math.max(8, now - entry.pa)) : 16.67;
         const basePerFrame = entry.dn
@@ -2906,7 +3716,7 @@
           cancelFlushHandle(entry);
           if (inflightBySig.get(sig) === entry) inflightBySig.delete(sig);
           for (const p of entry.ps) {
-            if (isConn(p) && ga(p, A_RDY) !== '1') clearPendingKeepRaw(p);
+            cleanupCancelledPanel(p, entry);
           }
           return;
         }

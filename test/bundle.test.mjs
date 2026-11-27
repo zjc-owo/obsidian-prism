@@ -1496,11 +1496,8 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
     sandbox.window.__agClaudeStyle.refreshConfig(cdp.DEFAULT_CONFIG);
     assert.ok(modelBtn.querySelector('.ag-cs-model-glyph'));
 
-    // 4. Thinking spark mounts on thinking-collapsible-trigger
-    const spark = thinkTrig.querySelector('.ag-cs-thinking-spark');
-    assert.ok(spark);
-    assert.equal(spark.getAttribute('data-brand'), 'gemini');
-    assert.equal(spark.getAttribute('data-state'), 'streaming');
+    // 4. Legacy thinking spark is retired in Direction A Batch 4
+    assert.equal(thinkTrig.querySelector('.ag-cs-thinking-spark'), null);
 
     // 5. Window '[' keydown toggles sidebar collapsed attribute only outside editors
     for (const fn of winListeners.get('keydown') || []) {
@@ -2401,7 +2398,7 @@ test('v3.7 orchestrates 4-tier motionLevel, Hero A~E optical transitions, dual-t
     viewport.appendChild(proseArt);
     sandbox.window.__agClaudeStyle.sync();
 
-    assert.equal(thinkBody.getAttribute('data-ag-cs-thought-streaming'), '1');
+    assert.equal(thinkBody.hasAttribute('data-ag-cs-thought-streaming'), false, 'Direction A Batch 4: legacy glowing thought-streaming comet attr is retired');
     const streamObs = activeObservers.find((o) => o.target === convView);
     assert.ok(streamObs, 'Expected dedicated streaming MutationObserver attached to conversation-view');
 
@@ -2871,8 +2868,8 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
     card.appendChild(cancelBtn);
     sandbox.window.__agPrism.sync();
 
-    // Outer shell gets comet streaming marker, while inner nodes remain untouched
-    assert.equal(thinkPanel.getAttribute('data-ag-cs-thought-streaming'), '1', 'Outer panel shell should carry streaming comet attribute');
+    // Legacy comet streaming marker is retired in Direction A Batch 4; inner nodes remain untouched
+    assert.equal(thinkPanel.hasAttribute('data-ag-cs-thought-streaming'), false, 'Legacy glowing thought-streaming comet attribute must stay retired');
     const rootObs = activeObservers.find((o) => o.target === html);
     const streamObs = activeObservers.find((o) => o.target === convView);
     assert.ok(rootObs && streamObs, 'Expected root and stream MutationObservers');

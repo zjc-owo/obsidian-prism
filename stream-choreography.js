@@ -46,6 +46,15 @@
   const ST = (fn, ms) => setTimeout(fn, ms);
   const CT = (id) => clearTimeout(id), AF = Array.from, isFin = Number.isFinite;
 
+  function isThoughtTriggerStreaming(trigger, isLast = true) {
+    if (ga(trigger, 'data-op-thought-state') === 'streaming') return true;
+    if (!trigger || !isLast) return false;
+    if (qs(trigger, '.animate-shimmer-text, .animate-spin, .animate-pulse, [class*="animate-shimmer"]')) return true;
+    const text = String(trigger.textContent || '').trim();
+    if (/已思考|(?:Thought|Thinking) (?:for|process)|\d+\s*(?:s|sec|秒|m|min|分)/i.test(text)) return false;
+    return /(?:\.\.\.|…)\s*$|^(?:Thinking\b|正在思考|思考中|正在推演|推演中|諗緊|考え中|생각\s*중|Pensando\b|Réflexion\b|Denkt nach\b)/i.test(text);
+  }
+
   const createStreamChoreographyController = ({
     motionEngine,
     isDestroyed,
@@ -63,7 +72,6 @@
     notifyMascot,
   }) => {
     let hydrateRaf = 0;
-    let sparkQueue = [];
     let iconQueue = [];
     let unfoldQueue = [];
     let unfoldRaf = 0;
@@ -115,7 +123,6 @@
     let fadeRaf = 0;
     let fadeTimer = 0;
     let nextFadeDueAt = 0;
-    const doneSparkCache = new WeakMap();
 
     const expirableClasses = new Map();
     let sweepTimer = 0;
@@ -390,36 +397,8 @@
       hydrateRaf = 0;
       cAF(unfoldRaf);
       unfoldRaf = 0;
-      sparkQueue = [];
       iconQueue = [];
       unfoldQueue = [];
-    };
-
-    const applySingleSpark = (trig, brand, st) => {
-      const d = docOf();
-      if (!d || !isConn(trig)) return;
-      if (st === 'streaming') setAttrIfChanged(trig, 'data-ag-cs-spark-streaming', '1');
-      else if (ha(trig, 'data-ag-cs-spark-streaming')) ra(trig, 'data-ag-cs-spark-streaming');
-      let spark = clHas(trig.firstElementChild, 'ag-cs-thinking-spark') ? trig.firstElementChild : qs(trig, '.ag-cs-thinking-spark');
-      if (!spark) {
-        spark = d.createElement('span');
-        spark.className = 'ag-cs-thinking-spark';
-        sa(spark, 'aria-hidden', 'true');
-        sa(spark, 'data-ag-no-i18n', '');
-        sa(spark, 'data-ag-owned', '1');
-        trig.insertBefore(spark, trig.firstChild);
-      }
-      const isMono = ga(d.documentElement, 'data-ag-cs-accent') === 'mono';
-      const mv = isMono ? '1' : '0';
-      if (ga(spark, 'data-brand') !== brand || ga(spark, 'data-state') !== st || ga(spark, 'data-mono') !== mv) {
-        sa(spark, 'data-brand', brand);
-        sa(spark, 'data-state', st);
-        sa(spark, 'data-mono', mv);
-        const svgStr = buildBrandMarkSvg(brand, 13, 'auto', isMono);
-        const cloned = cloneCachedSvgElement(`spark:${brand}:${mv}`, svgStr);
-        if (cloned && typeof spark.replaceChildren === 'function') spark.replaceChildren(cloned);
-        else spark.innerHTML = svgStr;
-      }
     };
 
     const stepHydration = () => {
@@ -427,18 +406,13 @@
       if (isDestroyed()) return;
       runGuardedMut(() => {
         let budget = 18;
-        while (budget > 0 && sparkQueue.length > 0) {
-          const it = sparkQueue.pop();
-          applySingleSpark(it.trig, it.brand, it.st);
-          budget--;
-        }
         while (budget > 0 && iconQueue.length > 0) {
           const it = iconQueue.pop();
           if (!ga(it.btn, 'data-ag-cs-icon-injected')) applySingleHostIcon(it.btn, it.iconName, it.origSvg, it.size);
           budget--;
         }
       });
-      if (sparkQueue.length > 0 || iconQueue.length > 0) hydrateRaf = rAF(stepHydration);
+      if (iconQueue.length > 0) hydrateRaf = rAF(stepHydration);
     };
 
     const enqueueDeferredIcons = (items) => {
@@ -446,89 +420,9 @@
       if (!isDestroyed() && !hydrateRaf) hydrateRaf = rAF(stepHydration);
     };
 
-    const STREAM_THOUGHT_RE = /(?:\.\.\.|…)\s*$|正在思考|思考中/i;
-    const isStreamingThoughtTrigger = (trig, isLast) => {
-      if (ga(trig, 'data-op-thought-state') === 'streaming') return true;
-      if (!isLast) return false;
-      return STREAM_THOUGHT_RE.test(String(trig.textContent || '').trim());
-    };
-
-    const resolveScopeBrand = (scope, primaryModelInfo, paneModelMap) => {
-      const mapped = paneModelMap && typeof paneModelMap.get === 'function' ? paneModelMap.get(scope)?.brand : '';
-      if (mapped) return mapped;
-      const paneAttr =
-        (scope && scope !== docOf() && ga(scope, 'data-ag-cs-pane-camp')) ||
-        (scope && typeof scope.closest === 'function' && ga(scope.closest('[data-tiling-pane]'), 'data-ag-cs-pane-camp')) ||
-        '';
-      if (paneAttr) return paneAttr;
-      const glyphBrand =
-        scope && scope !== docOf()
-          ? ga(qs(scope, '[data-testid="model-selector-trigger"] .ag-cs-model-glyph'), 'data-brand')
-          : '';
-      if (glyphBrand) return glyphBrand;
-      return primaryModelInfo?.brand || 'gemini';
-    };
-
-    const syncThinkingSparks = (primaryModelInfo, paneModelMap = null) => {
-      const d = docOf();
-      if (isDestroyed() || !d) return;
-      const views = findFormalConvViews();
-      const scopes = views.length > 0 ? views : [d];
-      const mv = ga(d.documentElement, 'data-ag-cs-accent') === 'mono' ? '1' : '0';
-      const pending = [];
-      for (let s = 0; s < scopes.length; s++) {
-        const scope = scopes[s];
-        const brand = resolveScopeBrand(scope, primaryModelInfo, paneModelMap);
-        const cacheSig = `${brand}:${mv}`;
-        const triggers = qsa(scope, '[data-testid="thinking-collapsible-trigger"]');
-        const len = triggers.length;
-        for (let i = 0; i < len; i++) {
-          const trig = triggers[i];
-          const isLast = i === len - 1;
-          const explicitStreaming = ga(trig, 'data-op-thought-state') === 'streaming';
-          if (!explicitStreaming && !isLast && doneSparkCache.get(trig) === cacheSig) continue;
-          const spark = clHas(trig.firstElementChild, 'ag-cs-thinking-spark') ? trig.firstElementChild : qs(trig, '.ag-cs-thinking-spark');
-          if (
-            !explicitStreaming &&
-            !isLast &&
-            spark &&
-            ga(spark, 'data-state') === 'done' &&
-            ga(spark, 'data-brand') === brand &&
-            ga(spark, 'data-mono') === mv &&
-            !ha(trig, 'data-ag-cs-spark-streaming')
-          ) {
-            doneSparkCache.set(trig, cacheSig);
-            continue;
-          }
-          const st = explicitStreaming || isStreamingThoughtTrigger(trig, isLast) ? 'streaming' : 'done';
-          if (
-            spark &&
-            ga(spark, 'data-brand') === brand &&
-            ga(spark, 'data-state') === st &&
-            ga(spark, 'data-mono') === mv &&
-            (st === 'streaming') === ha(trig, 'data-ag-cs-spark-streaming')
-          ) {
-            if (st === 'done' && !isLast) doneSparkCache.set(trig, cacheSig);
-            else doneSparkCache.delete(trig);
-            continue;
-          }
-          if (st !== 'done') doneSparkCache.delete(trig);
-          pending.push({ trig, brand, st, isLast, cacheSig });
-        }
-      }
-      const runApply = (it) => {
-        applySingleSpark(it.trig, it.brand, it.st);
-        if (it.st === 'done' && !it.isLast) doneSparkCache.set(it.trig, it.cacheSig);
-      };
-      if (pending.length <= 16 || typeof requestAnimationFrame !== 'function') {
-        for (let i = 0; i < pending.length; i++) runApply(pending[i]);
-      } else {
-        const syncStart = pending.length - 12;
-        for (let i = syncStart; i < pending.length; i++) runApply(pending[i]);
-        sparkQueue = pending.slice(0, syncStart);
-        if (!hydrateRaf) hydrateRaf = rAF(stepHydration);
-      }
-    };
+    // Thinking spark glyphs and pane-camp spark coloring were retired in Direction A Batch 4;
+    // keep the exported hook as a zero-work no-op for legacy callers and dirty-bit dispatchers.
+    const syncThinkingSparks = () => {};
 
     const clearWorkedForAutoUnfoldAttrs = () => {
       const d = docOf();
@@ -1070,7 +964,7 @@
     };
 
     const CONV_ERR_SEL =
-      '[data-testid="agent-error-banner"], [data-testid="error-message"], .ag-cs-thinking-spark[data-state="error"], [data-testid="agent-error"], [role="alert"][data-error="true"]';
+      '[data-testid="agent-error-banner"], [data-testid="error-message"], [data-testid="agent-error"], [role="alert"][data-error="true"]';
     const SUBAGENT_TAB_SEL = '[data-testid="subagent-tab-conversation"]';
     // Historical banners are carried forward from the last idle sync until they change.
     const runBaselineErrs = new Map();
@@ -1416,7 +1310,7 @@
       return null;
     };
 
-    const flushAllStreamArtifacts = (immediate = true) => {
+    const flushAllStreamArtifacts = (immediate = true, clearSemanticStreaming = true) => {
       scannedNodes = new WeakSet();
       seenBlocks = new WeakSet();
       const force = immediate || !canStreamMotion() || isDestroyed();
@@ -1441,7 +1335,9 @@
           }
         }
         if (!d) return;
-        for (const el of qsa(d, '[data-ag-cs-thought-streaming]')) ra(el, 'data-ag-cs-thought-streaming');
+        if (clearSemanticStreaming) {
+          for (const el of qsa(d, '[data-ag-thought-streaming]')) ra(el, 'data-ag-thought-streaming');
+        }
         if (!isMotionUltra()) {
           for (const el of qsa(d, '.ag-cs-liftoff-veil')) el.remove();
           for (const attr of [
@@ -1467,7 +1363,7 @@
       const body = docOf()?.body;
       let cur = isEl(node) ? node : peOf(node);
       while (cur && cur !== body) {
-        if (ga(cur, 'data-ag-cs-thought-streaming') === '1') return cur;
+        if (ga(cur, 'data-ag-thought-streaming') === '1') return cur;
         const tid = ga(cur, 'data-testid');
         if (
           tid === 'planner-response-text' ||
@@ -1669,20 +1565,10 @@
     };
 
     const syncDualStreamEngine = () => {
-      const active = canStreamMotion() && isConvRunning();
-      const views = active ? findFormalConvViews() : [];
-      if (!active || views.length === 0) {
-        if (streamObs) {
-          try {
-            streamObs.disconnect();
-          } catch {}
-          streamRoots.clear();
-        }
-        flushAllStreamArtifacts(!canStreamMotion());
-        return;
-      }
-
+      const running = isConvRunning();
+      const views = running ? findFormalConvViews() : [];
       const trigByView = [];
+      const liveStreamingBodies = new Set();
       for (let v = 0; v < views.length; v++) {
         const conv = views[v];
         const triggers = qsa(conv, '[data-testid="thinking-collapsible-trigger"]');
@@ -1693,10 +1579,30 @@
           if (!bodyDiv || tagOf(bodyDiv) !== 'DIV') continue;
           const streaming =
             ga(trig, 'aria-expanded') === 'true' &&
-            isStreamingThoughtTrigger(trig, i === triggers.length - 1);
-          if (streaming) setAttrIfChanged(bodyDiv, 'data-ag-cs-thought-streaming', '1');
-          else if (ha(bodyDiv, 'data-ag-cs-thought-streaming')) ra(bodyDiv, 'data-ag-cs-thought-streaming');
+            isThoughtTriggerStreaming(trig, i === triggers.length - 1);
+          if (streaming) {
+            liveStreamingBodies.add(bodyDiv);
+            runGuardedMut(() => setAttrIfChanged(bodyDiv, 'data-ag-thought-streaming', '1'));
+          }
         }
+      }
+      const doc = docOf();
+      if (doc) {
+        for (const el of qsa(doc, '[data-ag-thought-streaming]')) {
+          if (!liveStreamingBodies.has(el)) runGuardedMut(() => ra(el, 'data-ag-thought-streaming'));
+        }
+      }
+
+      const active = canStreamMotion() && running;
+      if (!active || views.length === 0) {
+        if (streamObs) {
+          try {
+            streamObs.disconnect();
+          } catch {}
+          streamRoots.clear();
+        }
+        flushAllStreamArtifacts(!canStreamMotion(), !running || views.length === 0);
+        return;
       }
 
       if (!streamObs && typeof MutationObserver === 'function') streamObs = new MutationObserver(onStreamMutations);
@@ -1895,7 +1801,7 @@
     };
   };
 
-  const api = { STREAM_BATCH_MS, STREAM_FADE_MS, SIDEBAR_RUN_HOLD_MS, HIGHLIGHT_NAMES, createStreamChoreographyController };
+  const api = { STREAM_BATCH_MS, STREAM_FADE_MS, SIDEBAR_RUN_HOLD_MS, HIGHLIGHT_NAMES, isThoughtTriggerStreaming, createStreamChoreographyController };
   if (typeof module === 'object' && module.exports) module.exports = api;
   G.__agPrismStreamChoreography = api;
 })(typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : this);

@@ -585,11 +585,13 @@ test('Issue #62 ui-runtime Multi-Pane Wiring: all visible prism-box, single masc
   assert.equal(p1.card.hasAttribute('data-ag-cs-fiber-camp'), false);
   assert.equal(p2.card.hasAttribute('data-ag-cs-fiber-camp'), false);
 
-  // 3) Clicking/focusing Pane 2 migrates single mascot + notifies aura/telemetry/vial bridge WITHOUT misfiring fiber-camp or cross-coloring Thought sparks!
-  assert.equal(p1.cv.getAttribute('data-ag-cs-pane-camp'), 'gemini', 'Pane 1 carries gemini pane-camp');
-  assert.equal(p2.cv.getAttribute('data-ag-cs-pane-camp'), 'claude', 'Pane 2 carries claude pane-camp');
-  assert.equal(thought1.querySelector('.ag-cs-thinking-spark')?.getAttribute('data-brand'), 'gemini', 'Pane 1 Thought spark starts gemini');
-  assert.equal(thought2.querySelector('.ag-cs-thinking-spark')?.getAttribute('data-brand'), 'claude', 'Pane 2 Thought spark starts claude');
+  // 3) Clicking/focusing Pane 2 migrates single mascot + notifies aura/telemetry/vial bridge WITHOUT misfiring fiber-camp, while keeping per-pane data-ag-ui-camp isolated (thinking sparks & pane-camp retired in Direction A Batch 4)
+  assert.equal(p1.cv.hasAttribute('data-ag-cs-pane-camp'), false, 'Legacy data-ag-cs-pane-camp is retired on Pane 1');
+  assert.equal(p2.cv.hasAttribute('data-ag-cs-pane-camp'), false, 'Legacy data-ag-cs-pane-camp is retired on Pane 2');
+  assert.equal(p1.cv.getAttribute('data-ag-ui-camp'), 'gemini', 'Pane 1 carries gemini ui-camp');
+  assert.equal(p2.cv.getAttribute('data-ag-ui-camp'), 'claude', 'Pane 2 carries claude ui-camp');
+  assert.equal(thought1.querySelector('.ag-cs-thinking-spark'), null, 'Retired thinking spark must not mount on Pane 1');
+  assert.equal(thought2.querySelector('.ag-cs-thinking-spark'), null, 'Retired thinking spark must not mount on Pane 2');
 
   env.doc.dispatch('pointerdown', { target: p2.editor });
   api.sync();
@@ -601,8 +603,8 @@ test('Issue #62 ui-runtime Multi-Pane Wiring: all visible prism-box, single masc
   assert.equal(bridgeActiveCalls[bridgeActiveCalls.length - 1], b2.bar, 'pulseVialBridge.setActiveHost synced to Pane 2 bar');
   assert.equal(p1.card.hasAttribute('data-ag-cs-fiber-camp'), false, 'Switching panes must NOT misfire fiber-camp on Pane 1');
   assert.equal(p2.card.hasAttribute('data-ag-cs-fiber-camp'), false, 'Switching panes must NOT misfire fiber-camp on Pane 2');
-  assert.equal(thought1.querySelector('.ag-cs-thinking-spark')?.getAttribute('data-brand'), 'gemini', 'Focusing Claude Pane 2 must NOT recolor Gemini Pane 1 Thought spark');
-  assert.equal(thought2.querySelector('.ag-cs-thinking-spark')?.getAttribute('data-brand'), 'claude', 'Pane 2 Thought spark stays claude');
+  assert.equal(p1.cv.getAttribute('data-ag-ui-camp'), 'gemini', 'Focusing Claude Pane 2 must NOT recolor Gemini Pane 1 ui-camp');
+  assert.equal(p2.cv.getAttribute('data-ag-ui-camp'), 'claude', 'Pane 2 ui-camp stays claude');
 
   // Opening Pane 2 vial context-card triggers mascot peek avoidance, closing restores normal pose
   b2.card.hidden = false;
@@ -719,7 +721,7 @@ test('Issue #62 Multi-Pane Choreography & Selectors Isolation: multi-pane sparks
   });
   assert.equal(sc.findFormalConvViews().length, 2, 'stream-choreography discovers all visible split views');
   sc.syncThinkingSparks();
-  assert.ok(think1.querySelector('.ag-cs-thinking-spark'), 'Pane 1 receives thinking spark');
-  assert.ok(think2.querySelector('.ag-cs-thinking-spark'), 'Pane 2 ALSO receives thinking spark');
+  assert.equal(think1.querySelector('.ag-cs-thinking-spark'), null, 'Retired thinking spark does not mount in Pane 1');
+  assert.equal(think2.querySelector('.ag-cs-thinking-spark'), null, 'Retired thinking spark does not mount in Pane 2');
   sc.disconnectStreamObserver();
 });
