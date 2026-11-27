@@ -4552,7 +4552,7 @@ test('PR #49: Home Studio clarifies local-sessions-only scope across all 8 langu
         const expSubPct = withArchived ? 47 : 50;
         assert.equal(tokSub.textContent, ui.swarmSplitSub(100 - expSubPct, expSubPct), 'Tokens subtext must preserve swarm split when subagent tokens exist');
       } else {
-        assert.equal(tokSub.textContent, expTag, `Tokens subtext must show local-only tag (${lang})`);
+        assert.equal(tokSub.textContent, ui.swarmSplitSub(100, 0), `Tokens subtext must show localized 100%/0% split when subagent tokens are 0 (${lang})`);
       }
 
       const cacheSub = dom.doc.querySelector('[data-stat="cache"] .ag-cs-home-stat-sub');

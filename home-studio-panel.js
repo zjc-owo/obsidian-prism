@@ -232,7 +232,38 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
     }
     return out;
   };
+  const SWARM_SPLIT_FB = Object.freeze({
+    'zh-CN': '主会话 {0}% · 子代理 {1}%',
+    'zh-TW': '主工作階段 {0}% · 子代理 {1}%',
+    en: 'Main {0}% · Swarm {1}%',
+    ja: 'メイン {0}% · 子 {1}%',
+    ko: '메인 {0}% · 서브 {1}%',
+    es: 'Principal {0}% · Sub {1}%',
+    fr: 'Principal {0} % · Sous-agents {1} %',
+    de: 'Haupt {0} % · Sub {1} %',
+  });
   const fmtTpl = (tpl, ...args) => String(tpl || '').replace(/\{(\d+)\}/g, (_, i) => (args[Number(i)] != null ? String(args[Number(i)]) : ''));
+  const formatLocalDayKey = (d, usageCore) => (
+    isFn(usageCore?.homeDayKey)
+      ? usageCore.homeDayKey(d)
+      : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  );
+  const hashGridCells = (cells, tierOf) => {
+    let h1 = 2166136261;
+    let h2 = 5381;
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i];
+      const s = `${c?.date || ''}:${toNum(c?.tokens)}:${tierOf(c)};`;
+      for (let j = 0; j < s.length; j++) {
+        const ch = s.charCodeAt(j);
+        h1 = Math.imul(h1 ^ ch, 16777619);
+        h2 = (Math.imul(h2, 33) ^ ch) >>> 0;
+      }
+    }
+    const first = cells[0]?.date || '';
+    const last = cells.length ? cells[cells.length - 1]?.date || '' : '';
+    return `${cells.length}:${first}:${last}:${(h1 >>> 0).toString(36)}:${(h2 >>> 0).toString(36)}`;
+  };
   const splitModelTier = (raw) => {
     const s = String(raw || '').trim();
     if (!s) return { name: '—', tier: '' };
@@ -310,6 +341,7 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
     let shownHeatCell = null;
     let pendingHeatCell = null;
     let pendingHeatGrid = null;
+    let shownHeatScrollLeft = -1;
     let bookPick = 0.07;
     let activeTab = 'overview';
     let activeRange = 'all';
@@ -318,6 +350,7 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
     const scopePrefKey = 'ag-prism:homeSessionScope.v1';
     let detectedCurrentWorkspace = '';
     let lastPanelRenderKey = '';
+    let lastRenderedDayKey = '';
     let cachedAggKey = '';
     let curScope = 'local';
     const modelColours = usageCore?.createHomeModelColours ? usageCore.createHomeModelColours() : () => ({});
@@ -410,7 +443,7 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       if (norm === curScope) return false;
       clearSaveTimers();
       curScope = norm; localSaveBlocked = false; syncScopeAttr(curScope);
-      activeWorkspace = 'all'; detectedCurrentWorkspace = cachedAggKey = lastPanelRenderKey = ''; lastUsageFetchAt = 0; cachedAggData = null; usageDataEpoch += 1;
+      activeWorkspace = 'all'; detectedCurrentWorkspace = cachedAggKey = lastPanelRenderKey = lastRenderedDayKey = ''; lastUsageFetchAt = 0; cachedAggData = null; usageDataEpoch += 1;
       loadScopeCache(curScope);
       return true;
     };
@@ -562,12 +595,17 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       const liveSnapProm = refreshLiveTelemetrySnapshot(force);
       const h = ensureHooks();
       if (!h) { if (!usageHasData) { usageHasData = true; renderHomePanel(); } return; }
-      const now = Date.now();
+      const nowDate = new Date();
+      const now = nowDate.getTime();
       const st = h.store?.getState?.() || {};
       const reduxSums = st.trajectorySummaries?.summaries || {};
       const preScope = detectScope(Object.entries(reduxSums), st, '');
       if (preScope !== curScope) switchScope(preScope);
-      if (!force && usageHasData && now - lastUsageFetchAt < 60000) return;
+      if (!force && usageHasData && now - lastUsageFetchAt < 60000) {
+        const curDayKey = formatLocalDayKey(nowDate, usageCore);
+        if (lastRenderedDayKey && curDayKey !== lastRenderedDayKey) renderHomePanel();
+        return;
+      }
 
       const win = getWin();
       const usageBridge = win?.__agPrismUsageBridge || null;
@@ -779,6 +817,7 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
 
     const hideHeatTip = () => {
       shownHeatCell = pendingHeatCell = null;
+      shownHeatScrollLeft = -1;
       if (heatTipRaf && isFn(G.cancelAnimationFrame)) { G.cancelAnimationFrame(heatTipRaf); heatTipRaf = 0; }
       if (heatTipEl) heatTipEl.removeAttribute('data-shown');
     };
@@ -791,14 +830,37 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       const tipText = cell.getAttribute('data-tip');
       if (!tipText) return;
       shownHeatCell = cell;
-      const gW = Math.max(grid.scrollWidth || 0, grid.clientWidth || 480), gH = grid.clientHeight || 84;
+      const wrap = grid.closest?.('.' + HC + 'heat-wrap') || null;
+      shownHeatScrollLeft = wrap ? wrap.scrollLeft || 0 : -1;
+      const gW = grid.clientWidth || grid.scrollWidth || 480, gH = grid.clientHeight || 84;
       const cL = cell.offsetLeft || 0, cT = cell.offsetTop || 0, cW = cell.offsetWidth || 9, cH = cell.offsetHeight || 9;
       const estW = Math.max(88, Math.min(240, tipText.length * 6.8 + 18));
-      const left = Math.min(Math.max(cL + (cW - estW) * 0.5, 0), Math.max(0, gW - estW));
-      const bH = gH - cT - cH;
-      const top = bH > cT && bH >= 30 ? cT + cH + 6 : cT - 30;
+      let minL = 0, maxR = gW;
+      if (wrap) {
+        const wRect = isFn(wrap.getBoundingClientRect) ? wrap.getBoundingClientRect() : null;
+        const gRect = isFn(grid.getBoundingClientRect) ? grid.getBoundingClientRect() : null;
+        if (wRect && gRect && wRect.width > 0 && gRect.width > 0) {
+          const vpLeft = wRect.left + (wrap.clientLeft || 0);
+          const vpRight = vpLeft + (wrap.clientWidth > 0 ? wrap.clientWidth : wRect.width);
+          minL = Math.max(0, Math.ceil(vpLeft - gRect.left));
+          maxR = Math.min(gW, Math.floor(vpRight - gRect.left));
+        } else if (wrap.clientWidth > 0) {
+          const gOff = grid.offsetLeft || 0;
+          minL = Math.max(0, (wrap.scrollLeft || 0) - gOff);
+          maxR = Math.min(gW, minL + wrap.clientWidth);
+        }
+      }
       runGuardedMut(() => {
         if (heatTipEl.textContent !== tipText) heatTipEl.textContent = tipText;
+        const tipW = heatTipEl.offsetWidth > 0 ? heatTipEl.offsetWidth : estW;
+        const tipH = heatTipEl.offsetHeight > 0 ? heatTipEl.offsetHeight : 23;
+        const pad = maxR - minL > tipW + 4 ? 2 : 0;
+        const loL = minL + pad;
+        const hiL = Math.max(loL, maxR - tipW - pad);
+        const left = Math.min(Math.max(cL + (cW - tipW) * 0.5, loL), hiL);
+        const bH = gH - cT - cH;
+        const gap = 6;
+        const top = bH > cT && bH >= tipH + gap ? cT + cH + gap : Math.max(0, cT - tipH - gap);
         heatTipEl.style.transform = `translate3d(${Math.round(left)}px,${Math.round(top)}px,0)`;
         setAttrIfChanged(heatTipEl, 'data-shown', 'true');
       });
@@ -806,6 +868,8 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
 
     const showHeatTip = (cell, grid) => {
       if (!cell || !heatTipEl || cell === shownHeatCell) return;
+      const wrap = grid?.closest?.('.' + HC + 'heat-wrap') || null;
+      shownHeatScrollLeft = wrap ? wrap.scrollLeft || 0 : -1;
       pendingHeatCell = cell; pendingHeatGrid = grid;
       if (isFn(G.requestAnimationFrame)) { if (!heatTipRaf) heatTipRaf = G.requestAnimationFrame(flushHeatTip); }
       else flushHeatTip();
@@ -826,6 +890,7 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       parkPanelSeat();
       panelSeat = panelEl = heatTipEl = null;
       lastPanelRenderKey = '';
+      lastRenderedDayKey = '';
     };
 
     const ensurePanelSeat = () => {
@@ -885,7 +950,7 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
         if (pri) {
           const [pWk, pFc, pRem] = pri;
           const pPct = Math.round(pRem * 100);
-          const pLow = pPct <= 15;
+          const pLow = pRem <= 0.15;
           const pLeft = pWk === 'weekly' ? fmtTpl(hs.composerWeeklyTpl, pPct) : fmtTpl(hs.composerQuotaLeftTpl, pPct);
           const pReset = fmtReset(pFc);
           const pMeta = pReset ? `${pLeft} · ${pReset}` : pLeft;
@@ -898,7 +963,7 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
         }
         for (const [wk, fc, rem] of rest) {
           const pct = Math.round(rem * 100);
-          const low = pct <= 15;
+          const low = rem <= 0.15;
           const leftTxt = wk === 'weekly' ? fmtTpl(hs.composerWeeklyTpl, pct) : fmtTpl(hs.composerQuotaLeftTpl, pct);
           const resetTxt = fmtReset(fc);
           const wMeta = resetTxt ? `${leftTxt} · ${resetTxt}` : leftTxt;
@@ -925,10 +990,12 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       const fb = studioFb(lang);
       const hs = resolveHomeStrings(lang, ui);
       const skeleton = !usageHasData;
-      const aggKey = `${usageDataEpoch}|${usageRecords.size}|${activeRange}|${activeWorkspace}|${+includeArchived}|${lang}|${bookPick}`;
+      const nowDate = new Date();
+      const todayKey = formatLocalDayKey(nowDate, usageCore);
+      const aggKey = `${todayKey}|${usageDataEpoch}|${usageRecords.size}|${activeRange}|${activeWorkspace}|${+includeArchived}|${lang}|${bookPick}`;
       let data = cachedAggData;
       if (!data || cachedAggKey !== aggKey) {
-        data = usageCore.aggregateUsageRollup([...usageRecords.values()], activeRange, bookPick, lang, undefined, { workspace: activeWorkspace, includeArchived });
+        data = usageCore.aggregateUsageRollup([...usageRecords.values()], activeRange, bookPick, lang, nowDate, { workspace: activeWorkspace, includeArchived });
         cachedAggKey = aggKey; cachedAggData = data;
       }
       const wsList = Array.isArray(data.workspaces) ? data.workspaces : [];
@@ -942,14 +1009,28 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       const gridCells = Array.isArray(data.grid?.cells) ? data.grid.cells : [];
       const gridPeak = toNum(data.grid?.peak);
       const gridActiveDays = gridCells.reduce((n, c) => n + (toNum(c?.tokens) > 0 ? 1 : 0), 0);
+      const peakForTier = gridPeak || gridCells.reduce((m, c) => Math.max(m, toNum(c?.tokens)), 0);
+      const resolveCellTier = (c) => (
+        skeleton
+          ? 0
+          : isFin(c?.tier)
+          ? Math.max(0, Math.min(4, c.tier))
+          : toNum(c?.tokens) > 0 && peakForTier > 0
+          ? (isFn(usageCore.homeHeatTier) ? usageCore.homeHeatTier(c.tokens, peakForTier) : Math.max(1, Math.min(4, Math.ceil((toNum(c.tokens) / peakForTier) * 4))))
+          : toNum(c?.level) > 0
+          ? Math.min(4, toNum(c.level))
+          : 0
+      );
+      const gridSig = hashGridCells(gridCells, resolveCellTier);
       const streak = isFin(data.currentStreak) && isFin(data.longestStreak)
         ? { current: data.currentStreak, longest: data.longestStreak }
         : isFn(usageCore.computeHomeStreaks)
-        ? usageCore.computeHomeStreaks(gridCells)
+        ? usageCore.computeHomeStreaks(gridCells, nowDate)
         : fallbackCellStreaks(gridCells);
-      const renderKey = [curScope, lang, activeTab, activeRange, activeWorkspace, +includeArchived, +hasArch, +modelsExpanded, +skeleton, isQuotasTab ? +quotaLoading : 0, isQuotasTab ? quotaEpoch : 0, usageRecords.size, data.sessions, arch, data.calls, data.tokens, data.subagentTokens || 0, data.cacheHitRate != null ? data.cacheHitRate.toFixed(3) : '-', data.activeDays, streak.current, streak.longest, gridActiveDays, gridPeak, data.model || ''].join('|');
+      const renderKey = [curScope, lang, todayKey, activeTab, activeRange, activeWorkspace, +includeArchived, +hasArch, +modelsExpanded, +skeleton, isQuotasTab ? +quotaLoading : 0, isQuotasTab ? quotaEpoch : 0, usageRecords.size, data.sessions, arch, data.calls, data.tokens, data.subagentTokens || 0, data.cacheHitRate != null ? data.cacheHitRate.toFixed(3) : '-', data.activeDays, streak.current, streak.longest, gridActiveDays, gridPeak, gridSig, data.model || ''].join('|');
       if (!force && renderKey === lastPanelRenderKey && panel.childElementCount > 0) return;
       lastPanelRenderKey = renderKey;
+      lastRenderedDayKey = todayKey;
       cancelChartAxisRaf();
 
       const d = getDoc();
@@ -1034,8 +1115,8 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
           const subTok = toNum(data.subagentTokens), subSes = toNum(data.subagentSessions);
           const subPct = data.tokens > 0 && subTok > 0 ? Math.max(0, Math.min(100, Math.round((subTok / data.tokens) * 100))) : 0;
           const mainPct = data.tokens > 0 ? 100 - subPct : 0;
-          const [subUnit, tokUnit, swarmBadge] = ['subagentsUnit', 'tokenUnit', 'swarmBadge'].map((k, i) => ui[k] || fb[i]);
-          const swarmSub = subTok > 0 ? (isFn(ui.swarmSplitSub) ? ui.swarmSplitSub(100 - subPct, subPct) : `Main ${100 - subPct}% · ${swarmBadge} ${subPct}%`) : '';
+          const [subUnit, tokUnit] = ['subagentsUnit', 'tokenUnit'].map((k, i) => ui[k] || fb[i]);
+          const swarmSub = data.tokens > 0 ? (isFn(ui.swarmSplitSub) ? ui.swarmSplitSub(mainPct, subPct) : fmtTpl(SWARM_SPLIT_FB[lang] || SWARM_SPLIT_FB.en, mainPct, subPct)) : '';
           const sT = `${data.sessions}${subSes > 0 ? ` + ${subSes} ${subUnit}` : ''}${arch > 0 ? ` (${kA} ${ac} · ${kH} ${ar})` : ''}`;
           const favParts = splitModelTier(data.model);
           const streakVal = fmtTpl(hs.homeStreakDaysTpl, fmtCnt(streak.current));
@@ -1052,7 +1133,7 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
             return ap(cell, sp(stC + '-label', lb), val, sEl);
           };
 
-          const tokTile = mkStatTile('tokens', ui.kpiTokens || 'Total tokens', fmtTok(data.tokens), `${fmtCnt(data.tokens)} ${tokUnit}${swarmSub ? ` (${swarmSub})` : ''} · ${localNote}`, swarmSub || localTag, stC + '-hero');
+          const tokTile = mkStatTile('tokens', ui.kpiTokens || 'Total tokens', fmtTok(data.tokens), `${fmtCnt(data.tokens)} ${tokUnit}${swarmSub ? ` (${swarmSub})` : ''} · ${localNote}`, swarmSub, stC + '-hero');
           if (!skeleton) {
             const splitBar = sp(HC + 'split', { 'aria-hidden': 'true' });
             const mainSeg = mk('i', HC + 'split-main');
@@ -1111,21 +1192,11 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
           const dcol = dv(HC + 'hm-days', { 'aria-hidden': 'true' });
           for (let r = 0; r < 7; r++) ap(dcol, sp(HC + 'hm-d', r === 1 || r === 3 || r === 5 ? wdNames[r] || '' : ''));
 
-          const peakForTier = gridPeak || gridCells.reduce((m, c) => Math.max(m, toNum(c?.tokens)), 0);
           const heat = dv(HC + 'heat', { ...(skeleton ? { 'data-skeleton': '' } : {}), 'data-local-only': '1', 'aria-label': localNote });
           const fmt = usageCore.homeShortDateFormat(lang);
           const heatFrag = isFn(d?.createDocumentFragment) ? d.createDocumentFragment() : heat;
           for (const c of gridCells) {
-            const tierVal = skeleton
-              ? 0
-              : isFin(c.tier)
-              ? Math.max(0, Math.min(4, c.tier))
-              : toNum(c.tokens) > 0 && peakForTier > 0
-              ? (isFn(usageCore.homeHeatTier) ? usageCore.homeHeatTier(c.tokens, peakForTier) : Math.max(1, Math.min(4, Math.ceil((toNum(c.tokens) / peakForTier) * 4))))
-              : toNum(c.level) > 0
-              ? Math.min(4, toNum(c.level))
-              : 0;
-            const lv = String(tierVal);
+            const lv = String(resolveCellTier(c));
             const tip = skeleton ? '' : `${usageCore.homeShortDate(fmt, c.date)} — ${fmtTok(c.tokens)} ${tokUnit}`;
             const cellAttrs = skeleton
               ? { 'data-level': lv, ...(c.date ? { 'data-date': c.date } : null) }
@@ -1140,6 +1211,9 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
 
           const hmGrid = ap(dv(HC + 'hm'), sp(HC + 'hm-corner', { 'aria-hidden': 'true' }), monthsEl, dcol, heat);
           const heatWrap = ap(dv(HC + 'heat-wrap'), hmGrid);
+          heatWrap.addEventListener('scroll', () => {
+            if ((heatWrap.scrollLeft || 0) !== shownHeatScrollLeft) hideHeatTip();
+          }, { passive: true });
           ap(panel, ap(heatSec, heatHead, heatWrap), makeLocalFoot(data.funBook));
           try { if (heatWrap && 'scrollLeft' in heatWrap) heatWrap.scrollLeft = 1e5; } catch {}
         } else {

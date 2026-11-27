@@ -592,7 +592,7 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
       .map((dk) => ({ date: dk, models: allDayModels[dk] }));
 
     const grid = homeHeatGrid(allDayTotals, nowDate);
-    const streaks = computeHomeStreaks(allDayTotals, nowDate);
+    const streaks = computeHomeStreaks(grid.cells, nowDate);
 
     return {
       sessions: sessionSet.size,

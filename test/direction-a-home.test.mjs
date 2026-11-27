@@ -764,6 +764,47 @@ test('Direction A Home (Chromium): dark/light computed styles, camp accents, nar
       pageNoHScroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     };
 
+    // M1 narrow tooltip clamping (320px container scrolled to far right, hover leftmost & rightmost visible cells)
+    stage.style.width = '320px';
+    void stage.offsetHeight;
+    const waitFrame = () => new Promise((r) => origRaf(() => origRaf(r)));
+    heatWrap.scrollLeft = heatWrap.scrollWidth;
+    await waitFrame();
+    const wrapRect320 = heatWrap.getBoundingClientRect();
+    const allCells320 = [...document.querySelectorAll('.ag-cs-home-heat .ag-cs-home-heat-cell')];
+    const visCells320 = allCells320.filter((c) => {
+      const r = c.getBoundingClientRect();
+      return r.left >= wrapRect320.left + 0.5 && r.right <= wrapRect320.right - 0.5;
+    });
+    const leftmostCell = visCells320.reduce((best, c) => (!best || c.getBoundingClientRect().left < best.getBoundingClientRect().left ? c : best), null);
+    const rightmostCell = visCells320.reduce((best, c) => (!best || c.getBoundingClientRect().right > best.getBoundingClientRect().right ? c : best), null);
+    const heatTip = document.querySelector('.ag-cs-home-heat-hint');
+    leftmostCell.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    await waitFrame();
+    const tipLeftRect = heatTip.getBoundingClientRect();
+    const tipLeftShown = heatTip.getAttribute('data-shown');
+    rightmostCell.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    await waitFrame();
+    const tipRightRect = heatTip.getBoundingClientRect();
+    const tipRightShown = heatTip.getAttribute('data-shown');
+    heatWrap.scrollLeft = Math.max(0, heatWrap.scrollLeft - 40);
+    heatWrap.dispatchEvent(new Event('scroll'));
+    const tipAfterScroll = heatTip.getAttribute('data-shown');
+    const narrowTip = {
+      wrapLeft: wrapRect320.left,
+      wrapRight: wrapRect320.right,
+      wrapWidth: wrapRect320.width,
+      tipLeftShown,
+      tipLeft: tipLeftRect.left,
+      tipLeftRight: tipLeftRect.right,
+      tipLeftWidth: tipLeftRect.width,
+      tipRightShown,
+      tipRightLeft: tipRightRect.left,
+      tipRight: tipRightRect.right,
+      tipRightWidth: tipRightRect.width,
+      tipAfterScroll,
+    };
+
     // Restore wide width and verify Models + Quotas computed styles
     stage.style.width = '680px';
     document.querySelector('[data-tab="models"]').click();
@@ -791,7 +832,7 @@ test('Direction A Home (Chromium): dark/light computed styles, camp accents, nar
     };
 
     ctl.dispose();
-    return { idleRafAfterOverview, runningAnims, darkGemini, darkClaude, lightGemini, narrow, modelsSnap, quotasSnap };
+    return { idleRafAfterOverview, runningAnims, darkGemini, darkClaude, lightGemini, narrow, narrowTip, modelsSnap, quotasSnap };
   })()`;
 
   const res = await runInHeadlessChromium(evalScript, CHROME_BIN);
@@ -852,6 +893,24 @@ test('Direction A Home (Chromium): dark/light computed styles, camp accents, nar
   assert.equal(res.narrow.heatScrollable, true, 'Heatmap must scroll internally at 400px narrow width');
   assert.equal(res.narrow.pageNoHScroll, true, 'Page must have zero horizontal scrollbar at narrow width');
 
+  // M1: Narrow 320px scrolled heatmap tooltip must stay fully inside the visible scroll viewport
+  assert.equal(res.narrowTip.tipLeftShown, 'true', 'Leftmost visible cell hover must show tooltip');
+  assert.ok(res.narrowTip.tipLeftWidth >= 70, `Tooltip should have full width, got ${res.narrowTip.tipLeftWidth}`);
+  assert.ok(
+    res.narrowTip.tipLeft >= res.narrowTip.wrapLeft - 0.5,
+    `Leftmost cell tooltip must not clip past left scroll viewport (${res.narrowTip.tipLeft} < ${res.narrowTip.wrapLeft})`
+  );
+  assert.ok(
+    res.narrowTip.tipLeftRight <= res.narrowTip.wrapRight + 0.5,
+    `Leftmost cell tooltip must not clip past right scroll viewport (${res.narrowTip.tipLeftRight} > ${res.narrowTip.wrapRight})`
+  );
+  assert.equal(res.narrowTip.tipRightShown, 'true', 'Rightmost visible cell hover must show tooltip');
+  assert.ok(
+    res.narrowTip.tipRightLeft >= res.narrowTip.wrapLeft - 0.5 && res.narrowTip.tipRight <= res.narrowTip.wrapRight + 0.5,
+    `Rightmost cell tooltip must stay inside scroll viewport ([${res.narrowTip.tipRightLeft}, ${res.narrowTip.tipRight}] vs [${res.narrowTip.wrapLeft}, ${res.narrowTip.wrapRight}])`
+  );
+  assert.equal(res.narrowTip.tipAfterScroll, null, 'Scrolling heatmap wrap must hide stale tooltip');
+
   // Models & Quotas views
   assert.equal(res.modelsSnap.rowMinH, '30px');
   assert.equal(res.modelsSnap.nameFs, '12px');
@@ -861,4 +920,577 @@ test('Direction A Home (Chromium): dark/light computed styles, camp accents, nar
   assert.deepEqual(toRgb(res.quotasSnap.lowValColor), [226, 163, 54], '<=15% quota text must use dark --ag-ui-warn (#E2A336)');
   assert.deepEqual(toRgb(res.quotasSnap.lowFillBg), [226, 163, 54], '<=15% quota bar fill must use dark --ag-ui-warn (#E2A336)');
   assert.deepEqual(toRgb(res.quotasSnap.normFillBg), [161, 161, 170], '>15% quota bar fill must use neutral --ag-ui-fg-secondary (#A1A1AA)');
+});
+
+function withMockedClock(initialMs, fn) {
+  const RealDate = globalThis.Date;
+  let nowMs = initialMs;
+  class MockDate extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) super(nowMs);
+      else super(...args);
+    }
+    static now() { return nowMs; }
+    static parse(s) { return RealDate.parse(s); }
+    static UTC(...args) { return RealDate.UTC(...args); }
+  }
+  globalThis.Date = MockDate;
+  const setNow = (d) => { nowMs = d instanceof RealDate ? d.getTime() : Number(d); };
+  const restore = () => { globalThis.Date = RealDate; };
+  try {
+    const out = fn({ setNow, RealDate });
+    if (out && typeof out.then === 'function') return out.finally(restore);
+    restore();
+    return out;
+  } catch (err) {
+    restore();
+    throw err;
+  }
+}
+
+test('Direction A Home (B3): streaks are bounded strictly to the visible 52-week heatmap window', () => {
+  const mkDay = (tokens = 1000) => ({
+    calls: 1, input: tokens, output: 0, cacheRead: 0, cacheWrite: 0, total: tokens,
+    hours: new Array(24).fill(0), models: { 'Gemini 4 Carbon': { input: tokens, output: 0, cacheRead: 0, cacheWrite: 0, total: tokens, calls: 1 } },
+  });
+
+  // 1) History earlier than 52-week window (20-day streak in Jan 2025) must NOT count toward longestStreak
+  const wed = new Date(2026, 10, 25, 12, 0, 0); // Wednesday -> visible window starts Sunday 2025-11-30 (361 cells)
+  const earlyAndRecent = {};
+  for (let d = 1; d <= 20; d++) earlyAndRecent[`2025-01-${String(d).padStart(2, '0')}`] = mkDay(5000);
+  earlyAndRecent['2026-11-23'] = mkDay(2000);
+  earlyAndRecent['2026-11-24'] = mkDay(2000);
+  earlyAndRecent['2026-11-25'] = mkDay(2000);
+  const resEarly = usageCore.aggregateUsageRollup(
+    [{ cascadeId: 'early-hist', subagent: false, calls: 23, days: earlyAndRecent }],
+    'all',
+    0.07,
+    'zh-CN',
+    wed
+  );
+  assert.equal(resEarly.grid.cells.length, 361);
+  assert.equal(resEarly.currentStreak, 3);
+  assert.equal(resEarly.longestStreak, 3, '20-day streak before visible 52-week window must be excluded');
+
+  // 2) Continuous 400-day history: longestStreak and currentStreak must equal visible window cell count
+  const days400 = {};
+  for (let i = 0; i < 400; i++) {
+    const dt = new Date(wed.getFullYear(), wed.getMonth(), wed.getDate() - i);
+    days400[usageCore.homeDayKey(dt)] = mkDay(1000);
+  }
+  const res400Wed = usageCore.aggregateUsageRollup(
+    [{ cascadeId: 'streak-400', subagent: false, calls: 400, days: days400 }],
+    'all',
+    0.07,
+    'zh-CN',
+    wed
+  );
+  assert.equal(res400Wed.grid.cells.length, 361);
+  assert.equal(res400Wed.currentStreak, res400Wed.grid.cells.length, '400-day continuous history currentStreak must cap at visible window length (361)');
+  assert.equal(res400Wed.longestStreak, res400Wed.grid.cells.length, '400-day continuous history longestStreak must cap at visible window length (361)');
+
+  // 3) Saturday end (364 cells) with 400 continuous days -> longestStreak === 364
+  const sat = new Date(2026, 10, 14, 12, 0, 0);
+  const days400Sat = {};
+  for (let i = 0; i < 400; i++) {
+    const dt = new Date(sat.getFullYear(), sat.getMonth(), sat.getDate() - i);
+    days400Sat[usageCore.homeDayKey(dt)] = mkDay(1000);
+  }
+  const res400Sat = usageCore.aggregateUsageRollup(
+    [{ cascadeId: 'streak-400-sat', subagent: false, calls: 400, days: days400Sat }],
+    'all',
+    0.07,
+    'zh-CN',
+    sat
+  );
+  assert.equal(res400Sat.grid.cells.length, 364);
+  assert.equal(res400Sat.longestStreak, 364);
+  assert.equal(res400Sat.currentStreak, 364);
+});
+
+test('Direction A Home (B1): heatmap renderKey tracks daily distribution swaps via refreshUsageRollup(true) without renderHomePanel(true)', async () => {
+  const prevWin = globalThis.window;
+  const prevDoc = globalThis.document;
+  const prevLs = globalThis.localStorage;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancelRaf = globalThis.cancelAnimationFrame;
+
+  await withMockedClock(new Date(2026, 10, 27, 12, 0, 0).getTime(), async () => {
+    const { doc, home } = createMiniStudioDom('zh-CN');
+    const lsData = new Map();
+    const mkDay = (total) => ({
+      calls: 2, input: total * 0.5, output: total * 0.1, cacheRead: total * 0.4, cacheWrite: 0, total,
+      hours: new Array(24).fill(0),
+      models: { 'Gemini 4 Carbon': { input: total * 0.5, output: total * 0.1, cacheRead: total * 0.4, cacheWrite: 0, total, calls: 2 } },
+    });
+
+    let rev = 1;
+    let dayMap = { '2026-11-22': mkDay(30000), '2026-11-23': mkDay(80000) };
+    const buildRec = () => ({
+      cascadeId: 'swap-1',
+      stepCount: 10 + rev,
+      lastModifiedSec: 1795665600 + rev * 10,
+      gmCount: 10 + rev,
+      subagent: false,
+      workspace: 'obsidian-prism',
+      calls: 4,
+      days: dayMap,
+    });
+
+    globalThis.localStorage = { getItem: (k) => lsData.get(k) ?? null, setItem: (k, v) => lsData.set(k, String(v)), removeItem: (k) => lsData.delete(k) };
+    globalThis.requestAnimationFrame = () => 1;
+    globalThis.cancelAnimationFrame = () => {};
+    globalThis.document = doc;
+    globalThis.window = {
+      document: doc,
+      location: { href: 'vscode-file://vscode-app/index.html' },
+      __agPrismUsageBridge: {
+        isOnline: () => true,
+        listSummaries: async () => ({
+          ok: true,
+          scopeKey: 'local',
+          summaries: [{ id: 'swap-1', stepCount: 10 + rev, lastModifiedSec: 1795665600 + rev * 10, workspace: 'obsidian-prism' }],
+          records: [],
+        }),
+        fetchBatch: async () => ({
+          ok: true,
+          scopeKey: 'local',
+          records: [{ id: 'swap-1', mode: 'full', record: buildRec() }],
+        }),
+      },
+    };
+
+    try {
+      const ctl = homeStudioPanel.createHomeStudioPanelController({
+        usageCore,
+        storageUsageCacheKey: 'test:b1-swap',
+        isDestroyed: () => false,
+        getHomeLayout: () => 'studio',
+        getLang: () => 'zh-CN',
+        uiText: (l) => locales.getUiStrings(l),
+        getDisplayName: () => 'Dev',
+        ensureHooks: () => ({ store: { getState: () => ({ trajectorySummaries: { summaries: {} } }) }, svc: {} }),
+        canMountRealCanvas: () => true,
+        setAttrIfChanged: (el, k, v) => el?.setAttribute?.(k, v),
+        runGuardedMut: (fn) => fn(),
+      });
+
+      await ctl.refreshUsageRollup(true);
+      const cell = (dt) => home.querySelector(`.ag-cs-home-heat-cell[data-date="${dt}"]`);
+      const fmt = usageCore.formatCompactTokens;
+      assert.equal(cell('2026-11-22').getAttribute('data-level'), '2');
+      assert.ok(cell('2026-11-22').getAttribute('data-tip').includes(fmt(30000)));
+      assert.equal(cell('2026-11-23').getAttribute('data-level'), '4');
+      assert.ok(cell('2026-11-23').getAttribute('data-tip').includes(fmt(80000)));
+
+      // Swap Nov 22 (30k) <-> Nov 23 (80k): total, peak, activeDays, streaks all stay identical!
+      rev += 1;
+      dayMap = { '2026-11-22': mkDay(80000), '2026-11-23': mkDay(30000) };
+      await ctl.refreshUsageRollup(true);
+
+      assert.equal(cell('2026-11-22').getAttribute('data-level'), '4', 'Nov 22 must immediately update to tier 4 after refreshUsageRollup(true)');
+      assert.ok(cell('2026-11-22').getAttribute('data-tip').includes(fmt(80000)), 'Nov 22 tooltip must immediately update to 80k');
+      assert.equal(cell('2026-11-23').getAttribute('data-level'), '2', 'Nov 23 must immediately update to tier 2 after refreshUsageRollup(true)');
+      assert.ok(cell('2026-11-23').getAttribute('data-tip').includes(fmt(30000)), 'Nov 23 tooltip must immediately update to 30k');
+
+      // Same-tier distribution change (25k vs 35k with 80k peak -> both tier 2) must also redraw tooltips
+      rev += 1;
+      dayMap = { '2026-11-21': mkDay(25000), '2026-11-22': mkDay(80000), '2026-11-23': mkDay(35000) };
+      await ctl.refreshUsageRollup(true);
+      assert.ok(cell('2026-11-21').getAttribute('data-tip').includes(fmt(25000)));
+      assert.ok(cell('2026-11-23').getAttribute('data-tip').includes(fmt(35000)));
+      rev += 1;
+      dayMap = { '2026-11-21': mkDay(35000), '2026-11-22': mkDay(80000), '2026-11-23': mkDay(25000) };
+      await ctl.refreshUsageRollup(true);
+      assert.ok(cell('2026-11-21').getAttribute('data-tip').includes(fmt(35000)));
+      assert.ok(cell('2026-11-23').getAttribute('data-tip').includes(fmt(25000)));
+
+      // Unchanged data still skips redundant redraws
+      const panel = home.querySelector('.ag-cs-home-panel');
+      const clears = panel._clearCount;
+      ctl.renderHomePanel();
+      assert.equal(panel._clearCount, clears, 'Unchanged daily distribution must perform 0 redraws');
+      ctl.dispose();
+    } finally {
+      if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+      if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
+      if (prevLs === undefined) delete globalThis.localStorage; else globalThis.localStorage = prevLs;
+      if (prevRaf === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = prevRaf;
+      if (prevCancelRaf === undefined) delete globalThis.cancelAnimationFrame; else globalThis.cancelAnimationFrame = prevCancelRaf;
+    }
+  });
+});
+
+test('Direction A Home (B2): midnight rollover updates last heatmap cell and streak without timers or idle rAF', async () => {
+  const prevWin = globalThis.window;
+  const prevDoc = globalThis.document;
+  const prevLs = globalThis.localStorage;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancelRaf = globalThis.cancelAnimationFrame;
+  const prevSetInterval = globalThis.setInterval;
+
+  await withMockedClock(new Date(2026, 10, 27, 23, 59, 0).getTime(), async ({ setNow, RealDate }) => {
+    const { doc, home } = createMiniStudioDom('zh-CN');
+    const mkDay = (total) => ({
+      calls: 2, input: total * 0.5, output: total * 0.1, cacheRead: total * 0.4, cacheWrite: 0, total,
+      hours: new Array(24).fill(0),
+      models: { 'Gemini 4 Carbon': { input: total * 0.5, output: total * 0.1, cacheRead: total * 0.4, cacheWrite: 0, total, calls: 2 } },
+    });
+    const stableRec = {
+      cascadeId: 'mid-1',
+      stepCount: 4,
+      lastModifiedSec: Math.floor(new RealDate(2026, 10, 26, 18, 0, 0).getTime() / 1000),
+      gmCount: 4,
+      subagent: false,
+      workspace: 'obsidian-prism',
+      calls: 4,
+      days: {
+        '2026-11-25': mkDay(40000),
+        '2026-11-26': mkDay(60000),
+      },
+    };
+    const lsData = new Map([['test:b2-midnight', JSON.stringify({ 'mid-1': stableRec })]]);
+    let rafCount = 0;
+    let intervalCount = 0;
+
+    globalThis.localStorage = { getItem: (k) => lsData.get(k) ?? null, setItem: (k, v) => lsData.set(k, String(v)), removeItem: (k) => lsData.delete(k) };
+    globalThis.requestAnimationFrame = () => { rafCount += 1; return rafCount; };
+    globalThis.cancelAnimationFrame = () => {};
+    globalThis.setInterval = (...args) => { intervalCount += 1; return prevSetInterval(...args); };
+    globalThis.document = doc;
+    globalThis.window = {
+      document: doc,
+      location: { href: 'vscode-file://vscode-app/index.html' },
+      __agPrismUsageBridge: {
+        isOnline: () => true,
+        listSummaries: async () => ({
+          ok: true,
+          scopeKey: 'local',
+          summaries: [{ id: 'mid-1', stepCount: 4, lastModifiedSec: stableRec.lastModifiedSec, workspace: 'obsidian-prism' }],
+          records: [],
+        }),
+        fetchBatch: async () => ({ ok: true, scopeKey: 'local', records: [{ id: 'mid-1', mode: 'full', record: stableRec }] }),
+      },
+    };
+
+    try {
+      const ctl = homeStudioPanel.createHomeStudioPanelController({
+        usageCore,
+        storageUsageCacheKey: 'test:b2-midnight',
+        isDestroyed: () => false,
+        getHomeLayout: () => 'studio',
+        getLang: () => 'zh-CN',
+        uiText: (l) => locales.getUiStrings(l),
+        getDisplayName: () => 'Dev',
+        ensureHooks: () => ({ store: { getState: () => ({ trajectorySummaries: { summaries: {} } }) }, svc: {} }),
+        canMountRealCanvas: () => true,
+        setAttrIfChanged: (el, k, v) => el?.setAttribute?.(k, v),
+        runGuardedMut: (fn) => fn(),
+      });
+
+      const lastCellDate = () => {
+        const cells = home.querySelectorAll('.ag-cs-home-heat .ag-cs-home-heat-cell');
+        return cells[cells.length - 1]?.getAttribute('data-date') || '';
+      };
+
+      // 2026-11-27 23:59 -> yesterday (11-26) grace keeps active streak at 2 days
+      await ctl.refreshUsageRollup(true);
+      assert.equal(lastCellDate(), '2026-11-27');
+      assert.equal(home.querySelector('[data-stat="streak"] .ag-cs-home-stat-value')?.textContent, '2 天');
+      assert.equal(home.querySelector('[data-stat="streak"] .ag-cs-home-stat-sub')?.textContent, '最长 2 天');
+      assert.equal(rafCount, 0);
+      assert.equal(intervalCount, 0);
+
+      // Cross midnight -> 2026-11-28 00:01, records completely unchanged
+      setNow(new RealDate(2026, 10, 28, 0, 1, 0));
+      await ctl.refreshUsageRollup(true);
+      ctl.renderHomePanel(true);
+      assert.equal(lastCellDate(), '2026-11-28', 'Last heatmap cell must advance to 2026-11-28 after midnight');
+      assert.equal(home.querySelector('[data-stat="streak"] .ag-cs-home-stat-value')?.textContent, '0 天', 'Active streak must reset to 0 after grace day passes');
+      assert.equal(home.querySelector('[data-stat="streak"] .ag-cs-home-stat-sub')?.textContent, '最长 2 天', 'Longest streak must be preserved');
+
+      // Within 60s fetch cooldown across another midnight (23:59:45 -> 00:00:15, 30s elapsed), non-force refresh still updates day
+      setNow(new RealDate(2026, 10, 28, 23, 59, 45));
+      await ctl.refreshUsageRollup(true);
+      assert.equal(lastCellDate(), '2026-11-28');
+      setNow(new RealDate(2026, 10, 29, 0, 0, 15));
+      await ctl.refreshUsageRollup(false);
+      assert.equal(lastCellDate(), '2026-11-29', 'Non-force refresh within cooldown must still redraw when local day changes');
+
+      // Remount path across midnight (parkPanelSeat -> renderHomePanel)
+      setNow(new RealDate(2026, 10, 30, 0, 1, 0));
+      ctl.parkPanelSeat();
+      ctl.renderHomePanel();
+      assert.equal(lastCellDate(), '2026-11-30', 'Remounting panel after midnight must update last heatmap cell');
+      assert.equal(rafCount, 0, 'Midnight updates must keep 0 idle rAF');
+      assert.equal(intervalCount, 0, 'Midnight updates must not introduce polling timers');
+      ctl.dispose();
+    } finally {
+      if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+      if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
+      if (prevLs === undefined) delete globalThis.localStorage; else globalThis.localStorage = prevLs;
+      if (prevRaf === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = prevRaf;
+      if (prevCancelRaf === undefined) delete globalThis.cancelAnimationFrame; else globalThis.cancelAnimationFrame = prevCancelRaf;
+      globalThis.setInterval = prevSetInterval;
+    }
+  });
+});
+
+test('Direction A Home (M2): quota warn threshold checks raw remaining <= 0.15 before rounding (15.0% warns, 15.4% does not)', async () => {
+  const prevWin = globalThis.window;
+  const prevDoc = globalThis.document;
+  const prevLs = globalThis.localStorage;
+  const prevRaf = globalThis.requestAnimationFrame;
+
+  const { doc, home } = createMiniStudioDom('zh-CN');
+  globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  globalThis.requestAnimationFrame = () => 1;
+  globalThis.document = doc;
+  globalThis.window = {
+    document: doc,
+    location: { href: 'vscode-file://vscode-app/index.html' },
+    agPulseHost: {
+      getMetrics: async () => ({
+        connection: 'live',
+        groups: [
+          { id: 'gemini', name: 'Gemini', windows: { '5h': { remaining: 0.15, resetAt: Date.now() + 3600e3 }, weekly: { remaining: 0.154 } } },
+          { id: 'claude', name: 'Claude / GPT', windows: { '5h': { remaining: 0.154, resetAt: Date.now() + 3600e3 }, weekly: { remaining: 0.15 } } },
+        ],
+      }),
+    },
+  };
+
+  try {
+    const ctl = homeStudioPanel.createHomeStudioPanelController({
+      usageCore,
+      storageUsageCacheKey: 'test:m2-quota-boundary',
+      isDestroyed: () => false,
+      getHomeLayout: () => 'studio',
+      getLang: () => 'zh-CN',
+      uiText: (l) => locales.getUiStrings(l),
+      getDisplayName: () => 'Dev',
+      ensureHooks: () => null,
+      canMountRealCanvas: () => true,
+      setAttrIfChanged: (el, k, v) => el?.setAttribute?.(k, v),
+      runGuardedMut: (fn) => fn(),
+    });
+
+    ctl.renderHomePanel(true);
+    home.querySelector('[data-tab="quotas"]').click();
+    await ctl.refreshLiveTelemetrySnapshot(true);
+
+    const cards = home.querySelectorAll('.ag-cs-quota-card');
+    assert.equal(cards.length, 2);
+
+    // Card 0: primary 5h = 0.15 (warns, displays 15%), secondary weekly = 0.154 (does NOT warn, displays 15%)
+    const gPri = cards[0].querySelector('.ag-cs-quota-win[data-window="5h"]');
+    const gSec = cards[0].querySelector('.ag-cs-quota-win[data-window="weekly"]');
+    assert.equal(gPri.getAttribute('data-quota-low'), '1', 'Primary window at 15.0% (0.15) must warn');
+    assert.equal(gPri.getAttribute('data-warn'), '2');
+    assert.ok(gPri.textContent.includes('剩 15%'), 'Primary 15.0% display text must round to 15%');
+    assert.equal(gSec.getAttribute('data-quota-low'), null, 'Secondary window at 15.4% (0.154) must NOT warn');
+    assert.equal(gSec.getAttribute('data-warn'), null);
+    assert.ok(gSec.textContent.includes('本周剩 15%'), 'Secondary 15.4% display text must still round to 15%');
+
+    // Card 1: primary 5h = 0.154 (does NOT warn, displays 15%), secondary weekly = 0.15 (warns, displays 15%)
+    const cPri = cards[1].querySelector('.ag-cs-quota-win[data-window="5h"]');
+    const cSec = cards[1].querySelector('.ag-cs-quota-win[data-window="weekly"]');
+    assert.equal(cPri.getAttribute('data-quota-low'), null, 'Primary window at 15.4% (0.154) must NOT warn');
+    assert.equal(cPri.getAttribute('data-warn'), null);
+    assert.ok(cPri.textContent.includes('剩 15%'), 'Primary 15.4% display text must still round to 15%');
+    assert.equal(cSec.getAttribute('data-quota-low'), '1', 'Secondary window at 15.0% (0.15) must warn');
+    assert.equal(cSec.getAttribute('data-warn'), '2');
+    assert.ok(cSec.textContent.includes('本周剩 15%'), 'Secondary 15.0% display text must round to 15%');
+
+    ctl.dispose();
+  } finally {
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
+    if (prevLs === undefined) delete globalThis.localStorage; else globalThis.localStorage = prevLs;
+    if (prevRaf === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = prevRaf;
+  }
+});
+
+test('Direction A Home (M3): tokens subline shows localized Main 100% / Subagent 0% when subagents are 0, keeping local-only on cache & footer', async () => {
+  const prevWin = globalThis.window;
+  const prevDoc = globalThis.document;
+  const prevLs = globalThis.localStorage;
+  const prevRaf = globalThis.requestAnimationFrame;
+
+  const todayKey = usageCore.homeDayKey(new Date());
+  const rec = {
+    'main-only': {
+      cascadeId: 'main-only',
+      subagent: false,
+      workspace: 'obsidian-prism',
+      calls: 3,
+      days: {
+        [todayKey]: {
+          calls: 3, input: 10000, output: 2000, cacheRead: 8000, cacheWrite: 0, total: 20000,
+          hours: new Array(24).fill(0),
+          models: { 'Gemini 4 Carbon': { input: 10000, output: 2000, cacheRead: 8000, cacheWrite: 0, total: 20000, calls: 3 } },
+        },
+      },
+    },
+  };
+
+  try {
+    for (const lang of [...ALL_LANGS, 'yue']) {
+      for (const useFallbackOnly of [false, true]) {
+        const { doc, home } = createMiniStudioDom(lang);
+        const lsData = new Map([['test:m3-sub0', JSON.stringify(rec)]]);
+        globalThis.localStorage = { getItem: (k) => lsData.get(k) ?? null, setItem: (k, v) => lsData.set(k, String(v)), removeItem: (k) => lsData.delete(k) };
+        globalThis.requestAnimationFrame = () => 1;
+        globalThis.document = doc;
+        globalThis.window = { document: doc, location: { href: 'vscode-file://vscode-app/index.html' } };
+
+        const ui = locales.getUiStrings(lang);
+        const ctl = homeStudioPanel.createHomeStudioPanelController({
+          usageCore,
+          storageUsageCacheKey: 'test:m3-sub0',
+          isDestroyed: () => false,
+          getHomeLayout: () => 'studio',
+          getLang: () => lang,
+          uiText: (l) => (useFallbackOnly ? {} : locales.getUiStrings(l)),
+          getDisplayName: () => 'Dev',
+          ensureHooks: () => null,
+          canMountRealCanvas: () => true,
+          setAttrIfChanged: (el, k, v) => el?.setAttribute?.(k, v),
+          runGuardedMut: (fn) => fn(),
+        });
+
+        ctl.renderHomePanel(true);
+        const tokSub = home.querySelector('[data-stat="tokens"] .ag-cs-home-stat-sub');
+        const cacheSub = home.querySelector('[data-stat="cache"] .ag-cs-home-stat-sub');
+        const localNote = home.querySelector('.ag-cs-home-local-note');
+        assert.ok(tokSub, `Tokens subline must render (${lang}, fb=${useFallbackOnly})`);
+        assert.equal(tokSub.textContent, ui.swarmSplitSub(100, 0), `Tokens subline must render localized 100%/0% split (${lang}, fb=${useFallbackOnly})`);
+        assert.notEqual(tokSub.textContent, ui.homeLocalOnlyTag, `Tokens subline must not show local-only tag (${lang})`);
+        assert.equal(cacheSub.textContent, ui.homeLocalOnlyTag, `Cache tile must retain local-only tag (${lang})`);
+        assert.equal(localNote.textContent, ui.homeLocalScopeNote, `Footer must retain local-scope note (${lang})`);
+        ctl.dispose();
+      }
+    }
+
+    // Zero-token state must also NOT stamp local-only tag onto tokens subline
+    const { doc: zDoc, home: zHome } = createMiniStudioDom('zh-CN');
+    globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+    globalThis.document = zDoc;
+    globalThis.window = { document: zDoc, location: { href: 'vscode-file://vscode-app/index.html' } };
+    const zCtl = homeStudioPanel.createHomeStudioPanelController({
+      usageCore,
+      storageUsageCacheKey: 'test:m3-zero',
+      isDestroyed: () => false,
+      getHomeLayout: () => 'studio',
+      getLang: () => 'zh-CN',
+      uiText: (l) => locales.getUiStrings(l),
+      getDisplayName: () => 'Dev',
+      ensureHooks: () => null,
+      canMountRealCanvas: () => true,
+      setAttrIfChanged: (el, k, v) => el?.setAttribute?.(k, v),
+      runGuardedMut: (fn) => fn(),
+    });
+    await zCtl.refreshUsageRollup(true);
+    assert.equal(zHome.querySelector('[data-stat="tokens"] .ag-cs-home-stat-sub'), null, '0-token state must not display local-only tag on tokens tile');
+    assert.equal(zHome.querySelector('[data-stat="cache"] .ag-cs-home-stat-sub')?.textContent, '仅本地');
+    zCtl.dispose();
+  } finally {
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
+    if (prevLs === undefined) delete globalThis.localStorage; else globalThis.localStorage = prevLs;
+    if (prevRaf === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = prevRaf;
+  }
+});
+
+test('Direction A Home (M1 MiniDOM): scrolled narrow heatmap tooltip clamps within scroll viewport bounds', () => {
+  const prevWin = globalThis.window;
+  const prevDoc = globalThis.document;
+  const prevLs = globalThis.localStorage;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancelRaf = globalThis.cancelAnimationFrame;
+
+  const { doc, home } = createMiniStudioDom('zh-CN');
+  const todayKey = usageCore.homeDayKey(new Date());
+  const lsData = new Map([
+    [
+      'test:m1-minidom',
+      JSON.stringify({
+        'c1': {
+          cascadeId: 'c1',
+          subagent: false,
+          calls: 2,
+          days: { [todayKey]: { calls: 2, input: 10000, output: 2000, cacheRead: 8000, cacheWrite: 0, total: 20000, hours: new Array(24).fill(0), models: {} } },
+        },
+      }),
+    ],
+  ]);
+
+  globalThis.localStorage = { getItem: (k) => lsData.get(k) ?? null, setItem: (k, v) => lsData.set(k, String(v)), removeItem: (k) => lsData.delete(k) };
+  globalThis.requestAnimationFrame = (cb) => { cb(); return 1; };
+  globalThis.cancelAnimationFrame = () => {};
+  globalThis.document = doc;
+  globalThis.window = { document: doc, location: { href: 'vscode-file://vscode-app/index.html' } };
+
+  try {
+    const ctl = homeStudioPanel.createHomeStudioPanelController({
+      usageCore,
+      storageUsageCacheKey: 'test:m1-minidom',
+      isDestroyed: () => false,
+      getHomeLayout: () => 'studio',
+      getLang: () => 'zh-CN',
+      uiText: (l) => locales.getUiStrings(l),
+      getDisplayName: () => 'Dev',
+      ensureHooks: () => null,
+      canMountRealCanvas: () => true,
+      setAttrIfChanged: (el, k, v) => el?.setAttribute?.(k, v),
+      runGuardedMut: (fn) => fn(),
+    });
+
+    ctl.renderHomePanel(true);
+    const wrap = home.querySelector('.ag-cs-home-heat-wrap');
+    const heat = home.querySelector('.ag-cs-home-heat');
+    const tip = home.querySelector('.ag-cs-home-heat-hint');
+    const cells = heat.querySelectorAll('.ag-cs-home-heat-cell');
+
+    // Simulate 320px container scrolled to far right: wrap viewport is [13..307] (width 294), heat starts at -263 (width 570)
+    wrap.clientWidth = 294;
+    wrap.clientLeft = 0;
+    wrap.scrollLeft = 296;
+    wrap.getBoundingClientRect = () => ({ left: 13, right: 307, width: 294, top: 100, bottom: 190, height: 90 });
+    heat.clientWidth = 570;
+    heat.clientHeight = 75;
+    heat.getBoundingClientRect = () => ({ left: -263, right: 307, width: 570, top: 114, bottom: 189, height: 75 });
+    tip.offsetWidth = 118;
+    tip.offsetHeight = 23;
+
+    // Hover leftmost visible cell at cL = 286 (unclamped left would be 231.5 -> 44.5px clipped off left!)
+    const targetCell = cells[cells.length - 1];
+    targetCell.offsetLeft = 286;
+    targetCell.offsetTop = 0;
+    targetCell.offsetWidth = 9;
+    targetCell.offsetHeight = 9;
+    heat.dispatch('mouseover', { target: targetCell });
+
+    assert.equal(tip.getAttribute('data-shown'), 'true');
+    const m = /^translate3d\((-?\d+)px,(-?\d+)px,0\)$/.exec(tip.style.transform);
+    assert.ok(m, `Expected translate3d transform, got ${tip.style.transform}`);
+    const left = Number(m[1]);
+    // Grid-local visible range is [13 - (-263), 307 - (-263)] = [276, 570]
+    assert.ok(left >= 276, `Clamped left (${left}) must be >= visible viewport left (276)`);
+    assert.ok(left + 118 <= 570, `Clamped right (${left + 118}) must be <= visible viewport right (570)`);
+
+    // Programmatic scroll event at unchanged scrollLeft does NOT clobber hover; actual scroll hides tooltip
+    wrap.dispatch('scroll');
+    assert.equal(tip.getAttribute('data-shown'), 'true', 'Unchanged scrollLeft event must not clobber active tooltip');
+    wrap.scrollLeft = 240;
+    wrap.dispatch('scroll');
+    assert.equal(tip.getAttribute('data-shown'), null, 'Scroll event with changed scrollLeft must hide heatmap tooltip');
+    ctl.dispose();
+  } finally {
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
+    if (prevLs === undefined) delete globalThis.localStorage; else globalThis.localStorage = prevLs;
+    if (prevRaf === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = prevRaf;
+    if (prevCancelRaf === undefined) delete globalThis.cancelAnimationFrame; else globalThis.cancelAnimationFrame = prevCancelRaf;
+  }
 });
