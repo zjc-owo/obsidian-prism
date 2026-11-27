@@ -625,6 +625,7 @@ test('Scenario 3 (Antigravity v2.33 旧版): 展示名键 + eKa.Provider 提交�
   const cLow = { label: 'Claude 4.5 (Low)', modelId: 'c-low', value: 3 };
   const cHigh = { label: 'Claude 4.5 (High)', modelId: 'c-high', value: 4 };
   let selectedModel = hLow;
+  let isOpen = true;
   let shouldFailCommit = false;
   const commits = [];
 
@@ -635,6 +636,13 @@ test('Scenario 3 (Antigravity v2.33 旧版): 展示名键 + eKa.Provider 提交�
     ]),
     modelOptions: [hLow, hHigh, cLow, cHigh],
     get selectedModel() { return selectedModel; },
+  };
+  const popoverProps = {
+    modelOptions: selectorCtx.modelOptions,
+    get selectedModel() { return selectedModel; },
+    get open() { return isOpen; },
+    setIsOpen(v) { isOpen = Boolean(v); },
+    setSelectedModel(opt) { selectedModel = opt; isOpen = false; },
   };
   const globalModelCtx = {
     setModelConfigByLabelForConversation(label, convId, keepOpen) {
@@ -649,15 +657,17 @@ test('Scenario 3 (Antigravity v2.33 旧版): 展示名键 + eKa.Provider 提交�
   const { panel, listWrap } = env.makePanel();
   const cRow = env.addGroupRow(listWrap, 'Claude 4.5', 'High');
   env.body.appendChild(panel);
-  env.attachFiberChain(panel, { selectorCtx, convId: 'conv-233', globalModelCtx });
+  env.attachFiberChain(panel, { selectorCtx, popoverProps, convId: 'conv-233', globalModelCtx });
 
   const agObs = upstreamLib.installAntigravityObserver({ document: env.doc, window: env.win, MutationObserver: env.win.MutationObserver });
   const rOk = env.simulateNativeClick(cRow.groupSpan);
   assert.equal(rOk.ck.defaultPrevented, true);
   assert.equal(commits.length, 1);
   assert.equal(commits[0].keepOpen, false);
+  assert.equal(isOpen, false, 'Scenario 3: normal model click with setIsOpen must genuinely close menu');
 
   // 模拟提交失败 -> 切换到另一个未选中行时必须 Fail-Open 放行给原生点击
+  isOpen = true;
   shouldFailCommit = true;
   const hRow = env.addGroupRow(listWrap, 'Gemini 4 Hydrogen', 'Low');
   const rFail = env.simulateNativeClick(hRow.groupSpan);
@@ -868,6 +878,13 @@ test('Scenario 6 (Pro 会员矩阵): 含 Argon/Flash/Claude/GPT-OSS 与只含 Ar
     orchestratorDefaultPlanner: argMed,
     orchestratorPick: { model: null, select(v) { orchPicks.push(v); this.model = v === 0 ? null : v; } },
   };
+  const popoverProps = {
+    modelOptions,
+    get selectedModel() { return selectedModel; },
+    get open() { return isOpen; },
+    setIsOpen(v) { isOpen = Boolean(v); },
+    setSelectedModel(opt) { selectedModel = opt; isOpen = false; },
+  };
   const globalModelCtx = {
     setModelConfigByLabelForConversation(label) {
       commits.push(label);
@@ -889,7 +906,7 @@ test('Scenario 6 (Pro 会员矩阵): 含 Argon/Flash/Claude/GPT-OSS 与只含 Ar
   const dataDisabledRow = env.addGroupRow(listWrap, 'Gemini 4 Pro Locked', 'Low');
   dataDisabledRow.row.setAttribute('data-disabled', '');
   env.body.appendChild(panel);
-  env.attachFiberChain(panel, { selectorCtx, convId: 'conv-pro', globalModelCtx });
+  env.attachFiberChain(panel, { selectorCtx, popoverProps, convId: 'conv-pro', globalModelCtx });
 
   const agObs = upstreamLib.installAntigravityObserver({ document: env.doc, window: env.win, MutationObserver: env.win.MutationObserver });
   assert.equal(env.html.getAttribute('data-ces-slider-ready'), '1');
@@ -913,15 +930,18 @@ test('Scenario 6 (Pro 会员矩阵): 含 Argon/Flash/Claude/GPT-OSS 与只含 Ar
   }
   assert.equal(commits.length, commitsBeforeDisabled, 'Disabled/restricted models must NEVER call _commitAgOpt');
 
-  // 3) 切到可调 Gemini 4 Argon 与 Gemini 3.8 Flash 时带入当前分段档位（High）并单次提交
+  // 3) 切到可调 Gemini 4 Argon 与 Gemini 3.8 Flash 时带入当前分段档位（High）、单次提交并真实关闭菜单
   isOpen = true;
   const rArg = env.simulateNativeClick(argonRow.groupSpan);
   assert.equal(rArg.ck.defaultPrevented, true);
   assert.equal(selectedModel.label, 'Gemini 4 Argon (High)');
+  assert.equal(isOpen, false, 'Scenario 6: clicking Argon must close menu via setIsOpen(false)');
 
+  isOpen = true;
   const rFlash = env.simulateNativeClick(flashRow.groupSpan);
   assert.equal(rFlash.ck.defaultPrevented, true);
   assert.equal(selectedModel.label, 'Gemini 3.8 Flash (High)');
+  assert.equal(isOpen, false, 'Scenario 6: clicking Flash must close menu via setIsOpen(false)');
   const flashSegs = panel.querySelectorAll('.ces-seg-btn');
   assert.equal(flashSegs.length, 5);
   assert.equal(flashSegs.filter((b) => b.getAttribute('aria-disabled') === 'false').length, 2);
@@ -1209,6 +1229,13 @@ test('Scenario 8 (Orchestrator 集群切入 + 右侧子菜单选型保持常开)
       select(v) { orchPicks.push(v); this.model = v === 0 ? null : v; },
     },
   };
+  const popoverProps = {
+    modelOptions,
+    get selectedModel() { return selectedModel; },
+    get open() { return isOpen; },
+    setIsOpen(v) { isOpen = Boolean(v); },
+    setSelectedModel(opt) { selectedModel = opt; isOpen = false; },
+  };
   const globalModelCtx = {
     setModelConfigByLabelForConversation(label, convId, keepOpen) {
       commits.push({ label, convId, keepOpen });
@@ -1223,7 +1250,7 @@ test('Scenario 8 (Orchestrator 集群切入 + 右侧子菜单选型保持常开)
   const orchRow = env.makeEl('div', { attrs: { role: 'menuitem', 'data-testid': 'model-selector-orchestrator' }, text: 'Orchestrator Gemini 4 Neon Extra New' });
   listWrap.appendChild(orchRow);
   env.body.appendChild(panel);
-  env.attachFiberChain(panel, { selectorCtx, convId: 'conv-orch-8', globalModelCtx });
+  env.attachFiberChain(panel, { selectorCtx, popoverProps, convId: 'conv-orch-8', globalModelCtx });
 
   const agObs = upstreamLib.installAntigravityObserver({ document: env.doc, window: env.win, MutationObserver: env.win.MutationObserver });
 
@@ -1356,9 +1383,10 @@ test('Scenario 8 (Orchestrator 集群切入 + 右侧子菜单选型保持常开)
   const rBackNeon = env.simulateNativeClick(neonRow.groupSpan, () => { isOpen = false; });
   assert.equal(rBackNeon.ck.defaultPrevented, true);
   assert.equal(selectedModel.label.startsWith('Gemini 4 Neon'), true);
-  assert.equal(isOpen, true);
+  assert.equal(isOpen, false, 'Clicking normal model row Neon must close menu via setIsOpen(false)');
 
   // 校验 simulateNativeClick 对 .agy-overlay 真正挂载了冒泡监听，且点击未选中的 btnCarb 会被拦截，再次点击已选中的 btnCarb 会 Fail-Open 触发原生冒泡
+  isOpen = true;
   const rDirectCarb = env.simulateNativeClick(btnCarb, () => { isOpen = false; });
   assert.equal(rDirectCarb.ck.defaultPrevented, true);
   assert.equal(rDirectCarb.nativeCalled, false, 'Clicking .agy-overlay button planner must intercept click before bubbling to .agy-overlay');

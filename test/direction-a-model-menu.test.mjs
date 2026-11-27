@@ -1354,6 +1354,7 @@ test('JS row icon tagging marks real live-DOM trailing check/chevron spans robus
   // 8) Optimistic click on a host-check panel keeps data-ag-ui-row-check="host" before React commits (avoids 10px->34px padding jump)
   selectedModel = OPT.neonHigh;
   selectorCtx.setModelConfigByLabelForConversation = () => {}; // simulate async React commit (selectedModel hasn't updated yet)
+  selectorCtx.setIsOpen = () => {}; // close callback required for B1 normal-row interception gate
   obs.rescan();
   assert.equal(neonRow.getAttribute('data-ag-ui-row-check'), 'host');
   carbContent.children[0].dispatchEvent({ type: 'click' });
@@ -2342,6 +2343,407 @@ test('Codex model-row carry-over mapping, single commit + menu close, Orchestrat
   obs.stop();
 });
 
+test('B1 fail-open without close callback + normal close-reopen-switch flow, and B2 fallback order never selects Off', () => {
+  // --- Part 1 (B1): Fiber has model writer but NO setIsOpen -> 100% fail-open (native click runs once, 0 plugin commits) ---
+  {
+    const env = createMiniDom({ lang: 'zh-CN' });
+    const OPT = {
+      opusMax: { label: 'Claude Opus 5.5 (Max)', modelId: 'opus-max', value: 1 },
+      opusLow: { label: 'Claude Opus 5.5 (Low)', modelId: 'opus-low', value: 2 },
+      neonMed: { label: 'Gemini 4 Neon (Medium)', modelId: 'neon-med', value: 3 },
+      neonXHigh: { label: 'Gemini 4 Neon (XHigh)', modelId: 'neon-xh', value: 4 },
+    };
+    const effortIndex = new Map([
+      ['Claude Opus 5.5', new Map([['low', OPT.opusLow], ['max', OPT.opusMax]])],
+      ['Gemini 4 Neon', new Map([['medium', OPT.neonMed], ['xhigh', OPT.neonXHigh]])],
+    ]);
+    let selectedModel = OPT.opusMax;
+    const commitCalls = [];
+    let nativeClicks = 0;
+    let isOpen = true;
+
+    const panel = new env.MiniEl('div', { 'data-testid': 'model-selector-panel', role: 'menu' });
+    const neonRow = new env.MiniEl('div', { role: 'menuitem' });
+    neonRow.appendChild(new env.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': 'Gemini 4 Neon' }, 'Gemini 4 Neon'));
+    neonRow.appendChild(new env.MiniEl('span', {}, 'Medium'));
+    neonRow.addEventListener('click', () => {
+      nativeClicks += 1;
+      selectedModel = OPT.neonMed;
+      isOpen = false;
+    });
+    panel.appendChild(neonRow);
+    // Deliberately omit setIsOpen on Fiber (only globalModelCtx writer exists)
+    panel.__reactFiber$noClose = {
+      memoizedProps: {
+        value: {
+          effortIndex,
+          modelOptions: Object.values(OPT),
+          get selectedModel() { return selectedModel; },
+        },
+      },
+      return: {
+        memoizedProps: { conversationId: 'conv-noclose', placement: 'top-start' },
+        return: {
+          memoizedProps: {
+            value: {
+              setModelConfigByLabelForConversation(label, cid, keepOpen) {
+                commitCalls.push({ label, cid, keepOpen });
+              },
+            },
+          },
+          return: null,
+        },
+      },
+    };
+    env.body.appendChild(panel);
+
+    const obs = upstreamClient.installAntigravityObserver({
+      document: env.doc,
+      window: env.win,
+      MutationObserver: env.win.MutationObserver,
+    });
+
+    const puEv = { type: 'pointerup', bubbles: true };
+    const muEv = { type: 'mouseup', bubbles: true };
+    const ckEv = { type: 'click', bubbles: true };
+    neonRow.firstElementChild.dispatchEvent(puEv);
+    neonRow.firstElementChild.dispatchEvent(muEv);
+    neonRow.firstElementChild.dispatchEvent(ckEv);
+
+    assert.equal(commitCalls.length, 0, 'B1: without close callback, plugin must NOT commit');
+    assert.equal(ckEv.defaultPrevented, false, 'B1: without close callback, click must NOT be prevented');
+    assert.equal(nativeClicks, 1, 'B1: native click handler must run exactly once');
+    assert.equal(isOpen, false, 'B1: native click closes menu cleanly');
+    assert.equal(selectedModel, OPT.neonMed);
+    obs.stop();
+  }
+
+  // --- Part 2 (B1): Normal close (unmount panel) -> reopen fresh panel -> switch another row & close ---
+  {
+    const storage = new Map();
+    const env = createMiniDom({ lang: 'zh-CN', storage });
+    const OPT = {
+      opusMax: { label: 'Claude Opus 5.5 (Max)', modelId: 'opus-max', value: 1 },
+      opusLow: { label: 'Claude Opus 5.5 (Low)', modelId: 'opus-low', value: 2 },
+      neonMed: { label: 'Gemini 4 Neon (Medium)', modelId: 'neon-med', value: 3 },
+      neonXHigh: { label: 'Gemini 4 Neon (XHigh)', modelId: 'neon-xh', value: 4 },
+      carbMed: { label: 'Gemini 4 Carbon (Medium)', modelId: 'carb-med', value: 5 },
+      carbHigh: { label: 'Gemini 4 Carbon (High)', modelId: 'carb-high', value: 6 },
+    };
+    const effortIndex = new Map([
+      ['Claude Opus 5.5', new Map([['low', OPT.opusLow], ['max', OPT.opusMax]])],
+      ['Gemini 4 Neon', new Map([['medium', OPT.neonMed], ['xhigh', OPT.neonXHigh]])],
+      ['Gemini 4 Carbon', new Map([['medium', OPT.carbMed], ['high', OPT.carbHigh]])],
+    ]);
+    let selectedModel = OPT.opusMax;
+    let isOpen = true;
+    const commits = [];
+    let currentPanel = null;
+
+    const mountPanel = () => {
+      if (currentPanel && currentPanel.parentNode) currentPanel.remove();
+      const p = new env.MiniEl('div', { 'data-testid': 'model-selector-panel', role: 'menu' });
+      const mkRow = (base, eff) => {
+        const r = new env.MiniEl('div', { role: 'menuitem' });
+        r.appendChild(new env.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': base }, base));
+        r.appendChild(new env.MiniEl('span', {}, eff));
+        p.appendChild(r);
+        return r;
+      };
+      const rows = {
+        opus: mkRow('Claude Opus 5.5', 'Max'),
+        neon: mkRow('Gemini 4 Neon', 'Medium'),
+        carb: mkRow('Gemini 4 Carbon', 'Medium'),
+      };
+      p.__reactFiber$reopen = {
+        memoizedProps: {
+          value: {
+            effortIndex,
+            modelOptions: Object.values(OPT),
+            get selectedModel() { return selectedModel; },
+          },
+        },
+        return: {
+          memoizedProps: {
+            modelOptions: Object.values(OPT),
+            get selectedModel() { return selectedModel; },
+            get open() { return isOpen; },
+            setIsOpen(next) {
+              isOpen = Boolean(next);
+              if (!isOpen && currentPanel && currentPanel.parentNode) currentPanel.remove();
+            },
+            setSelectedModel(opt) { selectedModel = opt; isOpen = false; },
+          },
+          return: {
+            memoizedProps: { conversationId: 'conv-reopen', placement: 'top-start' },
+            return: {
+              memoizedProps: {
+                value: {
+                  setModelConfigByLabelForConversation(label, cid, keepOpen) {
+                    commits.push({ label, cid, keepOpen });
+                    const hit = Object.values(OPT).find((o) => o.label === label);
+                    if (hit) selectedModel = hit;
+                  },
+                },
+              },
+              return: null,
+            },
+          },
+        },
+      };
+      currentPanel = p;
+      isOpen = true;
+      env.body.appendChild(p);
+      return { panel: p, rows };
+    };
+
+    const p1 = mountPanel();
+    const obs = upstreamClient.installAntigravityObserver({
+      document: env.doc,
+      window: env.win,
+      MutationObserver: env.win.MutationObserver,
+    });
+
+    // Click Neon -> commits XHigh once, closes and removes panel 1
+    p1.rows.neon.click();
+    assert.equal(commits.length, 1);
+    assert.deepEqual(commits[0], { label: 'Gemini 4 Neon (XHigh)', cid: 'conv-reopen', keepOpen: false });
+    assert.equal(isOpen, false);
+    assert.equal(p1.panel.isConnected, false, 'Panel 1 must actually unmount on close');
+    obs.rescan();
+
+    // Reopen fresh panel 2 -> click Carbon -> carries over Max(XHigh) -> High once & closes panel 2
+    const p2 = mountPanel();
+    obs.rescan();
+    commits.length = 0;
+    p2.rows.carb.click();
+    assert.equal(commits.length, 1);
+    assert.deepEqual(commits[0], { label: 'Gemini 4 Carbon (High)', cid: 'conv-reopen', keepOpen: false });
+    assert.equal(isOpen, false);
+    assert.equal(p2.panel.isConnected, false, 'Panel 2 must actually unmount on close');
+    obs.stop();
+  }
+
+  // --- Part 3 (B2): Fallback order (1: valid non-off memory -> 2: committable non-off host default -> 3: closest 5-slot to medium), NEVER Off ---
+  {
+    const seedMem = JSON.stringify({
+      v: 1,
+      models: {
+        'Gemini 4 Neon': 'high',        // stale/unavailable in modelOptions!
+        'Valid Mem Model': 'xhigh',     // valid non-off memory
+        'Off Mem Model': 'off',         // off in memory -> must be ignored!
+      },
+      orch: {},
+    });
+    const storage = new Map([['ag.prism.effortMemory.v1', seedMem]]);
+    const env = createMiniDom({ lang: 'zh-CN', storage });
+
+    const OPT = {
+      opusAuto: { label: 'Claude Opus 5.5 (Auto)', modelId: 'opus-auto', value: 10 },
+      opusHigh: { label: 'Claude Opus 5.5 (High)', modelId: 'opus-high', value: 11 },
+      srcOff: { label: 'Source Model (Off)', modelId: 'src-off', value: 12 },
+      srcLow: { label: 'Source Model (Low)', modelId: 'src-low', value: 13 },
+      srcHigh: { label: 'Source Model (High)', modelId: 'src-high', value: 14 },
+      // B2 repro target: Neon supports off / low / medium / xhigh, and high is disabled/unavailable
+      neonOff: { label: 'Gemini 4 Neon (Off)', modelId: 'neon-off', value: 20 },
+      neonLow: { label: 'Gemini 4 Neon (Low)', modelId: 'neon-low', value: 21 },
+      neonMed: { label: 'Gemini 4 Neon (Medium)', modelId: 'neon-med', value: 22 },
+      neonHighDisabled: { label: 'Gemini 4 Neon (High)', modelId: 'neon-high', value: 23, disabled: true },
+      neonXHigh: { label: 'Gemini 4 Neon (XHigh)', modelId: 'neon-xh', value: 24 },
+      // Valid memory target (has off, low, medium, xhigh; memory=xhigh)
+      vmOff: { label: 'Valid Mem Model (Off)', modelId: 'vm-off', value: 30 },
+      vmLow: { label: 'Valid Mem Model (Low)', modelId: 'vm-low', value: 31 },
+      vmMed: { label: 'Valid Mem Model (Medium)', modelId: 'vm-med', value: 32 },
+      vmXHigh: { label: 'Valid Mem Model (XHigh)', modelId: 'vm-xh', value: 33 },
+      // Off-in-memory target (has off, low, medium, high; memory=off -> must fall back to medium)
+      omOff: { label: 'Off Mem Model (Off)', modelId: 'om-off', value: 40 },
+      omLow: { label: 'Off Mem Model (Low)', modelId: 'om-low', value: 41 },
+      omMed: { label: 'Off Mem Model (Medium)', modelId: 'om-med', value: 42 },
+      omHigh: { label: 'Off Mem Model (High)', modelId: 'om-high', value: 43 },
+      // Host default unavailable target: off / minimal / high (no medium, no memory -> closest 5-slot to medium is high!)
+      noDefOff: { label: 'No Default Model (Off)', modelId: 'nd-off', value: 50 },
+      noDefMin: { label: 'No Default Model (Minimal)', modelId: 'nd-min', value: 51 },
+      noDefHigh: { label: 'No Default Model (High)', modelId: 'nd-high', value: 52 },
+      // Explicit group default target: off / low / high with groups defaultEffort='high'
+      grpDefOff: { label: 'Group Def Model (Off)', modelId: 'gd-off', value: 60 },
+      grpDefLow: { label: 'Group Def Model (Low)', modelId: 'gd-low', value: 61 },
+      grpDefHigh: { label: 'Group Def Model (High)', modelId: 'gd-high', value: 62 },
+    };
+
+    const effortIndex = new Map([
+      ['Claude Opus 5.5', new Map([['auto', OPT.opusAuto], ['high', OPT.opusHigh]])],
+      ['Source Model', new Map([['off', OPT.srcOff], ['low', OPT.srcLow], ['high', OPT.srcHigh]])],
+      ['Gemini 4 Neon', new Map([['off', OPT.neonOff], ['low', OPT.neonLow], ['medium', OPT.neonMed], ['high', OPT.neonHighDisabled], ['xhigh', OPT.neonXHigh]])],
+      ['Valid Mem Model', new Map([['off', OPT.vmOff], ['low', OPT.vmLow], ['medium', OPT.vmMed], ['xhigh', OPT.vmXHigh]])],
+      ['Off Mem Model', new Map([['off', OPT.omOff], ['low', OPT.omLow], ['medium', OPT.omMed], ['high', OPT.omHigh]])],
+      ['No Default Model', new Map([['off', OPT.noDefOff], ['minimal', OPT.noDefMin], ['high', OPT.noDefHigh]])],
+      ['Group Def Model', new Map([['off', OPT.grpDefOff], ['low', OPT.grpDefLow], ['high', OPT.grpDefHigh]])],
+    ]);
+    // Active committable options (note: neonHighDisabled is disabled so filtered out!)
+    const modelOptions = Object.values(OPT);
+    const groups = [{ baseName: 'Group Def Model', defaultEffort: 'high' }];
+
+    let selectedModel = OPT.opusAuto;
+    let openState = true;
+    let failNextCommit = false;
+    const commits = [];
+
+    const panel = new env.MiniEl('div', { 'data-testid': 'model-selector-panel', role: 'menu' });
+    const addRow = (base) => {
+      const r = new env.MiniEl('div', { role: 'menuitem' });
+      r.appendChild(new env.MiniEl('span', { 'data-testid': 'model-selector-effort-group', 'data-model-base': base }, base));
+      r.appendChild(new env.MiniEl('span', {}, 'Medium'));
+      panel.appendChild(r);
+      return r;
+    };
+    const neonRow = addRow('Gemini 4 Neon');
+    const vmRow = addRow('Valid Mem Model');
+    const omRow = addRow('Off Mem Model');
+    const noDefRow = addRow('No Default Model');
+    const grpDefRow = addRow('Group Def Model');
+
+    panel.__reactFiber$b2 = {
+      memoizedProps: {
+        value: {
+          effortIndex,
+          modelOptions,
+          groups,
+          get selectedModel() { return selectedModel; },
+        },
+      },
+      return: {
+        memoizedProps: {
+          modelOptions,
+          get selectedModel() { return selectedModel; },
+          get open() { return openState; },
+          setIsOpen(v) { openState = Boolean(v); },
+          setSelectedModel(o) { selectedModel = o; openState = false; },
+        },
+        return: {
+          memoizedProps: { conversationId: 'conv-b2', placement: 'top-start' },
+          return: {
+            memoizedProps: {
+              value: {
+                setModelConfigByLabelForConversation(label, cid, keepOpen) {
+                  if (failNextCommit) throw new Error('commit failed');
+                  commits.push({ label, cid, keepOpen });
+                  const hit = modelOptions.find((o) => o.label === label);
+                  if (hit) selectedModel = hit;
+                },
+              },
+            },
+            return: null,
+          },
+        },
+      },
+    };
+    env.body.appendChild(panel);
+
+    const obs = upstreamClient.installAntigravityObserver({
+      document: env.doc,
+      window: env.win,
+      MutationObserver: env.win.MutationObserver,
+    });
+
+    // 1) Exact B2 repro: Opus(Auto) -> Neon (off/low/medium/xhigh, memory=high unavailable) => MUST pick Medium (never Off) and persist 'medium'
+    commits.length = 0;
+    openState = true;
+    neonRow.click();
+    assert.equal(commits.length, 1);
+    assert.equal(commits[0].label, 'Gemini 4 Neon (Medium)', 'B2 repro: stale memory high must fall back to host default Medium, never Off');
+    assert.equal(openState, false);
+    assert.equal(JSON.parse(storage.get('ag.prism.effortMemory.v1')).models['Gemini 4 Neon'], 'medium', 'effortMemory must record actually committed medium, never off');
+
+    // 2) Valid non-off memory: Opus(Auto) -> Valid Mem Model (memory=xhigh valid) => picks XHigh
+    selectedModel = OPT.opusAuto;
+    obs.rescan();
+    commits.length = 0;
+    openState = true;
+    vmRow.click();
+    assert.equal(commits.length, 1);
+    assert.equal(commits[0].label, 'Valid Mem Model (XHigh)', 'B2 step 1: valid non-off effortMemory must be used');
+    assert.equal(openState, false);
+
+    // 3) Stale 'off' in memory: Opus(Auto) -> Off Mem Model (memory=off) => skips off, picks Medium
+    selectedModel = OPT.opusAuto;
+    obs.rescan();
+    commits.length = 0;
+    openState = true;
+    omRow.click();
+    assert.equal(commits.length, 1);
+    assert.equal(commits[0].label, 'Off Mem Model (Medium)', 'B2: off in effortMemory must never be selected');
+    assert.equal(openState, false);
+
+    // 4) Host default (medium) unavailable: Opus(Auto) -> No Default Model (off/minimal/high) => closest 5-slot to medium is High (dist 1 vs minimal dist 2)
+    selectedModel = OPT.opusAuto;
+    obs.rescan();
+    commits.length = 0;
+    openState = true;
+    noDefRow.click();
+    assert.equal(commits.length, 1);
+    assert.equal(commits[0].label, 'No Default Model (High)', 'B2 step 3: when host default unavailable, must pick closest 5-slot tier to medium (High), never Off');
+    assert.equal(openState, false);
+
+    // 5) Explicit host group default ('high'): Opus(Auto) -> Group Def Model (off/low/high, defaultEffort='high') => picks High
+    selectedModel = OPT.opusAuto;
+    obs.rescan();
+    commits.length = 0;
+    openState = true;
+    grpDefRow.click();
+    assert.equal(commits.length, 1);
+    assert.equal(commits[0].label, 'Group Def Model (High)', 'B2 step 2: committable host group default must be honored');
+    assert.equal(openState, false);
+
+    // 6) Source outside 5 slots (Source Model Off) -> same B2 fallback rules (never Off!)
+    // Reset No Default Model memory by switching storage via fresh observer or testing fresh Neon with stale memory=high again
+    const storage2 = new Map([['ag.prism.effortMemory.v1', JSON.stringify({
+      v: 1,
+      models: { 'Gemini 4 Neon': 'high', 'Valid Mem Model': 'xhigh' },
+      orch: {},
+    })]]);
+    obs.stop();
+    env.storage.clear();
+    storage2.forEach((v, k) => env.storage.set(k, v));
+    selectedModel = OPT.srcOff; // out of 5 slots!
+    const obs2 = upstreamClient.installAntigravityObserver({
+      document: env.doc,
+      window: env.win,
+      MutationObserver: env.win.MutationObserver,
+    });
+    assert.equal(panel.querySelector('.ces-seg-thumb').hidden, true);
+
+    // Out-of-5-slots -> Neon (stale high, has off/low/medium/xhigh) => Medium (never Off)
+    commits.length = 0;
+    openState = true;
+    neonRow.click();
+    assert.equal(commits.length, 1);
+    assert.equal(commits[0].label, 'Gemini 4 Neon (Medium)', 'B2 out-of-5-slot source -> stale memory must fall back to Medium, never Off');
+    assert.equal(openState, false);
+
+    // Out-of-5-slots -> No Default Model (off/minimal/high) => High (never Off)
+    selectedModel = OPT.srcOff;
+    obs2.rescan();
+    commits.length = 0;
+    openState = true;
+    noDefRow.click();
+    assert.equal(commits.length, 1);
+    assert.equal(commits[0].label, 'No Default Model (High)', 'B2 out-of-5-slot source -> unavailable default must pick closest 5-slot to medium (High), never Off');
+    assert.equal(openState, false);
+
+    // 7) Commit failure must NOT overwrite effortMemory
+    selectedModel = OPT.srcOff;
+    obs2.rescan();
+    const memBeforeFail = env.storage.get('ag.prism.effortMemory.v1');
+    failNextCommit = true;
+    commits.length = 0;
+    vmRow.click();
+    assert.equal(commits.length, 0);
+    assert.equal(env.storage.get('ag.prism.effortMemory.v1'), memBeforeFail, 'B2: failed commit must NOT overwrite effortMemory');
+
+    obs2.stop();
+  }
+});
+
 test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, user-only one-shot sweep, 0 idle rAF, reduced-motion, keyboard skip, carry-over single commit, Orchestrator keep-open, and out-of-range/fixed states', async (t) => {
   const chromeBin = findChromiumBinary();
   if (!chromeBin) {
@@ -2453,6 +2855,9 @@ test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, use
       },
     });
 
+    const ov = document.createElement('div');
+    ov.className = 'agy-overlay';
+    ov.setAttribute('data-ag-cs-model-overlay', '1');
     const panel = document.createElement('div');
     panel.setAttribute('data-testid', 'model-selector-panel');
     panel.setAttribute('role', 'menu');
@@ -2479,7 +2884,8 @@ test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, use
     listWrap.append(orchRow, opusRow, neonRow);
     panel.appendChild(listWrap);
     panel.__reactFiber$e2e = makeFiber();
-    document.body.appendChild(panel);
+    ov.appendChild(panel);
+    document.body.appendChild(ov);
 
     const obs = window.AntigravityCodexEffortSlider.installAntigravityObserver({
       document,
@@ -2525,6 +2931,63 @@ test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, use
     const animEndRes = await animEndPromise;
     const afterEndSweeping = thumb.classList.contains('is-sweeping');
     const rafAfterSweep = rafCalls;
+
+    // 3b) M1: Mid-sweep external host sync must clear sweep immediately (does NOT ride to new slot)
+    selectedModel = OPT.opusMed;
+    obs.rescan();
+    btns[4].click(); // start 700ms sweep on Max
+    const m1ExtStarted = thumb.classList.contains('is-sweeping');
+    await new Promise((r) => setTimeout(r, 80));
+    selectedModel = OPT.opusLow;
+    obs.rescan();
+    const m1ExtAfterSync = {
+      sweeping: thumb.classList.contains('is-sweeping'),
+      animName: getComputedStyle(thumb, '::after').animationName,
+      slot: group.getAttribute('data-ces-active-slot'),
+    };
+
+    // 3c) M1: Hiding menu mid-sweep without unmounting triggers animationcancel and clears sweep; reopening does NOT replay
+    await new Promise((r) => setTimeout(r, 40)); // flush any queued animationcancel from step 3b
+    btns[4].click(); // start 700ms sweep on Max
+    const m1HideStarted = thumb.classList.contains('is-sweeping');
+    const expectedHideAnim = thumb.getAttribute('data-ces-sweep') === 'b' ? 'ces-seg-sweep-b' : 'ces-seg-sweep';
+    await new Promise((r) => setTimeout(r, 80));
+    const cancelFiredPromise = new Promise((resolve) => {
+      const t = setTimeout(() => resolve(false), 600);
+      const onCancel = (ev) => {
+        if (ev.animationName && ev.animationName !== expectedHideAnim) return;
+        thumb.removeEventListener('animationcancel', onCancel);
+        clearTimeout(t);
+        resolve(true);
+      };
+      thumb.addEventListener('animationcancel', onCancel);
+    });
+    ov.style.display = 'none';
+    const m1CancelFired = await cancelFiredPromise;
+    const m1WhileHiddenSweeping = thumb.classList.contains('is-sweeping');
+    ov.style.display = '';
+    await new Promise((r) => setTimeout(r, 60));
+    const m1AfterUnhide = {
+      sweeping: thumb.classList.contains('is-sweeping'),
+      animName: getComputedStyle(thumb, '::after').animationName,
+    };
+
+    // 3d) M1: Clicking Orchestrator mid-sweep clears sweep cleanly (even if planner shares same slot or switches slot)
+    selectedModel = OPT.neonMed;
+    obs.rescan();
+    btns[4].click(); // Neon -> XHigh (Max slot), sweep starts
+    const m1OrchStarted = thumb.classList.contains('is-sweeping');
+    await new Promise((r) => setTimeout(r, 80));
+    orchRow.click();
+    const m1AfterOrch = {
+      sweeping: thumb.classList.contains('is-sweeping'),
+      animName: getComputedStyle(thumb, '::after').animationName,
+    };
+    // Verify subsequent user click still triggers a fresh one-shot sweep cleanly
+    btns[2].click(); // Orchestrator Opus -> Medium
+    const m1FreshClickSweeping = thumb.classList.contains('is-sweeping');
+    selectedModel = OPT.opusMed;
+    obs.rescan(); // resets sweep cleanly before slot measurements
 
     // 4) Measure thumb position & --lv & boxShadow across all 5 slots (dark & light)
     const snapStyle = document.createElement('style');
@@ -2630,6 +3093,17 @@ test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, use
       animEndRes,
       afterEndSweeping,
       rafAfterSweep,
+      m1: {
+        extStarted: m1ExtStarted,
+        extAfterSync: m1ExtAfterSync,
+        hideStarted: m1HideStarted,
+        cancelFired: m1CancelFired,
+        whileHiddenSweeping: m1WhileHiddenSweeping,
+        afterUnhide: m1AfterUnhide,
+        orchStarted: m1OrchStarted,
+        afterOrch: m1AfterOrch,
+        freshClickSweeping: m1FreshClickSweeping,
+      },
       darkSlots,
       lightSlots,
       kbd: { afterRightSlot, afterRightFocus, afterLeftSlot, afterEndSlot, afterHomeSlot },
@@ -2680,6 +3154,23 @@ test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, use
   assert.equal(res.animEndRes.timedOut, false, 'Sweep animationend must fire in Chromium');
   assert.equal(res.afterEndSweeping, false, 'is-sweeping class must be removed on animationend');
   assert.equal(res.rafAfterSweep, 0, 'Sweep must use pure CSS with 0 JS rAF calls');
+
+  // 2b) M1: Mid-sweep external sync, hide/reopen animationcancel, and mid-sweep Orchestrator click
+  assert.equal(res.m1.extStarted, true);
+  assert.equal(res.m1.extAfterSync.slot, 'low');
+  assert.equal(res.m1.extAfterSync.sweeping, false, 'M1: external sync mid-sweep must immediately clear is-sweeping');
+  assert.equal(res.m1.extAfterSync.animName, 'none', 'M1: external sync mid-sweep must not carry sweep animation to new slot');
+
+  assert.equal(res.m1.hideStarted, true);
+  assert.equal(res.m1.cancelFired, true, 'M1: hiding menu mid-sweep must trigger animationcancel in Chromium');
+  assert.equal(res.m1.whileHiddenSweeping, false, 'M1: animationcancel must clear is-sweeping');
+  assert.equal(res.m1.afterUnhide.sweeping, false, 'M1: unhiding menu must NOT replay cleared sweep');
+  assert.equal(res.m1.afterUnhide.animName, 'none', 'M1: unhiding menu must have animationName none');
+
+  assert.equal(res.m1.orchStarted, true);
+  assert.equal(res.m1.afterOrch.sweeping, false, 'M1: clicking Orchestrator mid-sweep must leave 0 sweep residue');
+  assert.equal(res.m1.afterOrch.animName, 'none', 'M1: Orchestrator switch mid-sweep must clear sweep animation');
+  assert.equal(res.m1.freshClickSweeping, true, 'M1: subsequent user click must still trigger a fresh sweep');
 
   // 3) All 5 slot positions, --lv values, and monotonic dark/light glow alphas
   const expectedLvs = [0, 0.15, 0.33, 0.67, 1];

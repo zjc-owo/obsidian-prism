@@ -364,6 +364,10 @@
     var destroyed = false;
     var sweepFlip = false;
     var activeSweepName = "";
+    var inUserCommit = false;
+    var hasRenderedOnce = false;
+    var lastRenderedSlotId = null;
+    var lastRenderedModelKey = "";
 
     function _isReducedMotion() {
       try {
@@ -373,6 +377,15 @@
       }
     }
 
+    function _isElemHidden(el) {
+      if (!el) return false;
+      if (el.hidden === true) return true;
+      if (el.getAttribute && (el.getAttribute("aria-hidden") === "true" || el.getAttribute("data-state") === "closed")) return true;
+      if (el.style && (el.style.display === "none" || el.style.visibility === "hidden")) return true;
+      if (el.closest && el.closest('[hidden],.hidden,[data-state="closed"]')) return true;
+      return false;
+    }
+
     function clearSweep() {
       activeSweepName = "";
       if (thumbEl.classList && thumbEl.classList.remove) thumbEl.classList.remove("is-sweeping");
@@ -380,7 +393,7 @@
     }
 
     function triggerSweep() {
-      if (destroyed || thumbEl.hidden || _isReducedMotion()) return;
+      if (destroyed || thumbEl.hidden || _isReducedMotion() || _isElemHidden(opts.panel) || _isElemHidden(container)) return;
       sweepFlip = !sweepFlip;
       activeSweepName = sweepFlip ? "ces-seg-sweep" : "ces-seg-sweep-b";
       _sa(thumbEl, "data-ces-sweep", sweepFlip ? "a" : "b");
@@ -388,11 +401,20 @@
     }
 
     function onThumbAnimEnd(ev) {
-      var name = ev && ev.animationName;
-      if (name && activeSweepName && name !== activeSweepName) return;
+      if (ev) {
+        if (ev.target && ev.target !== thumbEl) return;
+        var pe = ev.pseudoElement;
+        if (pe && pe !== "::after" && pe !== ":after") return;
+        var name = ev.animationName;
+        if (name) {
+          if (name !== "ces-seg-sweep" && name !== "ces-seg-sweep-b") return;
+          if (activeSweepName && name !== activeSweepName) return;
+        }
+      }
       clearSweep();
     }
     thumbEl.addEventListener("animationend", onThumbAnimEnd);
+    thumbEl.addEventListener("animationcancel", onThumbAnimEnd);
 
     function _rowEl() {
       return opts.row || (container.closest && container.closest('.ces-ag-effort-row,[data-ces-effort-row="true"],[role="menuitem"]'));
@@ -462,21 +484,26 @@
       var prevSlotId = latestMapped && latestMapped.activeSlotId;
       var raw = slot.levelItem.raw !== undefined ? slot.levelItem.raw : slot.levelItem;
       var slotIdx = FIVE_EFFORT_SLOTS.indexOf(slot.id);
-      if (seat && typeof seat.selectEffort === "function") {
-        try { seat.selectEffort(raw, slotIdx); } catch (err) {}
-      } else if (seat && typeof seat.setIndex === "function") {
-        try {
-          var snapNow = readSeatSnapshot();
-          var rawIdx = snapNow.levels.findIndex(function (lv) { return lv.effort === slot.levelItem.effort; });
-          if (rawIdx >= 0) seat.setIndex(rawIdx);
-        } catch (err) {}
-      } else if (seat && typeof seat.onSelect === "function") {
-        try { seat.onSelect(raw, slotIdx); } catch (err) {}
+      inUserCommit = true;
+      try {
+        if (seat && typeof seat.selectEffort === "function") {
+          try { seat.selectEffort(raw, slotIdx); } catch (err) {}
+        } else if (seat && typeof seat.setIndex === "function") {
+          try {
+            var snapNow = readSeatSnapshot();
+            var rawIdx = snapNow.levels.findIndex(function (lv) { return lv.effort === slot.levelItem.effort; });
+            if (rawIdx >= 0) seat.setIndex(rawIdx);
+          } catch (err) {}
+        } else if (seat && typeof seat.onSelect === "function") {
+          try { seat.onSelect(raw, slotIdx); } catch (err) {}
+        }
+        if (typeof opts.onCommit === "function") {
+          try { opts.onCommit(slot.levelItem, slotIdx, reason || "click"); } catch (err) {}
+        }
+        render();
+      } finally {
+        inUserCommit = false;
       }
-      if (typeof opts.onCommit === "function") {
-        try { opts.onCommit(slot.levelItem, slotIdx, reason || "click"); } catch (err) {}
-      }
-      render();
       if (!destroyed && latestMapped && latestMapped.activeSlotId && latestMapped.activeSlotId !== prevSlotId) {
         triggerSweep();
       }
@@ -591,6 +618,15 @@
       var mapped = mapEffortProfileTo5Slots(snap, strings, { triggerLocked: snap.triggerLocked });
       latestMapped = mapped;
 
+      var modelKey = (snap.isOrchestrator ? "orch:" : "model:") + String(snap.baseName || "");
+      var hostStateChanged = hasRenderedOnce && (mapped.activeSlotId !== lastRenderedSlotId || modelKey !== lastRenderedModelKey);
+      if (!inUserCommit && (hostStateChanged || _isElemHidden(opts.panel) || _isElemHidden(container))) {
+        clearSweep();
+      }
+      lastRenderedSlotId = mapped.activeSlotId || null;
+      lastRenderedModelKey = modelKey;
+      hasRenderedOnce = true;
+
       _sa(rootEl, "aria-label", strings.title);
       _sa(rootEl, "aria-disabled", mapped.groupDisabled ? "true" : "false");
       _sa(rootEl, "data-ces-locked", mapped.groupDisabled ? "true" : "false");
@@ -687,6 +723,7 @@
         destroyed = true;
         clearSweep();
         thumbEl.removeEventListener("animationend", onThumbAnimEnd);
+        thumbEl.removeEventListener("animationcancel", onThumbAnimEnd);
         var valEl = opts.valueElement || findValueElement(_rowEl());
         if (valEl) {
           delete valEl.__cesLastLabel;
@@ -1378,6 +1415,43 @@
 
     var _EFF_LADDER = ["minimal", "low", "medium", "high", "xhigh", "max"];
 
+    function _canCloseMenu(c) {
+      return Boolean(c && typeof c.setIsOpen === "function");
+    }
+
+    function _resolveHostDefaultEffort(ctx, baseName, avail) {
+      var hostDefKey = "";
+      if (ctx && Array.isArray(ctx.groups) && baseName) {
+        var baseSlug = _slug(baseName);
+        for (var gi = 0; gi < ctx.groups.length; gi += 1) {
+          var g = ctx.groups[gi];
+          if (!g || typeof g !== "object") continue;
+          var gBase = g.baseName || g.base || g.name || g.label || "";
+          if (!gBase || (gBase !== baseName && _slug(gBase) !== baseSlug)) continue;
+          var dOpt = g.defaultOption || g.defaultModel || null;
+          var dEff = "";
+          if (typeof g.defaultEffort === "string" && g.defaultEffort) {
+            dEff = g.defaultEffort.trim().toLowerCase();
+          } else if (dOpt && typeof dOpt.label === "string") {
+            var dp = parseModelLabel(dOpt.label);
+            if (dp && dp.effort) dEff = dp.effort;
+          }
+          if (dEff === "extra") dEff = "xhigh";
+          if (dEff && dEff !== "off" && !isOffLevel(dEff) && avail.has(dEff)) {
+            hostDefKey = dEff;
+            break;
+          }
+        }
+      }
+      if (!hostDefKey) {
+        avail.forEach(function (opt, ek) {
+          if (!hostDefKey && opt && (opt.isDefault === true || opt.default === true)) hostDefKey = ek;
+        });
+      }
+      if (!hostDefKey && avail.has("medium")) hostDefKey = "medium";
+      return hostDefKey;
+    }
+
     function _pickCarryOverOpt(ctx, prof, curProf) {
       if (!prof || prof.locked || !Array.isArray(prof.levels) || prof.levels.length < 2) return null;
       var hasOpts = Array.isArray(ctx && ctx.modelOptions) && ctx.modelOptions.length > 0;
@@ -1391,60 +1465,83 @@
         var lv = prof.levels[i];
         var ek = String((lv && lv.effort) || "").trim().toLowerCase();
         if (ek === "extra") ek = "xhigh";
-        if (ek && inModelOpts(lv.modelOption) && !avail.has(ek)) avail.set(ek, lv.modelOption);
+        if (!ek || ek === "off" || isOffLevel(ek)) continue;
+        if (inModelOpts(lv.modelOption) && !avail.has(ek)) avail.set(ek, lv.modelOption);
       }
       if (!avail.size) return null;
 
-      var fallbackOpt = inModelOpts(prof.modelOption) ? prof.modelOption : null;
-      if (!fallbackOpt) {
-        avail.forEach(function (v) { if (!fallbackOpt) fallbackOpt = v; });
+      var remRaw = rememberEffort && prof.baseName ? String(_effMap.get(prof.baseName) || "").trim().toLowerCase() : "";
+      var rem = remRaw === "extra" ? "xhigh" : remRaw;
+      if (rem === "off" || isOffLevel(rem)) rem = "";
+
+      var fiveSlotKeys = [];
+      var slotLow = avail.has("low") ? "low" : avail.has("minimal") ? "minimal" : "";
+      var slotMed = avail.has("medium") ? "medium" : "";
+      var slotHigh = avail.has("high") ? "high" : "";
+      var slotMax = avail.has("max") ? "max" : avail.has("xhigh") ? "xhigh" : "";
+      if (slotLow) fiveSlotKeys.push(slotLow);
+      if (slotMed) fiveSlotKeys.push(slotMed);
+      if (slotHigh) fiveSlotKeys.push(slotHigh);
+      if (slotMax) fiveSlotKeys.push(slotMax);
+
+      function pickNearest(anchorIdx, candidates) {
+        var bestKey = "";
+        var bestDist = 999;
+        var list = candidates && candidates.length ? candidates : _EFF_LADDER;
+        for (var j = 0; j < list.length; j += 1) {
+          var k = list[j];
+          if (!avail.has(k)) continue;
+          var ladderIdx = _EFF_LADDER.indexOf(k);
+          if (ladderIdx < 0) continue;
+          var d = Math.abs(ladderIdx - anchorIdx);
+          if (d < bestDist || (d === bestDist && rem && k === rem)) {
+            bestDist = d;
+            bestKey = k;
+          }
+        }
+        return bestKey ? avail.get(bestKey) : null;
+      }
+
+      // Fixed fallback order (never selects off):
+      // 1) Target model's remembered effort (if committable & not off)
+      // 2) Target model's host default tier (if committable & not off)
+      // 3) Closest committable 5-slot tier to "medium"
+      function pickFallback() {
+        if (rem && avail.has(rem)) return avail.get(rem);
+        var hostDef = _resolveHostDefaultEffort(ctx, prof.baseName, avail);
+        if (hostDef && avail.has(hostDef)) return avail.get(hostDef);
+        var nearMed = pickNearest(2, fiveSlotKeys) || pickNearest(2, null);
+        if (nearMed) return nearMed;
+        if (avail.has("auto")) return avail.get("auto");
+        return null;
       }
 
       var curMapped = curProf
         ? mapEffortProfileTo5Slots(curProf, resolveEffortStrings(doc, win), { triggerLocked: _isTrigLocked(doc) })
         : null;
       var activeSlot = curMapped && !curMapped.isFixedOnly ? curMapped.activeSlotId : null;
-      if (!activeSlot) return fallbackOpt;
+      if (!activeSlot) return pickFallback();
 
-      var rem = rememberEffort && prof.baseName ? _effMap.get(prof.baseName) : "";
       if (activeSlot === "auto") {
-        return avail.has("auto") ? avail.get("auto") : fallbackOpt;
+        return avail.has("auto") ? avail.get("auto") : pickFallback();
       }
-
-      function pickNearest(anchorIdx) {
-        var bestKey = "";
-        var bestDist = 999;
-        for (var j = 0; j < _EFF_LADDER.length; j += 1) {
-          var k = _EFF_LADDER[j];
-          if (!avail.has(k)) continue;
-          var d = Math.abs(j - anchorIdx);
-          if (d < bestDist || (d === bestDist && rem && k === rem)) {
-            bestDist = d;
-            bestKey = k;
-          }
-        }
-        return bestKey ? avail.get(bestKey) : fallbackOpt;
-      }
-
       if (activeSlot === "low") {
-        if (avail.has("low")) return avail.get("low");
-        if (avail.has("minimal")) return avail.get("minimal");
-        return pickNearest(1);
+        if (slotLow) return avail.get(slotLow);
+        return pickNearest(1, fiveSlotKeys) || pickNearest(1, null) || pickFallback();
       }
       if (activeSlot === "max") {
-        if (avail.has("max")) return avail.get("max");
-        if (avail.has("xhigh")) return avail.get("xhigh");
-        return pickNearest(4);
+        if (slotMax) return avail.get(slotMax);
+        return pickNearest(4, fiveSlotKeys) || pickNearest(4, null) || pickFallback();
       }
       if (activeSlot === "medium") {
-        if (avail.has("medium")) return avail.get("medium");
-        return pickNearest(2);
+        if (slotMed) return avail.get(slotMed);
+        return pickNearest(2, fiveSlotKeys) || pickNearest(2, null) || pickFallback();
       }
       if (activeSlot === "high") {
-        if (avail.has("high")) return avail.get("high");
-        return pickNearest(3);
+        if (slotHigh) return avail.get(slotHigh);
+        return pickNearest(3, fiveSlotKeys) || pickNearest(3, null) || pickFallback();
       }
-      return fallbackOpt;
+      return pickFallback();
     }
 
     function _bindPnl(panel) {
@@ -1471,7 +1568,7 @@
         if (bp && bp.base) base = bp.base;
         if (!base || _isOrch(base)) return null;
         var ctx = getLiveContext();
-        if (!_canCm(ctx)) return null;
+        if (!_canCm(ctx) || !_canCloseMenu(ctx)) return null;
         var prof = resolveModelEffortProfile(ctx, base, _curEffMap(), null, doc, win);
         if (!prof || prof.locked || !prof.levels || prof.levels.length < 2) return null;
         var cur = getActiveProfile(ctx);
