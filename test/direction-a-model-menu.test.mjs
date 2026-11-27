@@ -928,8 +928,10 @@ test('model-glyph-crystal renders a pure 6px dot (zero SVG, zero innerHTML, zero
   assert.equal(info.tier, 'high');
 
   const dot = btn.querySelector('.ag-cs-model-glyph');
-  assert.ok(dot, 'Must insert .ag-cs-model-glyph dot');
-  assert.equal(dot.childNodes.length, 0, '6px dot must contain zero SVG or child nodes');
+  assert.ok(dot, 'model-glyph-crystal keeps zero-child metadata node for ui-runtime contract');
+  assert.equal(dot.childNodes.length, 0, 'Metadata glyph node must contain zero SVG or child nodes');
+  const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  assert.ok(styleCss.includes('.ag-cs-model-glyph{display:none !important;}'), 'style.css must hide .ag-cs-model-glyph in trigger');
   assert.equal(dot.getAttribute('data-brand'), 'claude');
   assert.equal(dot.getAttribute('data-ag-i18n-skip'), '1');
   assert.equal(dot.classList.contains('notranslate'), true);
@@ -1383,7 +1385,7 @@ test('JS row icon tagging marks real live-DOM trailing check/chevron spans robus
   assert.ok(coexistSrc.includes('data-ag-ui-row-chevron'));
 });
 
-test('Chromium computed styles verify Direction A model menu, 5-level segmented control, 36px model rows + 12px checkmark, and 28px button + 6px camp dot in dark & light themes', async (t) => {
+test('Chromium computed styles verify Direction A model menu, 5-level segmented control, 36px model rows + 12px checkmark, and 28px button (dot hidden) in dark & light themes', async (t) => {
   const chromeBin = findChromiumBinary();
   if (!chromeBin) {
     const reason = 'No Chromium/Chrome/Edge binary found';
@@ -1670,13 +1672,15 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     l2DirectRow.append(l2DirectLabel, l2DirectSvg);
     document.body.appendChild(l2DirectRow);
 
-    // Per-pane camp dot check
+    // Per-pane camp accent probe (camp colors remain active for menus/popovers while trigger dot stays hidden)
     const pane = document.createElement('div');
     pane.setAttribute('data-ag-ui-camp', 'openai');
     const paneDot = document.createElement('span');
-    paneDot.className = 'ag-cs-model-glyph';
+    paneDot.style.color = 'var(--ag-ui-accent)';
     pane.appendChild(paneDot);
-    document.body.appendChild(pane);
+    const campProbe = document.createElement('span');
+    campProbe.style.color = 'var(--ag-ui-accent)';
+    document.body.append(pane, campProbe);
 
     const snap = () => {
       const pCs = getComputedStyle(panel);
@@ -1699,6 +1703,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
       const orchSubCs = getComputedStyle(orchSub);
       const orchSubAfterCs = getComputedStyle(orchSub, '::after');
       const dCs = getComputedStyle(dot);
+      const dRect = dot.getBoundingClientRect();
       const pdCs = getComputedStyle(paneDot);
       const sepCs = getComputedStyle(sep);
       const orchCheckRect = orchCheckSpan.getBoundingClientRect();
@@ -1825,8 +1830,8 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
           orchSubFontSize: orchSubCs.fontSize,
           orchSubAfterContent: orchSubAfterCs.content,
         },
-        dot: { width: dCs.width, height: dCs.height, radius: dCs.borderTopLeftRadius, bg: dCs.backgroundColor, shadow: dCs.boxShadow, filter: dCs.filter },
-        paneDotBg: pdCs.backgroundColor,
+        dot: { display: dCs.display, rectWidth: dRect.width, rectHeight: dRect.height },
+        paneAccentColor: pdCs.color,
       };
     };
 
@@ -1845,20 +1850,20 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     html.setAttribute('data-ces-slider-ready', '1');
 
     html.setAttribute('data-ag-cs-model-camp', 'gemini');
-    const darkGeminiDot = getComputedStyle(dot).backgroundColor;
+    const darkGeminiAccent = getComputedStyle(campProbe).color;
 
     html.setAttribute('data-ag-cs-theme', 'light');
     html.setAttribute('data-ag-cs-model-camp', 'claude');
     const lightClaude = snap();
 
     html.setAttribute('data-ag-cs-model-camp', 'deepseek');
-    const lightDeepseekDot = getComputedStyle(dot).backgroundColor;
+    const lightDeepseekAccent = getComputedStyle(campProbe).color;
 
     return {
       darkClaude,
-      darkGeminiDot,
+      darkGeminiAccent,
       lightClaude,
-      lightDeepseekDot,
+      lightDeepseekAccent,
       unmountedIdleChevDisplay,
       unmountedHoverCheckDisplay,
       unmountedHoverChevDisplay,
@@ -1973,8 +1978,8 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(res.unmountedHoverChevDisplay, 'flex', 'Host native can-hover swap shows chevron on highlight after unmount');
   assert.notEqual(res.l2ChevDisplayUnready, 'none', 'L2 planner chevron must restore after unmount');
   assert.equal(d.trigger.height, '28px');
-  assert.equal(d.trigger.paddingLeft, '8px');
-  assert.equal(d.trigger.paddingRight, '10px');
+  assert.equal(d.trigger.paddingLeft, '10px');
+  assert.equal(d.trigger.paddingRight, '8px');
   assert.equal(d.trigger.fontSize, '12px');
   assert.equal(d.trigger.fontWeight, '500');
   assert.equal(d.trigger.transitionDuration, '0s', 'Shared disableTransitions helper must override !important trigger transitions');
@@ -1989,14 +1994,11 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.ok(d.trigger.orchSubAfterContent.includes(' \u00B7 高'), `Orchestrator trigger ::after must append " · 高", got ${d.trigger.orchSubAfterContent}`);
   assert.equal(res.axNormalName, 'Claude Opus 5.5 High', `Trigger accessible name must NOT duplicate effort via ::after, got ${JSON.stringify(res.axNormalName)}`);
   assert.equal(res.axOrchName, 'Orchestrator Opus 5.5', `Orchestrator accessible name must NOT include ::after alt-empty text, got ${JSON.stringify(res.axOrchName)}`);
-  assert.equal(d.dot.width, '6px');
-  assert.equal(d.dot.height, '6px');
-  assert.equal(d.dot.radius, '999px');
-  assert.equal(d.dot.shadow, 'none');
-  assert.equal(d.dot.filter, 'none');
-  assert.deepEqual(toRgb(d.dot.bg), [224, 138, 95], 'Dark Claude dot must be #E08A5F');
-  assert.deepEqual(toRgb(res.darkGeminiDot), [110, 160, 247], 'Dark Gemini dot must be #6EA0F7');
-  assert.deepEqual(toRgb(d.paneDotBg), [95, 185, 142], 'Dark per-pane OpenAI dot must be #5FB98E');
+  assert.equal(d.dot.display, 'none', 'Trigger .ag-cs-model-glyph dot must not render in dark theme');
+  assert.equal(d.dot.rectWidth, 0, 'Trigger .ag-cs-model-glyph dot must have 0 rendered width');
+  assert.equal(d.dot.rectHeight, 0, 'Trigger .ag-cs-model-glyph dot must have 0 rendered height');
+  assert.deepEqual(toRgb(res.darkGeminiAccent), [110, 160, 247], 'Dark Gemini --ag-ui-accent must stay #6EA0F7');
+  assert.deepEqual(toRgb(d.paneAccentColor), [95, 185, 142], 'Dark per-pane OpenAI --ag-ui-accent must stay #5FB98E');
 
   // Light theme assertions
   const l = res.lightClaude;
@@ -2009,7 +2011,9 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.notDeepEqual(toRgb(l.segActive.bg), [194, 96, 58], 'Light active segment must NOT use accent fill');
   assert.deepEqual(toRgb(l.rowSel.checkColor), [194, 96, 58], 'Light Claude selected row host check must be #C2603A');
   assert.deepEqual(toRgb(l.rowFallback.afterBg), [194, 96, 58], 'Light Claude fallback ::after check must be #C2603A');
-  assert.deepEqual(toRgb(l.dot.bg), [194, 96, 58], 'Light Claude dot must be #C2603A');
-  assert.deepEqual(toRgb(res.lightDeepseekDot), [79, 91, 213], 'Light DeepSeek dot must be #4F5BD5');
-  assert.deepEqual(toRgb(l.paneDotBg), [46, 139, 98], 'Light per-pane OpenAI dot must be #2E8B62');
+  assert.equal(l.dot.display, 'none', 'Trigger .ag-cs-model-glyph dot must not render in light theme');
+  assert.equal(l.dot.rectWidth, 0, 'Light trigger .ag-cs-model-glyph dot must have 0 rendered width');
+  assert.equal(l.dot.rectHeight, 0, 'Light trigger .ag-cs-model-glyph dot must have 0 rendered height');
+  assert.deepEqual(toRgb(res.lightDeepseekAccent), [79, 91, 213], 'Light DeepSeek --ag-ui-accent must stay #4F5BD5');
+  assert.deepEqual(toRgb(l.paneAccentColor), [46, 139, 98], 'Light per-pane OpenAI --ag-ui-accent must stay #2E8B62');
 });
