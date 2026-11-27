@@ -35,12 +35,12 @@
     return null;
   }
 
-  const isMenu = (doc) => !!qs(doc, '[data-testid="model-selector-panel"], .ces-menu-section, [data-ces-effort-row="true"], [role="dialog"] [data-ces-settings]');
+  const isMenu = (doc) => !!qs(doc, '[data-testid="model-selector-panel"], .ces-eff-card, .ces-menu-section, [data-ces-effort-row="true"], [role="dialog"] [data-ces-settings]');
 
   const HC_A = 'data-hover-card-popup';
   const SB_SEL = 'aside,[data-testid="sidebar-split"]>div:first-child,[data-testid="conversation-row-sidebar"],[data-testid="project-header"],[data-hover-card-popup]';
   const IGNORED_CHAT_SEL =
-    '[data-testid="autoscroll-viewport"],[data-testid="planner-response-text"],[data-testid="agent-response"],[data-markdown-root],[data-testid="user-message-bubble"],' + SB_SEL + ',[data-op-thought="1"],.ag-prism-thought-overlay,.ag-cs-crab,#ag-pulse-status-bar,#ag-prism-pulse-bar,[data-ag-prism-pulse-bar="true"],.ag-cs-panel-row-glyph,.ces-ag-section,.ces-set,[data-ag-owned="1"],[data-testid="orchestrator-effort-bar"],.ag-cs-smooth-caret,.ag-anim-icon,[data-agy-hans-ui],#agy-theme-switcher,#agy-theme-menu,#antigravity-quota-widget,#antigravity-translation-audit';
+    '[data-testid="autoscroll-viewport"],[data-testid="planner-response-text"],[data-testid="agent-response"],[data-markdown-root],[data-testid="user-message-bubble"],' + SB_SEL + ',[data-op-thought="1"],.ag-prism-thought-overlay,.ag-cs-crab,#ag-pulse-status-bar,#ag-prism-pulse-bar,[data-ag-prism-pulse-bar="true"],.ag-cs-panel-row-glyph,.ces-ag-section,.ces-eff-card,.ces-menu-heading,.ces-set,[data-ag-owned="1"],[data-testid="orchestrator-effort-bar"],.ag-cs-smooth-caret,.ag-anim-icon,[data-agy-hans-ui],#agy-theme-switcher,#agy-theme-menu,#antigravity-quota-widget,#antigravity-translation-audit';
 
   const EFF_MAP = Object.create(null);
   for (const g of 'xhigh:xhigh|extra|extra high|超高|极高|極高|特高|很高|超高思考;high:high|高|高思考|高推理|高强度|高強度;medium:medium|med|中|中等|中思考|中等思考|中推理;low:low|低|低思考|低推理;minimal:minimal|极低|極低|最小|最低|极简|極簡;max:max|最高|最大|极限|極限;off:off|关闭|關閉|关|關|无|無|不推理|none|disabled;auto:auto|自动|自動;adaptive:adaptive|自适应|自適應;thinking:thinking|深度思考|思考中|思考'.split(';')) {
@@ -67,11 +67,11 @@
   function markOwnedNoTr(doc) {
     const fn = resLib(doc?.defaultView)?.markNoTranslate;
     if (!fn) return;
-    for (const el of qa(doc, '.ces-ag-section,.ces-set')) {
+    for (const el of qa(doc, '.ces-ag-section,.ces-eff-card,.ces-menu-heading,.ces-set')) {
       fn(el);
       for (const ch of qa(el, 'div,span,button')) {
         const cls = String(ch.className || '');
-        if (cls.includes('ces-ag-effort-') || cls.includes('ces-seg-')) fn(ch);
+        if (cls.includes('ces-ag-effort-') || cls.includes('ces-seg-') || cls.includes('ces-eff-')) fn(ch);
       }
     }
   }
@@ -255,13 +255,16 @@
         ra(sp, 'data-ces-eff-src');
       }
       for (const p of qa(doc, '.ces-ag-panel-enhanced')) p.classList?.remove?.('ces-ag-panel-enhanced');
+      for (const el of qa(doc, '.ces-eff-card,.ces-menu-heading')) el.remove?.();
       for (const attr of [
         'data-ces-model-selected',
+        'data-ces-card-open',
         'data-ag-ui-model-row',
         'data-ag-ui-effort-group-row',
         'data-ag-ui-row-check',
         'data-ag-ui-row-chevron',
         'data-ag-ui-model-list',
+        'data-ag-ui-host-heading-hidden',
         'data-ag-cs-effort-submenu',
         'data-ag-cs-model-submenu',
         'data-ag-cs-orch-l2',
