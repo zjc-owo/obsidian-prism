@@ -1307,7 +1307,7 @@
       'Affiche des mascottes pixel interactives sur la zone de saisie.',
       'Zeigt interaktive Pixel-Maskottchen über dem Eingabefeld.',
     ],
-    optMascotCrab: ['双宠', '雙寵', 'Dual', 'ペア', '듀얼', 'Dúo', 'Duo', 'Duo'],
+    optMascotCrab: ['螃蟹', '螃蟹', 'Crab', 'カニ', '크랩', 'Cangrejo', 'Crabe', 'Krabbe'],
     optMascotMinis: ['双宠+三蟹', '雙寵+三蟹', 'Dual + Crabs', 'ペア+蟹', '듀얼+미니 크랩', 'Dúo + Cangrejos', 'Duo + Crabes', 'Duo + Krabben'],
     optMascotQuad: ['四宠', '四寵', 'Quad', '4匹全員', '4마리', 'Cuarteto', 'Quatuor', 'Quartett'],
     optMascotQuadMinis: ['四宠+三蟹', '四寵+三蟹', 'Quad + Crabs', '4匹+蟹', '4마리+미니 크랩', 'Cuarteto + Cangrejos', 'Quatuor + Crabes', 'Quartett + Krabben'],

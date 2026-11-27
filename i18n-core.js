@@ -107,6 +107,80 @@
     return null;
   }
 
+  const MASCOT_SPECIES = Object.freeze(['c', 'k', 'd', 'w']);
+  const MASCOT_PRESETS = Object.freeze({
+    off: Object.freeze({ c: 0, k: 0, d: 0, w: 0, minis: false }),
+    crab: Object.freeze({ c: 1, k: 0, d: 0, w: 0, minis: false }),
+    dual: Object.freeze({ c: 1, k: 0, d: 0, w: 0, minis: false }),
+    minis: Object.freeze({ c: 1, k: 1, d: 0, w: 0, minis: true }),
+    quad: Object.freeze({ c: 1, k: 1, d: 1, w: 1, minis: false }),
+    'quad-minis': Object.freeze({ c: 1, k: 1, d: 1, w: 1, minis: true }),
+  });
+
+  function parseMascotSpec(raw) {
+    if (raw === false) return { c: 0, k: 0, d: 0, w: 0, minis: false };
+    if (typeof raw !== 'string') return null;
+    if (Object.prototype.hasOwnProperty.call(MASCOT_PRESETS, raw)) return { ...MASCOT_PRESETS[raw] };
+    if (!raw.startsWith('r:') || raw.length <= 2) return null;
+    const m = /^r:(?:([ckdw][0-4](?:,[ckdw][0-4])*)?(\+m)?)$/.exec(raw);
+    if (!m) return null;
+    const out = { c: 0, k: 0, d: 0, w: 0, minis: Boolean(m[2]) };
+    const seen = new Set();
+    let rawTotal = 0;
+    let total = 0;
+    if (m[1]) {
+      for (const tok of m[1].split(',')) {
+        const sp = tok[0];
+        const cnt = Number(tok.slice(1));
+        if (seen.has(sp) || !Number.isInteger(cnt) || cnt < 0 || cnt > 4) return null;
+        seen.add(sp);
+        rawTotal += cnt;
+        const clamped = cnt > 0 ? 1 : 0;
+        out[sp] = clamped;
+        total += clamped;
+      }
+    }
+    return rawTotal > 6 || total > 4 ? null : out;
+  }
+
+  function encodeMascotSpec(spec) {
+    const src = spec && typeof spec === 'object' ? spec : {};
+    const counts = { c: 0, k: 0, d: 0, w: 0 };
+    let rem = 4;
+    for (const sp of MASCOT_SPECIES) {
+      const n = Math.max(0, Math.min(1, Math.min(rem, Number(src[sp]) > 0 ? 1 : 0)));
+      counts[sp] = n;
+      rem -= n;
+    }
+    const minis = Boolean(src.minis);
+    const total = counts.c + counts.k + counts.d + counts.w;
+    if (total === 0 && !minis) return 'off';
+    if (counts.c === 1 && counts.k === 1 && counts.d === 0 && counts.w === 0) return minis ? 'minis' : 'r:c1';
+    if (counts.c === 1 && counts.k === 1 && counts.d === 1 && counts.w === 1) return minis ? 'quad-minis' : 'quad';
+    const parts = [];
+    for (const sp of MASCOT_SPECIES) {
+      if (counts[sp] > 0) parts.push(sp + counts[sp]);
+    }
+    return 'r:' + parts.join(',') + (minis ? '+m' : '');
+  }
+
+  function parseMascotCanonical(raw) {
+    if (typeof raw !== 'string') return null;
+    const spec = parseMascotSpec(raw);
+    return spec ? encodeMascotSpec(spec) : null;
+  }
+
+  function normalizeMascotValue(raw, fallback = 'r:c1') {
+    if (raw === false) return 'off';
+    if (typeof raw === 'string') {
+      const t = raw.trim();
+      if (!t) return 'off';
+      const canonical = parseMascotCanonical(t);
+      return canonical || fallback;
+    }
+    return fallback;
+  }
+
   return {
     SUPPORTED_LANG_IDS,
     LANG_OPTIONS,
@@ -116,5 +190,9 @@
     isCjkLanguage,
     formatDuration,
     createDomTranslator,
+    parseMascotSpec,
+    encodeMascotSpec,
+    parseMascotCanonical,
+    normalizeMascotValue,
   };
 });

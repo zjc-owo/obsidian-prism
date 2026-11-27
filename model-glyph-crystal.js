@@ -73,6 +73,184 @@
     return RE_CL.test(b) ? 'claude' : RE_DS.test(b) || b.includes('深度求索') ? 'deepseek' : RE_GPT.test(b) ? 'gpt' : 'gemini';
   };
 
+  const MODEL_MENU_CAND_SEL =
+    '[data-testid="model-selector-panel"], [data-ag-cs-model-submenu="1"], [data-ag-cs-orch-l2="1"], [data-testid="context-menu-submenu-popup"]';
+  const MODEL_TRIG_SEL =
+    '[data-testid="model-selector-trigger"], [data-testid="model-selector-orchestrator"], [data-testid="orchestrator-picker-row"], [data-ag-ui-model-row="1"], [data-ces-orch-row="1"]';
+  const MODEL_FLOAT_ROOT_SEL =
+    '.agy-overlay, [data-radix-popper-content-wrapper], [role="menu"], [role="listbox"]';
+  const DOC_MODEL_SCAN_SEL =
+    MODEL_TRIG_SEL + ', ' + MODEL_MENU_CAND_SEL + ', ' + MODEL_FLOAT_ROOT_SEL;
+  const INNER_MENU_BOX_SEL =
+    '[data-testid="model-selector-panel"], [data-ag-cs-model-submenu="1"], [data-ag-cs-orch-l2="1"], [data-testid="context-menu-submenu-popup"], [role="menu"], [role="listbox"]';
+
+  const isBodyPortalRoot = (el) => {
+    if (!el || el.nodeType !== 1) return false;
+    const tid = String(el.getAttribute?.('data-testid') || '');
+    if (tid.includes('model-selector')) return tid !== 'model-selector-trigger';
+    for (const a of ['data-base-ui-portal', 'data-radix-portal', 'data-floating-ui-portal', 'data-portal', 'data-radix-popper-content-wrapper', 'data-side']) {
+      if (el.hasAttribute?.(a)) return true;
+    }
+    const role = el.getAttribute?.('role');
+    if (role === 'presentation' || role === 'menu' || role === 'listbox') return true;
+    const cls = typeof el.className === 'string' ? el.className : '';
+    return /\b(?:agy-overlay|portal)\b/i.test(cls);
+  };
+
+  const isModelMenuNodeVisible = (el, doc, win) => {
+    if (!el || el.isConnected === false) return false;
+    const view = win || doc?.defaultView || (typeof getComputedStyle === 'function' ? G : null);
+    const getCs =
+      typeof view?.getComputedStyle === 'function'
+        ? (n) => {
+            try { return view.getComputedStyle(n); } catch { return null; }
+          }
+        : null;
+    const elVis = el.style?.getPropertyValue?.('visibility') || el.style?.visibility || '';
+    for (let cur = el; cur && cur !== doc?.documentElement; cur = cur.parentElement) {
+      if (cur.hidden === true || cur.hasAttribute?.('hidden') || cur.classList?.contains?.('hidden')) return false;
+      if (cur !== doc?.body) {
+        if (cur.getAttribute?.('aria-hidden') === 'true' || cur.getAttribute?.('data-state') === 'closed') return false;
+        if (cur.hasAttribute?.('data-closed') && cur.getAttribute?.('data-closed') !== 'false') return false;
+      }
+      const sd = cur.style?.getPropertyValue?.('display') || cur.style?.display || '';
+      const sv = cur.style?.getPropertyValue?.('visibility') || cur.style?.visibility || '';
+      if (sd === 'none' || (sv === 'hidden' && (cur === el || elVis !== 'visible'))) return false;
+      const cs = getCs ? getCs(cur) : null;
+      if (cs) {
+        if (cs.display === 'none') return false;
+        if (cur === el && (cs.visibility === 'hidden' || cs.visibility === 'collapse')) return false;
+      }
+      if (cur === doc?.body) break;
+    }
+    return true;
+  };
+
+  const isModelTriggerNode = (el) => {
+    if (!el) return false;
+    const tid = String(el.getAttribute?.('data-testid') || '');
+    if (tid.includes('model-selector') || tid === 'orchestrator-picker-row') return true;
+    if (el.getAttribute?.('data-ag-ui-model-row') === '1' || el.getAttribute?.('data-ces-orch-row') === '1') return true;
+    return Boolean(el.closest?.('[data-testid="model-selector-panel"], [data-ag-cs-model-submenu="1"], [data-ag-cs-orch-l2="1"]'));
+  };
+
+  const resolveNodeById = (doc, id) => {
+    if (!doc || !id) return null;
+    if (typeof doc.getElementById === 'function') {
+      const hit = doc.getElementById(id);
+      if (hit) return hit;
+    }
+    if (!/^[A-Za-z0-9_.:-]+$/.test(id)) return null;
+    return doc.querySelector?.(`[id="${id}"]`) || null;
+  };
+
+  const belongsToModelSelector = (el, controlledTargets, doc) => {
+    if (!el) return false;
+    const tid = String(el.getAttribute?.('data-testid') || '');
+    if (tid.includes('model-selector')) return true;
+    if (el.getAttribute?.('data-ag-cs-model-submenu') === '1' || el.getAttribute?.('data-ag-cs-orch-l2') === '1') return true;
+    for (let i = 0; i < controlledTargets.length; i++) {
+      const t = controlledTargets[i];
+      if (t === el || el.contains?.(t) || t.contains?.(el)) return true;
+    }
+    const lblIds = String(el.getAttribute?.('aria-labelledby') || '').trim();
+    if (lblIds) {
+      for (const id of lblIds.split(/\s+/)) {
+        if (id && isModelTriggerNode(resolveNodeById(doc, id))) return true;
+      }
+    }
+    if (typeof el.querySelectorAll === 'function') {
+      if (el.querySelector?.('[data-ag-ui-model-row="1"], [data-ces-orch-row="1"], .ces-ag-section')) return true;
+      for (const n of el.querySelectorAll('[data-testid]')) {
+        const ct = String(n.getAttribute?.('data-testid') || '');
+        if (ct.includes('model-selector') || ct === 'orchestrator-picker-row' || ct === 'orchestrator-picker-effort') return true;
+      }
+      for (const n of el.querySelectorAll('[aria-labelledby]')) {
+        for (const id of String(n.getAttribute?.('aria-labelledby') || '').trim().split(/\s+/)) {
+          if (id && isModelTriggerNode(resolveNodeById(doc, id))) return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const findOpenModelMenus = (doc, win) => {
+    const d = doc || (typeof document !== 'undefined' ? document : null);
+    if (!d || typeof d.querySelectorAll !== 'function') return { panel: null, anyMenu: null, candidates: [] };
+    const controlledTargets = [];
+    const collectCtrlFrom = (trig) => {
+      const raw = `${trig?.getAttribute?.('aria-controls') || ''} ${trig?.getAttribute?.('aria-owns') || ''}`.trim();
+      if (!raw) return;
+      for (const id of raw.split(/\s+/)) {
+        const t = resolveNodeById(d, id);
+        if (t && !controlledTargets.includes(t)) controlledTargets.push(t);
+      }
+    };
+    const candidates = [], floatRoots = [];
+    const pushCand = (n) => { if (n && !candidates.includes(n)) candidates.push(n); };
+    const pushFloat = (r) => { if (r && !floatRoots.includes(r)) floatRoots.push(r); };
+    for (const el of d.querySelectorAll(DOC_MODEL_SCAN_SEL)) {
+      const tid = String(el.getAttribute?.('data-testid') || '');
+      const role = el.getAttribute?.('role');
+      const isSubMark = el.getAttribute?.('data-ag-cs-model-submenu') === '1' || el.getAttribute?.('data-ag-cs-orch-l2') === '1';
+      if (
+        tid === 'model-selector-trigger' ||
+        tid === 'model-selector-orchestrator' ||
+        tid === 'orchestrator-picker-row' ||
+        el.getAttribute?.('data-ag-ui-model-row') === '1' ||
+        el.getAttribute?.('data-ces-orch-row') === '1'
+      ) {
+        collectCtrlFrom(el);
+      }
+      if (tid === 'model-selector-panel' || tid === 'context-menu-submenu-popup' || isSubMark) {
+        pushCand(el);
+        if (tid === 'model-selector-panel' || isSubMark) {
+          for (const subTrig of el.querySelectorAll?.('[aria-controls], [aria-owns]') || []) collectCtrlFrom(subTrig);
+        }
+      }
+      if (el.classList?.contains?.('agy-overlay') || el.hasAttribute?.('data-radix-popper-content-wrapper') || role === 'menu' || role === 'listbox') {
+        pushFloat(el);
+      }
+    }
+    for (const ch of d.body?.children || []) if (isBodyPortalRoot(ch)) pushFloat(ch);
+
+    for (const r of floatRoots) {
+      const rTid = String(r.getAttribute?.('data-testid') || '');
+      const rRole = r.getAttribute?.('role');
+      if (
+        ((rTid.includes('model-selector') && rTid !== 'model-selector-trigger') || rRole === 'menu' || rRole === 'listbox') &&
+        !r.querySelector?.(INNER_MENU_BOX_SEL)
+      ) {
+        pushCand(r);
+      }
+      for (const n of r.querySelectorAll?.('[data-testid], [role="menu"], [role="listbox"]') || []) {
+        const tid = String(n.getAttribute?.('data-testid') || '');
+        if (tid.includes('model-selector') && tid !== 'model-selector-trigger' && !n.closest?.('[data-testid="agent-input-box"]') && !n.closest?.('[data-testid="model-selector-panel"]')) {
+          pushCand(n);
+        } else {
+          const nr = n.getAttribute?.('role');
+          if ((nr === 'menu' || nr === 'listbox') && !n.querySelector?.(INNER_MENU_BOX_SEL)) pushCand(n);
+        }
+      }
+    }
+
+    for (const t of controlledTargets) {
+      const inner = t.querySelector?.(INNER_MENU_BOX_SEL);
+      pushCand(inner || t);
+    }
+
+    let panel = null, anyMenu = null;
+    const retained = [];
+    for (const c of candidates) {
+      if (!belongsToModelSelector(c, controlledTargets, d)) continue;
+      retained.push(c);
+      if (!isModelMenuNodeVisible(c, d, win)) continue;
+      if (!anyMenu) anyMenu = c;
+      if (!panel && String(c.getAttribute?.('data-testid') || '') === 'model-selector-panel') panel = c;
+    }
+    return { panel, anyMenu, candidates: retained };
+  };
+
   const createModelGlyphCrystalController = ({
     animatedIcons,
     isComposerRestyleEnabled,
@@ -112,13 +290,19 @@
     const getRootHtml = () => docOf()?.documentElement || null;
     const readRootAccentTone = () => ga(getRootHtml(), 'data-ag-cs-accent') || 'follow';
 
-    const syncModelMenuAttrs = (panel) => {
-      const h = getRootHtml(), ov = cl(panel, '.agy-overlay');
-      if (panel) {
+    const syncModelMenuAttrs = (panel, anyMenu = panel) => {
+      const h = getRootHtml(), ov = panel ? cl(panel, '.agy-overlay') : null;
+      if (anyMenu) {
         h && setAttr(h, 'data-ag-cs-model-menu', '1');
-        mOv && mOv !== ov && ra(mOv, 'data-ag-cs-model-overlay');
-        ov && setAttr(ov, 'data-ag-cs-model-overlay', '1');
-        mOv = ov;
+        if (ov) {
+          mOv && mOv !== ov && ra(mOv, 'data-ag-cs-model-overlay');
+          setAttr(ov, 'data-ag-cs-model-overlay', '1');
+          mOv = ov;
+        } else {
+          ra(mOv, 'data-ag-cs-model-overlay');
+          mOv = null;
+          qa(docOf(), '[data-ag-cs-model-overlay]').forEach((e) => ra(e, 'data-ag-cs-model-overlay'));
+        }
       } else {
         ra(h, 'data-ag-cs-model-menu');
         ra(mOv, 'data-ag-cs-model-overlay');
@@ -224,14 +408,16 @@
     };
 
     const syncModelSelectorPanel = () => {
-      const panel = qs(docOf(), '[data-testid="model-selector-panel"]');
-      syncModelMenuAttrs(panel);
-      if (!panel) {
+      const d = docOf();
+      const { panel, anyMenu } = findOpenModelMenus(d, d?.defaultView || G);
+      syncModelMenuAttrs(panel, anyMenu);
+      const rawPanel = panel || qs(d, '[data-testid="model-selector-panel"]');
+      if (!rawPanel) {
         clearPanelRowGlyphs();
         return;
       }
-      ra(panel, 'data-ag-cs-orch-active');
-      clearPanelRowGlyphs(panel);
+      ra(rawPanel, 'data-ag-cs-orch-active');
+      clearPanelRowGlyphs(rawPanel);
     };
 
     return {
@@ -240,6 +426,7 @@
       normalizeModelEffortLabel,
       parseModelLabelInfo,
       resolveMascotCamp,
+      findOpenModelMenus,
       parseModelTriggerInfo,
       renderSparkSvg,
       buildBrandMarkSvg,
@@ -261,6 +448,7 @@
     normalizeModelEffortLabel,
     parseModelLabelInfo,
     resolveMascotCamp,
+    findOpenModelMenus,
     createModelGlyphCrystalController,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

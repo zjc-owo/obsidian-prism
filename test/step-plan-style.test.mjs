@@ -98,12 +98,17 @@ test('model-selector trigger relaxes container cap to min(300px,100%) and exclud
     'no-focus-agent-input must use flex:0 1 auto and max-width:min(300px,100%)',
   );
   assert.ok(
-    css.includes('& [data-testid="model-selector-trigger"]>span:not(.ag-cs-model-glyph){'),
-    'normal model-selector label span rule must exclude .ag-cs-model-glyph',
+    css.includes('& [data-testid="model-selector-trigger"]>span:not(.ag-cs-model-glyph):not(.shrink-0){'),
+    'normal model-selector label span rule must exclude .ag-cs-model-glyph and .shrink-0 chevron',
   );
   assert.ok(
-    css.includes('&[data-t~="1"] [data-testid="model-selector-trigger"]>span:not(.ag-cs-model-glyph),&[data-t~="2"] [data-testid="permissions-selector-trigger"]>span{'),
-    'compact data-t~="1" collapse rule must exclude .ag-cs-model-glyph',
+    css.includes('&[data-t~="1"] [data-testid="model-selector-trigger"]{min-width:48px !important;'),
+    'compact data-t~="1" model trigger must keep clickable minimum width instead of collapsing to 0',
+  );
+  assert.ok(
+    css.includes('&[data-t~="2"] [data-testid="permissions-selector-trigger"]>:first-child{') &&
+      css.includes('&[data-t~="2"] [data-testid="permissions-selector-trigger"]>:not(:first-child){display:none !important;}'),
+    'narrow data-t~="2" permissions trigger must retain shield icon (:first-child) and fold only label/chevron',
   );
 });
 

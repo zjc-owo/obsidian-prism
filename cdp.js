@@ -5,6 +5,40 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, execFileSync, spawn } = require('child_process');
+let i18nCore = null;
+try {
+  i18nCore = require('./i18n-core.js');
+} catch {
+  const parseMascotCanonical = (raw) => {
+    if (raw === false) return 'off';
+    if (typeof raw !== 'string') return null;
+    const s = raw.trim();
+    if (!s) return null;
+    if (s === 'off' || s === 'none' || s === '0' || s === 'r:0') return 'off';
+    if (s === 'crab' || s === 'dual' || s === 'minis' || s === 'quad' || s === 'quad-minis') return 'r:c1';
+    if (!s.startsWith('r:')) return null;
+    const body = s.slice(2);
+    if (!body) return null;
+    let total = 0, saw = false;
+    for (const part of body.split(',')) {
+      if (part === 'm' || part === '+m') { saw = true; continue; }
+      const m = /^([ckdw])(\d+)$/.exec(part);
+      if (!m) return null;
+      const n = parseInt(m[2], 10);
+      if (!Number.isFinite(n) || n < 0 || n > 4) return null;
+      total += n; saw = true;
+    }
+    return saw ? (total > 0 ? 'r:c1' : 'off') : null;
+  };
+  i18nCore = {
+    parseMascotCanonical,
+    normalizeMascotValue(raw, fallback = 'r:c1') {
+      if (raw === false || (typeof raw === 'string' && !raw.trim())) return 'off';
+      const parsed = parseMascotCanonical(raw);
+      return parsed !== null ? parsed : (fallback === 'off' ? 'off' : 'r:c1');
+    },
+  };
+}
 
 const STYLE_ID = 'ag-prism-css';
 const LEGACY_STYLE_ID = 'ag-claude-style-css';
@@ -48,7 +82,7 @@ const DEFAULT_CONFIG = {
   composer: 'on',
   placeholderStyle: 'studio',
   promptStyle: 'studio',
-  mascot: 'crab',
+  mascot: 'r:c1',
   logoInk: 'accent',
   sidebarRestyle: true,
   sidebar: 'on',
@@ -90,7 +124,7 @@ const VALIDATORS = {
   composer: ['on', 'off'],
   placeholderStyle: ['studio', 'host'],
   promptStyle: ['studio', 'host'],
-  mascot: ['crab', 'minis', 'quad', 'quad-minis', 'dual', 'off'],
+  mascot: ['r:c1', 'off', 'crab', 'minis', 'quad', 'quad-minis', 'dual'],
   logoInk: ['accent', 'foreground'],
   sidebarRestyle: 'boolean',
   sidebar: ['on', 'off'],
@@ -114,38 +148,7 @@ const VALIDATORS = {
 };
 
 function normalizeMascotConfigValue(raw) {
-  if (typeof raw !== 'string') return null;
-  if (raw === 'dual') return 'crab';
-  if (raw === 'off' || raw === 'crab' || raw === 'minis' || raw === 'quad' || raw === 'quad-minis') return raw;
-  if (!raw.startsWith('r:') || raw.length <= 2) return null;
-  const m = /^r:(?:([ckdw][0-4](?:,[ckdw][0-4])*)?(\+m)?)$/.exec(raw);
-  if (!m) return null;
-  const counts = { c: 0, k: 0, d: 0, w: 0 };
-  const seen = new Set();
-  let rawTotal = 0;
-  let total = 0;
-  if (m[1]) {
-    for (const tok of m[1].split(',')) {
-      const sp = tok[0];
-      const cnt = Number(tok.slice(1));
-      if (seen.has(sp) || !Number.isInteger(cnt) || cnt < 0 || cnt > 4) return null;
-      seen.add(sp);
-      rawTotal += cnt;
-      const clamped = cnt > 0 ? 1 : 0;
-      counts[sp] = clamped;
-      total += clamped;
-    }
-  }
-  if (rawTotal > 6 || total > 4) return null;
-  const minis = Boolean(m[2]);
-  if (total === 0 && !minis) return 'off';
-  if (counts.c === 1 && counts.k === 1 && counts.d === 0 && counts.w === 0) return minis ? 'minis' : 'crab';
-  if (counts.c === 1 && counts.k === 1 && counts.d === 1 && counts.w === 1) return minis ? 'quad-minis' : 'quad';
-  const parts = [];
-  for (const sp of ['c', 'k', 'd', 'w']) {
-    if (counts[sp] > 0) parts.push(sp + counts[sp]);
-  }
-  return 'r:' + parts.join(',') + (minis ? '+m' : '');
+  return i18nCore.parseMascotCanonical(raw);
 }
 
 function validateConfigEntry(key, value) {
@@ -245,9 +248,8 @@ function reconcileConfigAliases(raw) {
   if (has('palette') && out.palette === 'claude') {
     out.palette = 'warm';
   }
-  if (has('mascot') && typeof out.mascot === 'string') {
-    const normMascot = normalizeMascotConfigValue(out.mascot);
-    if (normMascot !== null) out.mascot = normMascot;
+  if (has('mascot')) {
+    out.mascot = i18nCore.normalizeMascotValue(out.mascot, 'r:c1');
   }
   return out;
 }
@@ -8157,7 +8159,7 @@ function getConfigRefreshTemplate() {
           try { W.__agDualMascotRig?.dispose?.(); } catch {}
           try { api.sync?.(); } catch {}
           for (const n of Q('.ag-cs-crab,.ag-cs-dual-stage,.ag-cs-crab-stage,.ag-cs-mascot-stage,.ag-v2-mascot-stage,.ag-v2-habitat-prop')) { try { n.__agMascotApi?.dispose?.(); } catch {} n.remove?.(); }
-          for (const n of Q('[data-ag-cs-crab-anchor]')) RA(n, 'data-ag-cs-crab-anchor');
+          for (const n of Q('[data-ag-cs-crab-anchor],[data-ag-cs-crab-view]')) { RA(n, 'data-ag-cs-crab-anchor'); RA(n, 'data-ag-cs-crab-view'); }
           RA(R, 'data-ag-cs-has-crab'); RA(R, 'data-ag-cs-mascot-drag');
           for (const k of ['__agDualMascotRig', P + 'MascotArt']) { delete W[k]; delete G[k]; }
         } catch {}
@@ -11375,6 +11377,9 @@ const MASCOT_REMOVE_EXPRESSION = `(() => {
     });
   } catch {}
   try { document.querySelectorAll?.('[data-ag-cs-crab-anchor]').forEach((n) => n.removeAttribute?.('data-ag-cs-crab-anchor')); } catch {}
+  try { document.querySelectorAll?.('[data-ag-cs-crab-view]').forEach((n) => { n.removeAttribute?.('data-ag-cs-crab-view'); n.style?.removeProperty?.('--ag-crab-clearance'); }); } catch {}
+  try { document.querySelectorAll?.('[data-testid="autoscroll-viewport"]').forEach((n) => n.style?.removeProperty?.('--ag-crab-clearance')); } catch {}
+  try { document.querySelectorAll?.('[data-ag-cs-scroll-seat]').forEach((n) => { n.removeAttribute?.('data-ag-cs-scroll-seat'); n.style?.removeProperty?.('--ag-scroll-btn-bottom'); n.style?.removeProperty?.('--ag-scroll-btn-left'); }); } catch {}
   try { document.documentElement?.removeAttribute?.('data-ag-cs-has-crab'); } catch {}
   try { document.documentElement?.removeAttribute?.('data-ag-cs-mascot-drag'); } catch {}
   try { delete window.__agDualMascotRig; } catch {}
@@ -11412,6 +11417,9 @@ function buildMascotChannelExpression(config = null, opts = null) {
           });
         } catch {}
         try { document.querySelectorAll?.('[data-ag-cs-crab-anchor]').forEach((n) => n.removeAttribute?.('data-ag-cs-crab-anchor')); } catch {}
+        try { document.querySelectorAll?.('[data-ag-cs-crab-view]').forEach((n) => { n.removeAttribute?.('data-ag-cs-crab-view'); n.style?.removeProperty?.('--ag-crab-clearance'); }); } catch {}
+        try { document.querySelectorAll?.('[data-testid="autoscroll-viewport"]').forEach((n) => n.style?.removeProperty?.('--ag-crab-clearance')); } catch {}
+        try { document.querySelectorAll?.('[data-ag-cs-scroll-seat]').forEach((n) => { n.removeAttribute?.('data-ag-cs-scroll-seat'); n.style?.removeProperty?.('--ag-scroll-btn-bottom'); n.style?.removeProperty?.('--ag-scroll-btn-left'); }); } catch {}
         try { document.documentElement?.removeAttribute?.('data-ag-cs-has-crab'); document.documentElement?.removeAttribute?.('data-ag-cs-mascot-drag'); } catch {}
         try { delete window.__agDualMascotRig; delete globalThis.__agDualMascotRig; delete window.__agPrismMascotArt; delete globalThis.__agPrismMascotArt; } catch {}
         return { ok: true, status: 'off', skippedByLiveCfg: true };
@@ -12075,6 +12083,7 @@ const REMOVE_EXPRESSION = `(() => {
       'data-ag-cs-sidebar-collapsed',
       'data-ag-cs-sb-fold',
       'data-ag-cs-has-crab',
+      'data-ag-cs-pulse-card-open',
       'data-ag-cs-model-menu',
       'data-ag-cs-model-camp',
       'data-ag-cs-takeover-open',
@@ -12228,6 +12237,9 @@ const REMOVE_EXPRESSION = `(() => {
     'data-ag-cs-inline-diff',
     'data-ag-prism-scope',
     'data-ag-cs-crab-anchor',
+    'data-ag-cs-crab-view',
+    'data-ag-cs-scroll-clr',
+    'data-ag-cs-scroll-seat',
     'data-ag-sp-running',
     'data-ag-cs-queued',
     'data-ag-cs-conv-seat',
@@ -12248,6 +12260,18 @@ const REMOVE_EXPRESSION = `(() => {
   document.querySelectorAll('#ag-prism-pulse-bar,#ag-pulse-status-bar,[data-ag-prism-pulse-bar],[data-ag-pulse-bar="true"]').forEach((el) => {
     if (el.style && typeof el.style.removeProperty === 'function') {
       el.style.removeProperty('--pv-pct');
+    }
+  });
+  document.querySelectorAll('[data-testid="conversation-view"],[data-testid="autoscroll-viewport"]').forEach((el) => {
+    if (el.style && typeof el.style.removeProperty === 'function') {
+      el.style.removeProperty('--ag-crab-clearance');
+      el.style.removeProperty('--ag-scroll-clearance');
+    }
+  });
+  document.querySelectorAll('.agy-scroll-bottom,button[aria-label="Scroll to Bottom"]').forEach((el) => {
+    if (el.style && typeof el.style.removeProperty === 'function') {
+      el.style.removeProperty('--ag-scroll-btn-bottom');
+      el.style.removeProperty('--ag-scroll-btn-left');
     }
   });
   document.querySelectorAll('[data-ag-cs-orch-active]').forEach((el) => el.removeAttribute('data-ag-cs-orch-active'));

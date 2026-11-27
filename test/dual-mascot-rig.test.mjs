@@ -2174,24 +2174,24 @@ test('Custom mascot roster DSL: single-toggle 0/1 clamp, canonical folding, 3-wa
   // 1. Canonical folding, legacy multi-count 0/1 clamping & bidirectional consistency across rig, settings-panel, and cdp
   const foldCases = [
     ['off', 'off'],
-    ['crab', 'crab'],
-    ['dual', 'crab'],
+    ['crab', 'r:c1'],
+    ['dual', 'r:c1'],
     ['minis', 'minis'],
     ['quad', 'quad'],
     ['quad-minis', 'quad-minis'],
     ['r:c0', 'off'],
     ['r:c0,k0,d0,w0', 'off'],
-    ['r:c1,k1', 'crab'],
-    ['r:k1,c1', 'crab'],
+    ['r:c1,k1', 'r:c1'],
+    ['r:k1,c1', 'r:c1'],
     ['r:c1,k1+m', 'minis'],
     ['r:w1,d1,k1,c1', 'quad'],
     ['r:w1,d1,k1,c1+m', 'quad-minis'],
     ['r:w1,d1', 'r:d1,w1'],
-    ['r:c2,k1', 'crab'],
+    ['r:c2,k1', 'r:c1'],
     ['r:c2,k1+m', 'minis'],
     ['r:d2,w3', 'r:d1,w1'],
     ['r:+m', 'r:+m'],
-    ['r:c4,k2', 'crab'],
+    ['r:c4,k2', 'r:c1'],
     ['r:c4,k2+m', 'minis'],
     ['r:c2,k2,d1,w1+m', 'quad-minis'],
   ];
@@ -2323,9 +2323,9 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
   const sp = require('../settings-panel.js');
   const i18nLocales = require('../i18n-locales.js');
 
-  // 1. Strict 33 active schema keys (ambientIntensity retired in Batch 2) & 4 mascot presets
+  // 1. Strict 33 active schema keys (ambientIntensity retired in Batch 2) & 2 crab-only mascot presets
   assert.equal(Object.keys(sp.PRISM_SETTINGS_SCHEMA).length, 33, 'PRISM_SETTINGS_SCHEMA must remain strictly 33 keys');
-  assert.deepEqual([...sp.PRISM_SETTINGS_SCHEMA.mascot.allowed], ['crab', 'quad', 'quad-minis', 'off']);
+  assert.deepEqual([...sp.PRISM_SETTINGS_SCHEMA.mascot.allowed], ['r:c1', 'off']);
 
   // 2. 8-language coverage (including all stage keys), /4 cap copy, zero CJK in en/es/fr/de, and 0 new keys leaked into RUNTIME_UI_KEYS
   const newKeys = [
@@ -2407,10 +2407,9 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
     const mascotRow = panel.querySelector('[data-ag-cs-row="mascot"]');
     assert.ok(mascotRow, 'Mascot settings row must render');
     const presetBtns = mascotRow.querySelectorAll('button[data-ag-cs-key="mascot"]');
-    assert.equal(presetBtns.length, 4, 'Mascot row must present 4 quick preset buttons');
-    const openStageBtn = mascotRow.querySelector('button[data-ag-mascot-stage-open="1"]');
-    assert.ok(openStageBtn, 'Mascot row must render Open Casting Stage button');
-    assert.ok(openStageBtn.children[0]?.innerHTML?.includes('<svg'), 'Stage entry button must render built-in SVG spotlight icon (no emoji)');
+    assert.equal(presetBtns.length, 2, 'Mascot row must present strictly 2 buttons (crab / off)');
+    assert.deepEqual(presetBtns.map((b) => b.getAttribute('data-ag-cs-val')), ['"r:c1"', '"off"']);
+    assert.equal(mascotRow.querySelector('button[data-ag-mascot-stage-open="1"]'), null, 'Settings row must not expose multi-pet Casting Stage button');
 
     // Before opening stage: 0 CPU / 0 VRAM invariant
     assert.equal(stageApi.isOpen(), false);
@@ -2418,8 +2417,8 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
     assert.equal(stageApi.canvas.height, 0, 'Closed stage canvas height must be 0 (0 VRAM)');
     assert.equal(metrics.rafCalls, 0, 'Closed stage must schedule 0 rAF ticks');
 
-    // Open stage while mascot='off' and Ch10 absent -> rejects fake 2D Mock as WebGL2 and renders 16:9 2.5D fallback
-    openStageBtn.click();
+    // Open stage via internal API while mascot='off' and Ch10 absent -> rejects fake 2D Mock as WebGL2 and renders 16:9 2.5D fallback
+    stageApi.open();
     assert.equal(stageApi.isOpen(), true);
     assert.equal(stageApi.getBackend(), 'canvas2d', 'Mock 2D Canvas must never fool WebGL2 probe');
     assert.equal(stageApi.canvas.style.aspectRatio, '16 / 9', 'Stage canvas must use 16:9 cinematic aspect ratio');
@@ -2477,11 +2476,11 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
     assert.equal(minisBtn.getAttribute('aria-pressed'), 'true');
     assert.equal(stageApi.getSlotStates()[4].cheering, true, 'Activating 5th mini-crab corner must trigger mini-crab cheer');
 
-    // Clicking stage bottom preset 'crab' syncs roster back to classic dual
-    stagePreset('crab').click();
-    assert.equal(state.mascot, 'crab');
-    assert.equal(countEl.getAttribute('data-total'), '2');
-    assert.equal(stagePreset('crab').getAttribute('aria-pressed'), 'true');
+    // Clicking stage bottom preset 'r:c1' syncs roster back to single crab
+    stagePreset('r:c1').click();
+    assert.equal(state.mascot, 'r:c1');
+    assert.equal(countEl.getAttribute('data-total'), '1');
+    assert.equal(stagePreset('r:c1').getAttribute('aria-pressed'), 'true');
 
     // Clicking stage bottom preset 'quad-minis' restores all 4 + minis
     stagePreset('quad-minis').click();
@@ -2517,22 +2516,20 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
     assert.equal(metrics.activeRafIds.size, 0);
     assert.equal(stageApi.canvas.width, 0, 'Closing stage must reclaim canvas width to 0');
     assert.equal(stageApi.canvas.height, 0, 'Closing stage must reclaim canvas height to 0');
-    assert.equal(mascotRow.querySelector('[data-ag-mascot-summary-count]').getAttribute('data-total'), '4');
 
     // Re-open & exit via Back button also cleanly reclaims VRAM
-    openStageBtn.click();
+    stageApi.open();
     assert.equal(stageApi.isOpen(), true);
     stageView.querySelector('button[data-ag-mascot-stage-back="1"]').click();
     assert.equal(stageApi.isOpen(), false);
     assert.equal(stageApi.canvas.width, 0);
     assert.equal(metrics.activeRafIds.size, 0);
 
-    // Scene preset 'eco' in main settings resets mascot to 'off' and syncs summary bar to 0/4
+    // Scene preset 'eco' in main settings resets mascot to 'off'
     const ecoBtn = panel.querySelector('button[data-ag-cs-preset="eco"]');
     assert.ok(ecoBtn, 'Eco scene preset button must exist');
     ecoBtn.click();
     assert.equal(state.mascot, 'off');
-    assert.equal(mascotRow.querySelector('[data-ag-mascot-summary-count]').getAttribute('data-total'), '0');
     assert.equal(presetBtns.find((b) => b.getAttribute('data-ag-cs-val') === '"off"').getAttribute('aria-pressed'), 'true');
   } finally {
     if (prevArt === undefined) delete globalThis.__agPrismMascotArt;
@@ -2781,8 +2778,7 @@ test('Mascot Casting Stage under prefers-reduced-motion: detaching dialog immedi
 
     const sec = doc.getElementById(sp.SETTINGS_SEC_ID);
     const stageApi = sec.__agMascotStageApi;
-    const openStageBtn = panel.querySelector('button[data-ag-mascot-stage-open="1"]');
-    openStageBtn.click();
+    stageApi.open();
 
     assert.equal(stageApi.isOpen(), true);
     assert.equal(stageApi.getActiveRafId(), 0, 'reducedMotion stage must not schedule continuous rAF loop');

@@ -1135,22 +1135,22 @@ test('SetFix #5/#6/#7b/#7d: legacy alias normalization, thoughtView off removal,
   try {
     const cdp = loadFreshCdp(snap.cdpPath);
 
-    // 1) #5: reconcileConfigAliases normalizes palette:'claude'->'warm' & mascot:'dual'->'crab' while keeping validators compatible
+    // 1) #5: reconcileConfigAliases normalizes palette:'claude'->'warm' & mascot:'dual'->'r:c1' while keeping validators compatible
     assert.equal(cdp.validateConfigEntry('palette', 'claude'), true);
     assert.equal(cdp.validateConfigEntry('mascot', 'dual'), true);
     const normLegacy = cdp.reconcileConfigAliases({ palette: 'claude', mascot: 'dual' });
     assert.equal(normLegacy.palette, 'warm');
-    assert.equal(normLegacy.mascot, 'crab');
+    assert.equal(normLegacy.mascot, 'r:c1');
     assert.equal(cdp.reconcileConfigAliases({ palette: 'obsidian', mascot: 'minis' }).mascot, 'minis');
     assert.equal(cdp.reconcileConfigAliases({ palette: 'host', mascot: 'off' }).palette, 'host');
 
     cdp.writeConfig({ ...cdp.DEFAULT_CONFIG, palette: 'claude', mascot: 'dual' });
     const persistedCfg = cdp.readConfig();
     assert.equal(persistedCfg.palette, 'warm');
-    assert.equal(persistedCfg.mascot, 'crab');
+    assert.equal(persistedCfg.mascot, 'r:c1');
     const diskJson = JSON.parse(fs.readFileSync(path.join(snap.pluginDir, 'config.json'), 'utf8'));
     assert.equal(diskJson.palette, 'warm');
-    assert.equal(diskJson.mascot, 'crab');
+    assert.equal(diskJson.mascot, 'r:c1');
 
     // 2) #7b: buildConfigRefreshExpression & buildInjectExpression remove data-ag-prism-thought-view when thoughtTranslate === 'off'
     const makeThoughtAttrHarness = (initialAttrs = {}) => {

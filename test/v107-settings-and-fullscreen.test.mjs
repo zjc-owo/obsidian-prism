@@ -485,7 +485,7 @@ test('#5 legacy aliases normalize claude->warm & dual->crab, retired keys silent
   // #5: boot normalization + retired keys silently stripped
   assert.equal(ctx.html.getAttribute('data-ag-cs-palette'), 'warm', 'palette=claude must normalize to warm on root attr');
   assert.equal(ctx.api.getState().cfg.palette, 'warm');
-  assert.equal(ctx.api.getState().cfg.mascot, 'crab', 'mascot=dual must normalize to crab');
+  assert.equal(ctx.api.getState().cfg.mascot, 'r:c1', 'mascot=dual must normalize to r:c1');
   for (const retired of ['periodicModelPicker', 'homeRipple', 'ripple', 'convRipple', 'darkAura', 'darkAuraStyle']) {
     assert.equal(ctx.api.getState().cfg[retired], undefined, `retired key ${retired} must be silently ignored`);
   }
@@ -494,7 +494,7 @@ test('#5 legacy aliases normalize claude->warm & dual->crab, retired keys silent
   ctx.api.saveSettingsBatch({ palette: 'claude', mascot: 'dual' });
   const lastCall = ctx.settingCalls[ctx.settingCalls.length - 1];
   assert.equal(lastCall?.entries?.palette, 'warm');
-  assert.equal(lastCall?.entries?.mascot, 'crab');
+  assert.equal(lastCall?.entries?.mascot, 'r:c1');
 
   // #7b: thoughtTranslate=off must NOT write data-ag-prism-thought-view
   assert.equal(ctx.html.hasAttribute('data-ag-prism-thought-view'), false, 'thoughtTranslate=off must omit data-ag-prism-thought-view');

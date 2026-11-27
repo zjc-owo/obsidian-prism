@@ -539,8 +539,8 @@ test('style.css: zero -webkit-mask:var(--_m0) / background:var(--_x0), CSSOM-saf
   const safeMasks = css.match(/mask:linear-gradient\(#000 0 0\) content-box exclude,linear-gradient\(#000 0 0\);/g) || [];
   assert.equal(
     safeMasks.length,
-    2,
-    'remaining 2 border masks must use CSSOM round-trip safe mask syntax (4 removed vs main: 2 slider/crystal masks + 2 dead prism-mirror::before/prism-box::before border masks)'
+    1,
+    'remaining 1 border mask must use CSSOM round-trip safe mask syntax (5 removed vs main: 2 slider/crystal + 2 dead prism-mirror/prism-box + 1 scroll-bottom rainbow border mask)'
   );
   assert.equal(/:has\(/.test(css), false, 'style.css must have 0 :has()');
   assert.equal(/[^\x00-\x7F]/.test(css), false, 'style.css must be 100% ASCII');

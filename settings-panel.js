@@ -166,7 +166,7 @@
     contextMenu: S_T,
     codeFont: mkSp(['default', 'jetbrains', 'cascadia', 'sfmono']),
     codeLigatures: S_F,
-    mascot: mkSp(['crab', 'quad', 'quad-minis', 'off'], null, { dual: 'crab' }),
+    mascot: mkSp(['r:c1', 'off'], 'r:c1', { crab: 'r:c1', dual: 'r:c1' }),
     sidebarRestyle: S_T,
     sidebarCompact: S_F,
     sidebarNavFold: mkSp(['off', 'on']),
@@ -185,7 +185,7 @@
   });
 
   const SCENE_PRESETS = O.freeze({
-    ultra: O.freeze({ motionLevel: 'ultra', targetFps: '180', mascot: 'crab', sidebarCompact: false, smoothCaret: true }),
+    ultra: O.freeze({ motionLevel: 'ultra', targetFps: '180', mascot: 'r:c1', sidebarCompact: false, smoothCaret: true }),
     focus: O.freeze({ motionLevel: 'subtle', targetFps: '120', mascot: 'off', sidebarCompact: true, smoothCaret: true }),
     eco: O.freeze({ motionLevel: 'off', targetFps: '60', mascot: 'off', sidebarCompact: false, smoothCaret: false }),
   });
@@ -204,58 +204,14 @@
       .replace(/\bBearer\s+[A-Za-z0-9._\-]{10,}\b/gi, 'Bearer [REDACTED]');
 
   const MASCOT_SPECIES = O.freeze(['c', 'k', 'd', 'w']);
-  const MASCOT_PRESETS = O.freeze({
-    off: O.freeze({ c: 0, k: 0, d: 0, w: 0, minis: false }),
-    crab: O.freeze({ c: 1, k: 1, d: 0, w: 0, minis: false }),
-    dual: O.freeze({ c: 1, k: 1, d: 0, w: 0, minis: false }),
-    minis: O.freeze({ c: 1, k: 1, d: 0, w: 0, minis: true }),
-    quad: O.freeze({ c: 1, k: 1, d: 1, w: 1, minis: false }),
-    'quad-minis': O.freeze({ c: 1, k: 1, d: 1, w: 1, minis: true }),
-  });
-
+  const SHARED_MASCOT_CORE = G.__agCsI18nCore || (typeof require === 'function' ? (() => { try { return require('./i18n-core.js'); } catch { return null; } })() : null);
   const parseMascotSpec = (raw) => {
-    if (raw === false) return { c: 0, k: 0, d: 0, w: 0, minis: false };
-    if (typeof raw !== 'string') return null;
-    if (hasOwn(MASCOT_PRESETS, raw)) return { ...MASCOT_PRESETS[raw] };
-    if (!raw.startsWith('r:') || raw.length <= 2) return null;
-    const m = /^r:(?:([ckdw][0-4](?:,[ckdw][0-4])*)?(\+m)?)$/.exec(raw);
-    if (!m) return null;
-    const out = { c: 0, k: 0, d: 0, w: 0, minis: Boolean(m[2]) };
-    const seen = new Set();
-    let rawTotal = 0;
-    let total = 0;
-    if (m[1]) {
-      for (const tok of m[1].split(',')) {
-        const sp = tok[0];
-        const cnt = Number(tok.slice(1));
-        if (seen.has(sp) || !Number.isInteger(cnt) || cnt < 0 || cnt > 4) return null;
-        seen.add(sp);
-        rawTotal += cnt;
-        const clamped = cnt > 0 ? 1 : 0;
-        out[sp] = clamped;
-        total += clamped;
-      }
-    }
-    return rawTotal > 6 || total > 4 ? null : out;
+    if (SHARED_MASCOT_CORE && isFn(SHARED_MASCOT_CORE.parseMascotSpec)) return SHARED_MASCOT_CORE.parseMascotSpec(raw);
+    return raw === 'off' || raw === false ? { c: 0, k: 0, d: 0, w: 0, minis: false } : raw === 'r:c1' || raw === 'crab' || raw === 'dual' ? { c: 1, k: 0, d: 0, w: 0, minis: false } : null;
   };
-
   const encodeMascotSpec = (spec) => {
-    const src = isObj(spec) ? spec : {};
-    const counts = { c: 0, k: 0, d: 0, w: 0 };
-    let rem = 4;
-    for (const sp of MASCOT_SPECIES) {
-      const n = Math.max(0, Math.min(1, Math.min(rem, Number(src[sp]) > 0 ? 1 : 0)));
-      counts[sp] = n;
-      rem -= n;
-    }
-    const minis = Boolean(src.minis);
-    const total = counts.c + counts.k + counts.d + counts.w;
-    if (total === 0 && !minis) return 'off';
-    if (counts.c === 1 && counts.k === 1 && counts.d === 0 && counts.w === 0) return minis ? 'minis' : 'crab';
-    if (counts.c === 1 && counts.k === 1 && counts.d === 1 && counts.w === 1) return minis ? 'quad-minis' : 'quad';
-    const parts = [];
-    for (const sp of MASCOT_SPECIES) if (counts[sp] > 0) parts.push(sp + counts[sp]);
-    return 'r:' + parts.join(',') + (minis ? '+m' : '');
+    if (SHARED_MASCOT_CORE && isFn(SHARED_MASCOT_CORE.encodeMascotSpec)) return SHARED_MASCOT_CORE.encodeMascotSpec(spec);
+    return spec && Number(spec.c) > 0 ? 'r:c1' : 'off';
   };
 
   // ── 紧凑同源 16×10 像素精灵兜底引擎（当 mascot='off' 未注入 Ch10 时依然 100% 真实高清像素渲染）──
@@ -641,7 +597,7 @@
     const dockRefs = {};
     const presetBtns = [];
 
-    const readRoster = () => parseMascotSpec(getCurMascot()) || { c: 1, k: 1, d: 0, w: 0, minis: false };
+    const readRoster = () => parseMascotSpec(getCurMascot()) || { c: 1, k: 0, d: 0, w: 0, minis: false };
     const slotCountOf = (r, key) => (key === 'm' ? (r.minis ? 1 : 0) : r[key] > 0 ? 1 : 0);
 
     const triggerSlotAnim = (idx, kind, now = nowMs()) => {
@@ -773,7 +729,7 @@
 
     // 构建底部 4 枚快捷预设胶囊（双宠经典 / 四宠同台 / 全员上场 / 全员休息）
     const STAGE_PRESETS = [
-      ['crab', 'mascotStagePresetDual', 'Classic Dual'],
+      ['r:c1', 'optMascotCrab', 'Crab'],
       ['quad', 'mascotStagePresetQuad', 'All Four'],
       ['quad-minis', 'optMascotQuadMinis', 'Quad + Crabs'],
       ['off', 'mascotStagePresetOff', 'All Resting'],
@@ -2056,7 +2012,7 @@
       const mRosterEl = qs(rootEl, '[data-ag-mascot-roster="1"]');
       if (mRosterEl) {
         const mCur = effVal('mascot', l);
-        const r = parseMascotSpec(mCur) || { c: 1, k: 1, d: 0, w: 0, minis: false };
+        const r = parseMascotSpec(mCur) || { c: 1, k: 0, d: 0, w: 0, minis: false };
         const total = r.c + r.k + r.d + r.w;
         sa(mRosterEl, 'data-mascot-val', encodeMascotSpec(r));
         const rCntEl = qs(mRosterEl, '[data-ag-mascot-summary-count]');
@@ -2481,9 +2437,7 @@
             RS('codeFont', [['default', U('optFontDefault')], ['jetbrains', 'JetBrains Mono'], ['cascadia', 'Cascadia Code'], ['sfmono', U('optFontSfmono', 'SF Mono')]]),
             RS('codeLigatures', onOff),
             RS('mascot', [
-              ['crab', U('optMascotCrab', 'Dual')],
-              ['quad', U('optMascotQuad', 'Quad')],
-              ['quad-minis', U('optMascotQuadMinis', 'Quad + Crabs')],
+              ['r:c1', U('optMascotCrab', 'Crab')],
               ['off', U('optMascotOff', U('offLabel', 'Off'))],
             ]),
             RS('sidebarRestyle', onOff, 'Sidebar'),
@@ -2596,63 +2550,6 @@
               ap(group, b);
             }
             ap(row, ap(mkEl('div', 'py-2'), textCol, ap(mkEl('div', 'shrink-0'), group)));
-            if (r.key === 'mascot') {
-              const rosterBox = mkEl('div', 'ag-cs-mascot-roster');
-              sa(rosterBox, 'data-ag-mascot-roster', '1');
-              if (rosterBox.style) {
-                O.assign(rosterBox.style, {
-                  margin: '2px 0 10px',
-                  padding: '8px 10px',
-                  borderRadius: '10px',
-                  border: '1px solid var(--ag-cs-border, rgba(148,163,184,0.22))',
-                  background: 'var(--ag-cs-surface-2, rgba(148,163,184,0.06))',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '10px',
-                  flexWrap: 'wrap',
-                });
-              }
-              const leftMeta = mkEl('div');
-              if (leftMeta.style) O.assign(leftMeta.style, { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', flex: '1 1 200px', minWidth: '0' });
-              const countBadge = mkEl('span', '', String(U('mascotRosterCount', 'Main {n}/4')).replace('{n}', '2'));
-              sa(countBadge, 'data-ag-mascot-summary-count', '1');
-              if (countBadge.style) O.assign(countBadge.style, { fontSize: '11px', fontWeight: '600', fontVariantNumeric: 'tabular-nums', opacity: '0.82' });
-              const chipsWrap = mkEl('div');
-              sa(chipsWrap, 'data-ag-mascot-summary-chips', '1');
-              if (chipsWrap.style) O.assign(chipsWrap.style, { display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' });
-              ap(leftMeta, countBadge, chipsWrap);
-
-              const openStageBtn = mkB(BTN, undefined, 'data-ag-mascot-stage-open', '1');
-              if (openStageBtn.style) {
-                O.assign(openStageBtn.style, {
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '5px 11px',
-                  borderRadius: '8px',
-                  fontSize: '11.5px',
-                  fontWeight: '600',
-                  border: '1px solid var(--ag-cs-accent, rgba(96,165,250,0.55))',
-                  background: 'color-mix(in srgb, var(--ag-cs-accent, #60a5fa) 14%, transparent)',
-                  cursor: 'pointer',
-                  flexShrink: '0',
-                });
-              }
-              const iconWrap = mkEl('span');
-              sa(iconWrap, 'aria-hidden', 'true');
-              if (iconWrap.style) O.assign(iconWrap.style, { display: 'inline-flex', alignItems: 'center', lineHeight: '0' });
-              iconWrap.innerHTML = SPOTLIGHT_ICON_SVG;
-              const openLbl = mkEl('span', '', U('mascotStageOpenBtn', 'Open Casting Stage'));
-              sa(openLbl, 'data-ag-mascot-stage-open-label', '1');
-              ap(openStageBtn, iconWrap, openLbl);
-              onClk(openStageBtn, (ev) => {
-                if (ev && typeof ev === 'object' && handledGroupClicks) handledGroupClicks.add(ev);
-                sec.__agMascotStageApi?.open?.();
-              });
-              ap(rosterBox, leftMeta, openStageBtn);
-              ap(row, rosterBox);
-            }
             return row;
           };
 
