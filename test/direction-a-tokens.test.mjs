@@ -92,10 +92,10 @@ test('style.css Direction A --ag-ui-* tokens cover dark/light dual selectors, ho
     '--ag-ui-danger:#E06C65;',
     "--ag-ui-font-sans:'Google Sans Flex','Google Sans','PingFang SC','Noto Sans SC','Inter',-apple-system,system-ui,sans-serif;",
     '--ag-ui-font-num:tabular-nums;',
-    '--ag-ui-fs-title:13px;',
-    '--ag-ui-fs-body:12.5px;',
-    '--ag-ui-fs-meta:11.5px;',
-    '--ag-ui-fs-micro:11px;',
+    '--ag-ui-fs-title:12.5px;',
+    '--ag-ui-fs-body:12px;',
+    '--ag-ui-fs-meta:11px;',
+    '--ag-ui-fs-micro:10.5px;',
     '--ag-ui-fw-strong:550;',
     '--ag-ui-fw-medium:450;',
     '--ag-ui-r-sm:8px;',
@@ -229,10 +229,10 @@ test('style.css Direction A --ag-ui-* tokens cover dark/light dual selectors, ho
   const minified = cdp.minifyCss(css);
   assert.ok(minified.includes('--ag-ui-bg:#0E0E11'), 'minifyCss must preserve --ag-ui-bg');
   assert.ok(minified.includes("--ag-ui-font-sans:'Google Sans Flex'"), 'minifyCss must preserve --ag-ui-font-sans leading with Google Sans Flex');
-  assert.ok(minified.includes('--ag-ui-fs-title:13px'), 'minifyCss must preserve --ag-ui-fs-title');
-  assert.ok(minified.includes('--ag-ui-fs-body:12.5px'), 'minifyCss must preserve --ag-ui-fs-body');
-  assert.ok(minified.includes('--ag-ui-fs-meta:11.5px'), 'minifyCss must preserve --ag-ui-fs-meta');
-  assert.ok(minified.includes('--ag-ui-fs-micro:11px'), 'minifyCss must preserve --ag-ui-fs-micro');
+  assert.ok(minified.includes('--ag-ui-fs-title:12.5px'), 'minifyCss must preserve --ag-ui-fs-title');
+  assert.ok(minified.includes('--ag-ui-fs-body:12px'), 'minifyCss must preserve --ag-ui-fs-body');
+  assert.ok(minified.includes('--ag-ui-fs-meta:11px'), 'minifyCss must preserve --ag-ui-fs-meta');
+  assert.ok(minified.includes('--ag-ui-fs-micro:10.5px'), 'minifyCss must preserve --ag-ui-fs-micro');
   assert.ok(minified.includes('--ag-ui-fw-strong:550'), 'minifyCss must preserve --ag-ui-fw-strong');
   assert.ok(minified.includes('--ag-ui-fw-medium:450'), 'minifyCss must preserve --ag-ui-fw-medium');
   assert.ok(minified.includes('color-mix(in srgb,var(--ag-ui-accent) 12%,transparent)'), 'minifyCss must preserve color-mix spaces');
@@ -450,10 +450,10 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
       `${label}: --ag-ui-font-sans must lead with Google Sans Flex, got ${snap.uiFontSans}`
     );
     assert.equal(snap.uiFontSans, res.darkDefault.uiFontSans, `${label}: --ag-ui-font-sans must match dark default`);
-    assert.equal(snap.uiFsTitle, '13px', `${label}: --ag-ui-fs-title must be 13px`);
-    assert.equal(snap.uiFsBody, '12.5px', `${label}: --ag-ui-fs-body must be 12.5px`);
-    assert.equal(snap.uiFsMeta, '11.5px', `${label}: --ag-ui-fs-meta must be 11.5px`);
-    assert.equal(snap.uiFsMicro, '11px', `${label}: --ag-ui-fs-micro must be 11px`);
+    assert.equal(snap.uiFsTitle, '12.5px', `${label}: --ag-ui-fs-title must be 12.5px`);
+    assert.equal(snap.uiFsBody, '12px', `${label}: --ag-ui-fs-body must be 12px`);
+    assert.equal(snap.uiFsMeta, '11px', `${label}: --ag-ui-fs-meta must be 11px`);
+    assert.equal(snap.uiFsMicro, '10.5px', `${label}: --ag-ui-fs-micro must be 10.5px`);
     assert.equal(snap.uiFwStrong, '550', `${label}: --ag-ui-fw-strong must be 550`);
     assert.equal(snap.uiFwMedium, '450', `${label}: --ag-ui-fw-medium must be 450`);
   }

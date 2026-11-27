@@ -1383,7 +1383,7 @@ test('JS row icon tagging marks real live-DOM trailing check/chevron spans robus
   assert.ok(coexistSrc.includes('data-ag-ui-row-chevron'));
 });
 
-test('Chromium computed styles verify Direction A model menu, 5-level segmented control, 40px model rows + 13px checkmark, and 30px button + 6px camp dot in dark & light themes', async (t) => {
+test('Chromium computed styles verify Direction A model menu, 5-level segmented control, 36px model rows + 12px checkmark, and 28px button + 6px camp dot in dark & light themes', async (t) => {
   const chromeBin = findChromiumBinary();
   if (!chromeBin) {
     const reason = 'No Chromium/Chrome/Edge binary found';
@@ -1742,7 +1742,9 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
         },
         overlay: { bg: ovCs.backgroundColor, padding: ovCs.paddingTop, borderWidth: ovCs.borderTopWidth },
         header: {
+          headLineHeight: getComputedStyle(head).lineHeight,
           titleSize: getComputedStyle(title).fontSize,
+          titleLineHeight: getComputedStyle(title).lineHeight,
           titleColor: getComputedStyle(title).color,
           valSize: getComputedStyle(val).fontSize,
           valWeight: getComputedStyle(val).fontWeight,
@@ -1761,6 +1763,8 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
         sep: { height: sepCs.height, bgImage: sepCs.backgroundImage, bg: sepCs.backgroundColor },
         rowSel: {
           minHeight: rSel.minHeight,
+          paddingTop: rSel.paddingTop,
+          paddingBottom: rSel.paddingBottom,
           offsetHeight: rowSel.offsetHeight,
           radius: rSel.borderTopLeftRadius,
           bg: rSel.backgroundColor,
@@ -1803,6 +1807,8 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
         },
         trigger: {
           height: tCs.height,
+          paddingLeft: tCs.paddingLeft,
+          paddingRight: tCs.paddingRight,
           fontSize: tCs.fontSize,
           fontWeight: tCs.fontWeight,
           radius: tCs.borderTopLeftRadius,
@@ -1901,16 +1907,18 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.ok(d.panel.shadow.includes('rgba(0, 0, 0, 0.45)'), `Dark popover shadow must be neutral --ag-ui-shadow-pop, got ${d.panel.shadow}`);
   assert.equal(d.overlay.padding, '0px');
   assert.equal(d.overlay.borderWidth, '0px');
-  assert.equal(d.header.titleSize, '11.5px');
-  assert.equal(d.header.valSize, '12.5px');
+  assert.equal(d.header.headLineHeight, '15px');
+  assert.equal(d.header.titleSize, '11px');
+  assert.equal(d.header.titleLineHeight, '15px');
+  assert.equal(d.header.valSize, '12px');
   assert.equal(d.header.valWeight, '500');
   assert.equal(d.segGroup.cols, 5);
   assert.equal(d.segGroup.radius, '8px');
   assert.equal(d.segGroup.padding, '2px');
   assert.equal(d.segGroup.gap, '2px');
-  assert.equal(d.segActive.height, '26px');
+  assert.equal(d.segActive.height, '24px');
   assert.equal(d.segActive.radius, '6px');
-  assert.equal(d.segActive.fontSize, '12px');
+  assert.equal(d.segActive.fontSize, '11.5px');
   assert.equal(d.segActive.weight, '500');
   assert.equal(d.segActive.shadow, 'none');
   // Active segment fill must be neutral (NOT accent orange/coral!)
@@ -1920,19 +1928,21 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(d.segDisabled.cursor, 'not-allowed');
   assert.equal(d.sep.height, '1px');
   assert.equal(d.sep.bgImage, 'none');
-  assert.equal(d.rowSel.minHeight, '40px');
-  assert.ok(d.rowSel.offsetHeight >= 40, `Selected row layout height must be >= 40px, got ${d.rowSel.offsetHeight}`);
-  assert.equal(d.rowSel.nameFontSize, '12.5px');
+  assert.equal(d.rowSel.minHeight, '36px');
+  assert.equal(d.rowSel.paddingTop, '4px');
+  assert.equal(d.rowSel.paddingBottom, '4px');
+  assert.ok(d.rowSel.offsetHeight >= 36, `Selected row layout height must be >= 36px, got ${d.rowSel.offsetHeight}`);
+  assert.equal(d.rowSel.nameFontSize, '12px');
   assert.equal(d.rowSel.nameFontWeight, '500');
-  assert.equal(d.rowSel.effFontSize, '11.5px');
+  assert.equal(d.rowSel.effFontSize, '11px');
   assert.equal(d.rowSel.radius, '8px');
   assert.equal(d.rowSel.shadow, 'none');
   assert.equal(d.rowSel.beforeContent, 'none', 'Direction A model row must suppress legacy glowing ::before bar');
   assert.equal(d.rowSel.afterContent, 'none', 'Selected row with host check span must NOT render duplicate ::after checkmark');
   assert.equal(d.rowSel.checkDisplay, 'flex', 'Selected effort-group host check span must be visible');
   assert.deepEqual(toRgb(d.rowSel.checkColor), [224, 138, 95], 'Selected effort-group host check must use Claude --ag-ui-accent (#E08A5F)');
-  assert.equal(d.rowSel.checkSvgWidth, '13px', 'Host row checkmark SVG width must be 13px');
-  assert.equal(d.rowSel.checkSvgHeight, '13px', 'Host row checkmark SVG height must be 13px');
+  assert.equal(d.rowSel.checkSvgWidth, '12px', 'Host row checkmark SVG width must be 12px');
+  assert.equal(d.rowSel.checkSvgHeight, '12px', 'Host row checkmark SVG height must be 12px');
   assert.equal(d.rowSel.chevDisplay, 'none', 'Selected effort-group chevron must be hidden while slider-ready=1');
   assert.equal(d.rowSel.hoverCheckDisplay, 'flex', 'Hovered/highlighted effort-group check must stay visible (overriding host can-hover:group-*-hidden)');
   assert.equal(d.rowSel.hoverChevDisplay, 'none', 'Hovered/highlighted effort-group chevron must remain hidden');
@@ -1940,13 +1950,13 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(d.rowSel.l2ChevDisplayReady, 'none', 'L2 planner chevron must hide while slider-ready=1');
   assert.equal(d.rowSel.l2DirectSvgDisplayReady, 'none', 'L2 planner direct <svg> chevron must hide while slider-ready=1');
   assert.equal(d.rowSel.singleHoverCheckDisplay, 'flex', 'Single-model selected row (model-selector-item) check must stay visible on hover/highlighted');
-  assert.equal(d.rowFallback.afterWidth, '13px', 'Fallback selected row without host check span must render 13px ::after checkmark');
-  assert.equal(d.rowFallback.afterHeight, '13px');
+  assert.equal(d.rowFallback.afterWidth, '12px', 'Fallback selected row without host check span must render 12px ::after checkmark');
+  assert.equal(d.rowFallback.afterHeight, '12px');
   assert.deepEqual(toRgb(d.rowFallback.afterBg), [224, 138, 95]);
-  assert.equal(d.orchRowSel.nameFontSize, '12.5px', 'Live Orchestrator row title must be 12.5px (--ag-ui-fs-body)');
+  assert.equal(d.orchRowSel.nameFontSize, '12px', 'Live Orchestrator row title must be 12px (--ag-ui-fs-body)');
   assert.equal(d.orchRowSel.nameFontWeight, '500', 'Live Orchestrator row title must be font-weight 500');
   assert.deepEqual(toRgb(d.orchRowSel.nameColor), [237, 237, 239], 'Live Orchestrator row title must use --ag-ui-fg (#EDEDEF)');
-  assert.equal(d.orchRowSel.subModelFontSize, '11.5px', 'Orchestrator sub-model label must use 11.5px (--ag-ui-fs-meta)');
+  assert.equal(d.orchRowSel.subModelFontSize, '11px', 'Orchestrator sub-model label must use 11px (--ag-ui-fs-meta)');
   assert.equal(d.orchRowSel.subModelFontWeight, '400', 'Orchestrator sub-model label must stay weight 400');
   assert.deepEqual(toRgb(d.orchRowSel.subModelColor), [161, 161, 170], 'Orchestrator sub-model label must use --ag-ui-fg-secondary (#A1A1AA)');
   assert.equal(d.orchRowSel.afterContent, 'none', 'Selected Orchestrator with host check span must NOT render duplicate ::after checkmark');
@@ -1962,8 +1972,10 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(res.unmountedHoverCheckDisplay, 'none', 'Host native can-hover swap hides check on highlight after unmount');
   assert.equal(res.unmountedHoverChevDisplay, 'flex', 'Host native can-hover swap shows chevron on highlight after unmount');
   assert.notEqual(res.l2ChevDisplayUnready, 'none', 'L2 planner chevron must restore after unmount');
-  assert.equal(d.trigger.height, '30px');
-  assert.equal(d.trigger.fontSize, '12.5px');
+  assert.equal(d.trigger.height, '28px');
+  assert.equal(d.trigger.paddingLeft, '8px');
+  assert.equal(d.trigger.paddingRight, '10px');
+  assert.equal(d.trigger.fontSize, '12px');
   assert.equal(d.trigger.fontWeight, '500');
   assert.equal(d.trigger.transitionDuration, '0s', 'Shared disableTransitions helper must override !important trigger transitions');
   assert.equal(d.trigger.borderWidth, '1px');
@@ -1971,9 +1983,9 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(d.trigger.shadow, 'none');
   assert.equal(d.trigger.subFontSize, '0px', 'Normal model trigger effort span raw text must be visually hidden via font-size:0');
   assert.ok(d.trigger.subAfterContent.includes(' \u00B7 高'), `Normal model trigger ::after must render " · 高", got ${d.trigger.subAfterContent}`);
-  assert.equal(d.trigger.subAfterFontSize, '12.5px');
+  assert.equal(d.trigger.subAfterFontSize, '12px');
   assert.equal(d.trigger.subAfterFontWeight, '400');
-  assert.equal(d.trigger.orchSubFontSize, '12.5px', 'Orchestrator planner-name span must stay visible at 12.5px');
+  assert.equal(d.trigger.orchSubFontSize, '12px', 'Orchestrator planner-name span must stay visible at 12px');
   assert.ok(d.trigger.orchSubAfterContent.includes(' \u00B7 高'), `Orchestrator trigger ::after must append " · 高", got ${d.trigger.orchSubAfterContent}`);
   assert.equal(res.axNormalName, 'Claude Opus 5.5 High', `Trigger accessible name must NOT duplicate effort via ::after, got ${JSON.stringify(res.axNormalName)}`);
   assert.equal(res.axOrchName, 'Orchestrator Opus 5.5', `Orchestrator accessible name must NOT include ::after alt-empty text, got ${JSON.stringify(res.axOrchName)}`);

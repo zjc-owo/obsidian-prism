@@ -24,7 +24,7 @@
   const GRACE_MS = 3500;
   const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const SVG_NS = 'http://www.w3.org/2000/svg';
-  const RING_R = 5.25;
+  const RING_R = 5;
   const RING_C = 2 * Math.PI * RING_R;
   const DASH = '\u2014';
 
@@ -40,8 +40,8 @@
 .bar .chip > :is(.rounds, .context-label, .sub-badge, .cat-badge) { display: none !important; }
 :host([data-ag-ui-tier~="1"]) .bar > [data-card="speed"] { display: none !important; }
 :host([data-ag-ui-tier~="2"]) .bar > [data-card="context"] {
-  width: 28px !important;
-  min-width: 28px !important;
+  width: 26px !important;
+  min-width: 26px !important;
   padding: 0 !important;
   gap: 0 !important;
   justify-content: center !important;
@@ -64,9 +64,9 @@
   --wn: var(--ag-ui-warn, #E2A336);
   --dg: var(--ag-ui-danger, #E06C65);
   --tr: color-mix(in srgb, var(--fg) 8%, transparent);
-  --ft: var(--ag-ui-fs-title, 13px);
-  --fb: var(--ag-ui-fs-body, 12.5px);
-  --fx: var(--ag-ui-fs-meta, 11.5px);
+  --ft: var(--ag-ui-fs-title, 12.5px);
+  --fb: var(--ag-ui-fs-body, 12px);
+  --fx: var(--ag-ui-fs-meta, 11px);
   --ws: var(--ag-ui-fw-strong, 550);
   --wm: var(--ag-ui-fw-medium, 450);
   display: inline-flex;
@@ -95,17 +95,17 @@
 .bar .chip ~ .chip { margin-left: 0; }
 .bar .chip ~ .chip::before { content: none; display: none; }
 .bar .chip[data-card="speed"] {
-  gap: 4px; height: 28px; padding: 0 6px; border-radius: var(--ag-ui-r-sm, 8px);
+  gap: 4px; height: 26px; padding: 0 6px; border-radius: var(--ag-ui-r-sm, 8px);
   background-color: transparent; color: var(--fm);
-  font-size: var(--fx); line-height: 16px; font-weight: 400;
+  font-size: var(--fx); line-height: 15px; font-weight: 400;
 }
 .bar .chip[data-card="speed"] :is(strong, span) { font: inherit; color: inherit; opacity: 1; }
 .bar .chip[data-card="speed"]:is(:hover, [aria-expanded="true"]) {
   background-color: var(--hv); color: var(--f2);
 }
 .bar .chip[data-card="context"] {
-  justify-content: center; gap: 6px; height: 28px; min-height: 28px;
-  padding: 0 9px 0 7px; border-radius: 14px;
+  justify-content: center; gap: 6px; height: 26px; min-height: 26px;
+  padding: 0 8px 0 6px; border-radius: 13px;
   background-color: var(--hv); color: var(--fg);
   font-size: var(--fb); line-height: 16px; font-weight: 500;
 }
@@ -117,48 +117,48 @@
 }
 .bar .chip:focus-visible { outline: 1.5px solid var(--bs); outline-offset: -1.5px; }
 .context-ring {
-  width: 14px; height: 14px; display: inline-flex; align-items: center; justify-content: center;
+  width: 13px; height: 13px; display: inline-flex; align-items: center; justify-content: center;
   flex: 0 0 auto; background-color: transparent; background-image: none; border-radius: 0;
 }
 .context-ring::after { content: none; display: none; }
-.context-ring > svg { width: 14px; height: 14px; display: block; overflow: visible; }
-.context-ring .ag-ring-track { fill: none; stroke: var(--bd); stroke-width: 1.75; }
+.context-ring > svg { width: 13px; height: 13px; display: block; overflow: visible; }
+.context-ring .ag-ring-track { fill: none; stroke: var(--bd); stroke-width: 1.6; }
 .context-ring .ag-ring-fill {
-  fill: none; stroke: var(--ac); stroke-width: 1.75; stroke-linecap: round;
-  transform: rotate(-90deg); transform-origin: 7px 7px;
+  fill: none; stroke: var(--ac); stroke-width: 1.6; stroke-linecap: round;
+  transform: rotate(-90deg); transform-origin: 6.5px 6.5px;
 }
 .card {
   position: absolute; right: 0; left: auto; bottom: calc(100% + 10px);
-  width: min(296px, calc(100vw - 24px)); padding: 14px;
+  width: min(280px, calc(100vw - 24px)); padding: 12px;
   border: 1px solid var(--bd); border-radius: var(--ag-ui-r-md, 12px);
   background-color: var(--s2); background-image: none; backdrop-filter: none;
   box-shadow: var(--ag-ui-shadow-pop, 0 12px 32px rgba(0, 0, 0, .45));
   color: var(--fg); font-family: inherit; font-variant-numeric: tabular-nums;
   z-index: 9999; transform: translateX(var(--pv-cx, 0px));
 }
-.card:not([hidden]) { display: flex; flex-direction: column; gap: 10px; }
+.card:not([hidden]) { display: flex; flex-direction: column; gap: 8px; }
 .ctx-h, .q-h, .q-rh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.ctx-tg { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; font-size: var(--ft); font-weight: var(--ws); line-height: 18px; color: var(--fg); }
+.ctx-tg { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; font-size: var(--ft); font-weight: var(--ws); line-height: 17px; color: var(--fg); }
 .ctx-p { color: var(--ac); font-variant-numeric: tabular-nums; }
-.ctx-k { font-size: var(--fb); line-height: 17px; color: var(--f2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ctx-k { font-size: var(--fb); line-height: 16px; color: var(--f2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .track {
-  position: relative; display: block; width: 100%; height: 6px; margin: 0; padding: 0;
-  border: 0; border-radius: 3px; background-color: var(--tr); background-image: none;
+  position: relative; display: block; width: 100%; height: 5px; margin: 0; padding: 0;
+  border: 0; border-radius: 2.5px; background-color: var(--tr); background-image: none;
   box-shadow: none; overflow: hidden;
 }
 .track > i {
-  display: block; height: 100%; width: 0%; border-radius: 3px;
+  display: block; height: 100%; width: 0%; border-radius: 2.5px;
   background-color: var(--ac); background-image: none; box-shadow: none;
   transition: width 160ms ease;
 }
-.ctx-sub { font-size: var(--fx); line-height: 16px; color: var(--fm); font-variant-numeric: tabular-nums; }
+.ctx-sub { font-size: var(--fx); line-height: 15px; color: var(--fm); font-variant-numeric: tabular-nums; }
 .ctx-s { height: 1px; width: 100%; background-color: var(--bd); flex: 0 0 auto; }
-.q-sec, .q-l { display: flex; flex-direction: column; gap: 10px; }
-.q-t { font-size: var(--ft); font-weight: var(--ws); line-height: 18px; color: var(--fg); }
-.q-c, .q-w { font-size: var(--fx); line-height: 16px; color: var(--fm); font-variant-numeric: tabular-nums; }
+.q-sec, .q-l { display: flex; flex-direction: column; gap: 8px; }
+.q-t { font-size: var(--ft); font-weight: var(--ws); line-height: 17px; color: var(--fg); }
+.q-c, .q-w { font-size: var(--fx); line-height: 15px; color: var(--fm); font-variant-numeric: tabular-nums; }
 .q-c, .q-m { white-space: nowrap; }
-.q-i { display: flex; flex-direction: column; gap: 5px; }
-.q-rh { font-size: var(--fb); line-height: 17px; }
+.q-i { display: flex; flex-direction: column; gap: 4px; }
+.q-rh { font-size: var(--fb); line-height: 16px; }
 .q-n { font-weight: 500; color: var(--fg); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .q-m { color: var(--f2); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
 .q-b { position: relative; width: 100%; height: 3px; border-radius: 1.5px; background-color: var(--tr); overflow: hidden; }
@@ -175,16 +175,16 @@
 .q-i[data-quota-low="1"] .q-f { background-color: var(--wn); }
 .pv-cmp {
   appearance: none; display: inline-flex; align-items: center; justify-content: center;
-  width: 100%; height: 30px; padding: 0 10px; border: 0; border-radius: var(--ag-ui-r-sm, 8px);
+  width: 100%; height: 28px; padding: 0 10px; border: 0; border-radius: var(--ag-ui-r-sm, 8px);
   background-color: transparent; background-image: none; box-shadow: none;
-  color: var(--f2); font-family: inherit; font-size: var(--fb); font-weight: var(--wm); line-height: 17px;
+  color: var(--f2); font-family: inherit; font-size: var(--fb); font-weight: var(--wm); line-height: 16px;
   cursor: pointer; transition: background-color 120ms ease, color 120ms ease;
 }
 .pv-cmp:hover { background-color: var(--hv); color: var(--fg); }
 .pv-cmp:focus-visible { outline: 1.5px solid var(--bs); outline-offset: -1.5px; }
-.heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0; font-size: var(--ft); font-weight: var(--ws); line-height: 18px; color: var(--fg); }
+.heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0; font-size: var(--ft); font-weight: var(--ws); line-height: 17px; color: var(--fg); }
 .heading > span:first-child { white-space: nowrap; }
-dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: var(--fb); line-height: 17px; font-variant-numeric: tabular-nums; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: var(--fb); line-height: 16px; font-variant-numeric: tabular-nums; }
 dt { color: var(--f2); font-weight: 400; }
 dd { margin: 0; text-align: right; color: var(--fg); font-weight: 500; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 ${TIER_CSS}
@@ -194,13 +194,13 @@ ${TIER_CSS}
   // (e.g. inline-widget.cjs) so native context-hero / quota-details yield without duplicating UI.
   const EXTERNAL_OVERRIDE_CSS = `
 #context-card:not([data-ag-ui-ctx-card="1"]) > :not([data-ag-cs-pulse-injected="1"]):not(#context-track) { display: none !important; }
-.bar .chip[data-card="speed"] { gap: 4px !important; height: 28px !important; padding: 0 6px !important; border: 0 !important; background-color: transparent !important; color: var(--fm) !important; font-size: var(--fx) !important; box-shadow: none !important; }
-.bar .chip[data-card="context"] { gap: 6px !important; height: 28px !important; min-height: 28px !important; padding: 0 9px 0 7px !important; border: 0 !important; border-radius: 14px !important; background-color: var(--hv) !important; color: var(--fg) !important; font-size: var(--fb) !important; font-weight: 500 !important; box-shadow: none !important; }
-.context-ring { width: 14px !important; height: 14px !important; }
-#context-card, #speed-card { width: min(296px, calc(100vw - 24px)) !important; padding: 14px !important; border: 1px solid var(--bd) !important; border-radius: var(--ag-ui-r-md, 12px) !important; background-color: var(--s2) !important; background-image: none !important; backdrop-filter: none !important; box-shadow: var(--ag-ui-shadow-pop, 0 12px 32px rgba(0, 0, 0, .45)) !important; color: var(--fg) !important; transform: translateX(var(--pv-cx, 0px)) !important; }
-#context-card:not([hidden]), #speed-card:not([hidden]) { display: flex !important; flex-direction: column !important; gap: 10px !important; }
-#context-track { width: 100% !important; height: 6px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 3px !important; background-color: var(--tr) !important; background-image: none !important; box-shadow: none !important; overflow: hidden !important; }
-#context-fill { display: block !important; height: 100% !important; border-radius: 3px !important; background-color: var(--ac) !important; background-image: none !important; box-shadow: none !important; }
+.bar .chip[data-card="speed"] { gap: 4px !important; height: 26px !important; padding: 0 6px !important; border: 0 !important; background-color: transparent !important; color: var(--fm) !important; font-size: var(--fx) !important; box-shadow: none !important; }
+.bar .chip[data-card="context"] { gap: 6px !important; height: 26px !important; min-height: 26px !important; padding: 0 8px 0 6px !important; border: 0 !important; border-radius: 13px !important; background-color: var(--hv) !important; color: var(--fg) !important; font-size: var(--fb) !important; font-weight: 500 !important; box-shadow: none !important; }
+.context-ring { width: 13px !important; height: 13px !important; }
+#context-card, #speed-card { width: min(280px, calc(100vw - 24px)) !important; padding: 12px !important; border: 1px solid var(--bd) !important; border-radius: var(--ag-ui-r-md, 12px) !important; background-color: var(--s2) !important; background-image: none !important; backdrop-filter: none !important; box-shadow: var(--ag-ui-shadow-pop, 0 12px 32px rgba(0, 0, 0, .45)) !important; color: var(--fg) !important; transform: translateX(var(--pv-cx, 0px)) !important; }
+#context-card:not([hidden]), #speed-card:not([hidden]) { display: flex !important; flex-direction: column !important; gap: 8px !important; }
+#context-track { width: 100% !important; height: 5px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 2.5px !important; background-color: var(--tr) !important; background-image: none !important; box-shadow: none !important; overflow: hidden !important; }
+#context-fill { display: block !important; height: 100% !important; border-radius: 2.5px !important; background-color: var(--ac) !important; background-image: none !important; box-shadow: none !important; }
 :host([data-pv-warn="1"]) .context-ring .ag-ring-fill { stroke: var(--wn) !important; }
 :host([data-pv-warn="1"]) .bar .chip[data-card="context"] #context-percent, :host([data-pv-warn="1"]) .ctx-p { color: var(--wn) !important; }
 :host([data-pv-warn="1"]) #context-fill { background-color: var(--wn) !important; }
@@ -299,10 +299,10 @@ ${TIER_CSS}
       for (const [k, v] of Object.entries(a)) n.setAttribute?.(k, String(v));
       return n;
     };
-    const svg = mkSvg('svg', { width: 14, height: 14, viewBox: '0 0 14 14', 'aria-hidden': 'true' });
-    svg.appendChild(mkSvg('circle', { class: 'ag-ring-track', cx: 7, cy: 7, r: RING_R }));
+    const svg = mkSvg('svg', { width: 13, height: 13, viewBox: '0 0 13 13', 'aria-hidden': 'true' });
+    svg.appendChild(mkSvg('circle', { class: 'ag-ring-track', cx: 6.5, cy: 6.5, r: RING_R }));
     svg.appendChild(mkSvg('circle', {
-      class: 'ag-ring-fill', cx: 7, cy: 7, r: RING_R,
+      class: 'ag-ring-fill', cx: 6.5, cy: 6.5, r: RING_R,
       'stroke-dasharray': RING_C.toFixed(2), 'stroke-dashoffset': RING_C.toFixed(2),
     }));
     return svg;

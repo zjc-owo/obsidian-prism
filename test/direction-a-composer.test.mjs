@@ -437,13 +437,19 @@ test('Direction A composer bar + popover: speed & context chips, SVG ring, singl
     assert.equal(chips[1].getAttribute('aria-label'), '上下文已用 46%');
     assert.equal(sr.getElementById('context-percent').textContent, '46%');
     const ringSvg = sr.querySelector('#context-ring svg');
-    assert.ok(ringSvg, 'Context pill must contain a 14px SVG ring');
-    assert.equal(ringSvg.getAttribute('width'), '14');
-    assert.equal(ringSvg.getAttribute('height'), '14');
+    assert.ok(ringSvg, 'Context pill must contain a 13px SVG ring');
+    assert.equal(ringSvg.getAttribute('width'), '13');
+    assert.equal(ringSvg.getAttribute('height'), '13');
+    assert.equal(ringSvg.getAttribute('viewBox'), '0 0 13 13');
     const ringFill = sr.querySelector('#context-ring .ag-ring-fill');
+    assert.equal(ringFill.getAttribute('cx'), '6.5');
+    assert.equal(ringFill.getAttribute('cy'), '6.5');
+    assert.equal(ringFill.getAttribute('r'), '5');
+    const expectedRingC = 2 * Math.PI * 5;
     const dashArray = Number(ringFill.getAttribute('stroke-dasharray'));
     const dashOffset = Number(ringFill.getAttribute('stroke-dashoffset'));
-    assert.ok(Math.abs(dashOffset - dashArray * (1 - 0.46)) < 0.25, 'SVG ring stroke-dashoffset must reflect 46% usage');
+    assert.ok(Math.abs(dashArray - expectedRingC) < 0.02, `SVG ring circumference must match 2*pi*5 (${expectedRingC.toFixed(2)}), got ${dashArray}`);
+    assert.ok(Math.abs(dashOffset - expectedRingC * (1 - 0.46)) < 0.25, 'SVG ring stroke-dashoffset must reflect 46% usage');
 
     // Open context popover
     chips[1].dispatchEvent('click');
@@ -829,6 +835,7 @@ test(
           qCacheFontSize: cs(qCache).fontSize,
           qRowFontSize: cs(qRows[0].querySelector('.q-rh')).fontSize,
           qNameFontWeight: cs(qRows[0].querySelector('.q-n')).fontWeight,
+          qItemGap: cs(qRows[0]).rowGap,
           qBarHeight: cs(qRows[0].querySelector('.q-b')).height,
           qNormFillBg: cs(qRows[0].querySelector('.q-f')).backgroundColor,
           qNormMetaColor: cs(qRows[0].querySelector('.q-m')).color,
@@ -881,6 +888,8 @@ test(
       const tier1PctDisplay = getComputedStyle(sr.getElementById('context-percent')).display;
       host.setAttribute('data-ag-ui-tier', '1 2');
       const tier2PillWidth = getComputedStyle(xChip).width;
+      const tier2PillMinWidth = getComputedStyle(xChip).minWidth;
+      const tier2PillHeight = getComputedStyle(xChip).height;
       const tier2PctDisplay = getComputedStyle(sr.getElementById('context-percent')).display;
 
       // A1: External Pulse Dashboard (inline-widget.cjs DOM structure) non-duplication check with DIRECTION_A_CSS active
@@ -966,7 +975,7 @@ test(
       };
       extBridge.destroy();
 
-      return { dark, darkWarn, darkCrit, light, lightWarn, lightCrit, tier1SpeedDisplay, tier1PctDisplay, tier2PillWidth, tier2PctDisplay, extVis };
+      return { dark, darkWarn, darkCrit, light, lightWarn, lightCrit, tier1SpeedDisplay, tier1PctDisplay, tier2PillWidth, tier2PillMinWidth, tier2PillHeight, tier2PctDisplay, extVis };
     })()`;
 
     const out = await runInHeadlessChromium(evalScript, CHROME_BIN);
@@ -982,7 +991,7 @@ test(
     assert.deepEqual(toRgb(out.dark.qLowMetaColor), [226, 163, 54], 'Low quota (<=15%) right text uses dark --ag-ui-warn (#E2A336)');
     assert.deepEqual(toRgb(out.dark.speedColor), [142, 142, 151]);
     assert.equal(out.dark.speedTransitionDuration, '0s');
-    assert.equal(out.dark.subFontSize, '11.5px');
+    assert.equal(out.dark.subFontSize, '11px');
     assert.deepEqual(toRgb(out.dark.subColor), [142, 142, 151]);
 
     // C2: Dark warn (82%) & critical (88%)
@@ -1018,51 +1027,54 @@ test(
 
     // Geometry, typography & zero-gradient/zero-monospace invariants
     for (const [label, th] of [['dark', out.dark], ['light', out.light]]) {
-      assert.equal(th.pillHeight, '28px', `${label}: context pill height must be 28px`);
-      assert.equal(th.pillRadius, '14px', `${label}: context pill radius must be 14px`);
-      assert.equal(th.pillPaddingLeft, '7px', `${label}: context pill left padding must be 7px`);
-      assert.equal(th.pillPaddingRight, '9px', `${label}: context pill right padding must be 9px`);
+      assert.equal(th.pillHeight, '26px', `${label}: context pill height must be 26px`);
+      assert.equal(th.pillRadius, '13px', `${label}: context pill radius must be 13px`);
+      assert.equal(th.pillPaddingLeft, '6px', `${label}: context pill left padding must be 6px`);
+      assert.equal(th.pillPaddingRight, '8px', `${label}: context pill right padding must be 8px`);
       assert.equal(th.pillBorder, '0px', `${label}: context pill must be borderless`);
-      assert.equal(th.pillFontSize, '12.5px', `${label}: context pill font-size must be 12.5px (--ag-ui-fs-body)`);
+      assert.equal(th.pillFontSize, '12px', `${label}: context pill font-size must be 12px (--ag-ui-fs-body)`);
       assert.equal(th.pillFontWeight, '500', `${label}: context pill font-weight must be 500`);
-      assert.equal(th.speedFontSize, '11.5px', `${label}: speed font-size must be 11.5px (--ag-ui-fs-meta)`);
+      assert.equal(th.speedFontSize, '11px', `${label}: speed font-size must be 11px (--ag-ui-fs-meta)`);
       assert.ok(th.speedNum.includes('tabular-nums'), `${label}: numbers must use tabular-nums`);
       assert.equal(/mono|jetbrains|cascadia/i.test(th.pillFontFamily), false, `${label}: composer bar must not use monospace font`);
       assert.ok(th.pillFontFamily.includes('Google Sans Flex'), `${label}: font-family must lead with Google Sans Flex`);
-      assert.equal(th.ringWidth, '14px', `${label}: SVG ring width must be 14px`);
-      assert.equal(th.ringHeight, '14px', `${label}: SVG ring height must be 14px`);
-      assert.equal(th.ringStrokeWidth, '1.75px', `${label}: SVG ring stroke-width must stay 1.75px`);
-      assert.equal(th.cardWidth, '296px', `${label}: popover width must be 296px`);
+      assert.equal(th.ringWidth, '13px', `${label}: SVG ring width must be 13px`);
+      assert.equal(th.ringHeight, '13px', `${label}: SVG ring height must be 13px`);
+      assert.equal(th.ringStrokeWidth, '1.6px', `${label}: SVG ring stroke-width must be 1.6px`);
+      assert.equal(th.cardWidth, '280px', `${label}: popover width must be 280px`);
       assert.equal(th.cardRadius, '12px', `${label}: popover radius must be 12px`);
-      assert.equal(th.cardPadding, '14px', `${label}: popover padding must be 14px`);
-      assert.equal(th.cardGap, '10px', `${label}: popover gap must be 10px`);
+      assert.equal(th.cardPadding, '12px', `${label}: popover padding must be 12px`);
+      assert.equal(th.cardGap, '8px', `${label}: popover gap must be 8px`);
       assert.notEqual(th.cardShadow, 'none', `${label}: popover must have --ag-ui-shadow-pop`);
       assert.equal(th.cardBgImage, 'none', `${label}: popover must have zero gradient background-image`);
-      assert.equal(th.ctxTitleFontSize, '13px', `${label}: popover title must be 13px (--ag-ui-fs-title)`);
+      assert.equal(th.ctxTitleFontSize, '12.5px', `${label}: popover title must be 12.5px (--ag-ui-fs-title)`);
       assert.equal(th.ctxTitleFontWeight, '550', `${label}: popover title weight must be 550 (--ag-ui-fw-strong)`);
-      assert.equal(th.ctxTokensFontSize, '12.5px', `${label}: right-hand tokens must be 12.5px (--ag-ui-fs-body)`);
-      assert.equal(th.trackHeight, '6px', `${label}: context track height must be 6px`);
-      assert.equal(th.trackRadius, '3px', `${label}: context track radius must be 3px`);
+      assert.equal(th.ctxTokensFontSize, '12px', `${label}: right-hand tokens must be 12px (--ag-ui-fs-body)`);
+      assert.equal(th.trackHeight, '5px', `${label}: context track height must be 5px`);
+      assert.equal(th.trackRadius, '2.5px', `${label}: context track radius must be 2.5px`);
       assert.equal(th.fillBgImage, 'none', `${label}: context fill must be solid color (no gradient)`);
-      assert.equal(th.subFontSize, '11.5px', `${label}: subagent row must be 11.5px (--ag-ui-fs-meta)`);
-      assert.equal(th.qTitleFontSize, '13px', `${label}: quota section title must be 13px (--ag-ui-fs-title)`);
+      assert.equal(th.subFontSize, '11px', `${label}: subagent row must be 11px (--ag-ui-fs-meta)`);
+      assert.equal(th.qTitleFontSize, '12.5px', `${label}: quota section title must be 12.5px (--ag-ui-fs-title)`);
       assert.equal(th.qTitleFontWeight, '550', `${label}: quota section title weight must be 550 (--ag-ui-fw-strong)`);
-      assert.equal(th.qCacheFontSize, '11.5px', `${label}: cache hit meta must be 11.5px (--ag-ui-fs-meta)`);
-      assert.equal(th.qRowFontSize, '12.5px', `${label}: quota row must be 12.5px (--ag-ui-fs-body)`);
+      assert.equal(th.qCacheFontSize, '11px', `${label}: cache hit meta must be 11px (--ag-ui-fs-meta)`);
+      assert.equal(th.qRowFontSize, '12px', `${label}: quota row must be 12px (--ag-ui-fs-body)`);
       assert.equal(th.qNameFontWeight, '500', `${label}: quota row name weight must be 500`);
+      assert.equal(th.qItemGap, '4px', `${label}: quota item inner gap must be 4px`);
       assert.equal(th.qBarHeight, '3px', `${label}: quota bar height must be 3px`);
-      assert.equal(th.qWeeklyFontSize, '11.5px', `${label}: weekly sub-line must be 11.5px (--ag-ui-fs-meta)`);
-      assert.equal(th.cmpFontSize, '12.5px', `${label}: compact button must be 12.5px (--ag-ui-fs-body)`);
+      assert.equal(th.qWeeklyFontSize, '11px', `${label}: weekly sub-line must be 11px (--ag-ui-fs-meta)`);
+      assert.equal(th.cmpFontSize, '12px', `${label}: compact button must be 12px (--ag-ui-fs-body)`);
       assert.equal(th.cmpFontWeight, '450', `${label}: compact button weight must be 450 (--ag-ui-fw-medium)`);
-      assert.equal(th.speedTitleFontSize, '13px', `${label}: speed title must be 13px (--ag-ui-fs-title)`);
+      assert.equal(th.speedTitleFontSize, '12.5px', `${label}: speed title must be 12.5px (--ag-ui-fs-title)`);
       assert.equal(th.speedTitleFontWeight, '550', `${label}: speed title weight must be 550 (--ag-ui-fw-strong)`);
-      assert.equal(th.speedDlFontSize, '12.5px', `${label}: speed dl must be 12.5px (--ag-ui-fs-body)`);
+      assert.equal(th.speedDlFontSize, '12px', `${label}: speed dl must be 12px (--ag-ui-fs-body)`);
     }
 
     // A3: 2-tier narrow collapse computed styles
     assert.equal(out.tier1SpeedDisplay, 'none', 'Bar Tier 1 must hide speed button');
     assert.notEqual(out.tier1PctDisplay, 'none', 'Bar Tier 1 must keep context percentage visible');
-    assert.equal(out.tier2PillWidth, '28px', 'Bar Tier 2 must collapse context pill to 28px ring-only');
+    assert.equal(out.tier2PillWidth, '26px', 'Bar Tier 2 must collapse context pill to 26px ring-only');
+    assert.equal(out.tier2PillMinWidth, '26px', 'Bar Tier 2 must set min-width 26px against flex shrinkage');
+    assert.equal(out.tier2PillHeight, '26px', 'Bar Tier 2 collapsed pill must stay 26x26');
     assert.equal(out.tier2PctDisplay, 'none', 'Bar Tier 2 must hide context percentage label');
 
     // A1: External inline-widget.cjs non-duplication computed styles
@@ -1075,7 +1087,7 @@ test(
     assert.notEqual(out.extVis.trackDisplay, 'none', 'Shared #context-track must be visible');
     assert.notEqual(out.extVis.injectedSubDisplay, 'none', 'Injected .ctx-sub must be visible');
     assert.notEqual(out.extVis.injectedQuotaDisplay, 'none', 'Injected .q-sec must be visible');
-    assert.equal(out.extVis.extCardWidth, '296px', 'External #context-card must adopt Direction A 296px width');
+    assert.equal(out.extVis.extCardWidth, '280px', 'External #context-card must adopt Direction A 280px width');
   }
 );
 

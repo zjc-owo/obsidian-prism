@@ -734,7 +734,7 @@ test('external [data-ag-pulse-bar="true"][data-scope="main"] host selection, inl
       styleEl.textContent.includes('#context-card:not([data-ag-ui-ctx-card="1"]) > :not([data-ag-cs-pulse-injected="1"]):not(#context-track) { display: none !important; }'),
       'External host style must include non-native yield rule even when window.__agPrismTelemetry.DIRECTION_A_CSS is loaded'
     );
-    assert.ok(styleEl.textContent.includes('#context-card, #speed-card { width: min(296px'), 'External host style must include card sizing overrides');
+    assert.ok(styleEl.textContent.includes('#context-card, #speed-card { width: min(280px'), 'External host style must include card sizing overrides');
 
     // Verify NO_TR_ATTRS on injected .ctx-h, .ctx-sub, .ctx-s, .q-sec, .pv-cmp
     const card = sr.getElementById('context-card');
