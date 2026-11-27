@@ -1458,11 +1458,11 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
     vm.runInNewContext(cdp.buildHomeStudioChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
     vm.runInNewContext(cdp.buildSettingsChannelExpression(), sandbox);
 
-    // 1. Default crab-only mascot stage mounts 1 real actor canvas (Clawd, 96x84)
+    // 1. Default dual mascot stage mounts 2 real actor canvases (Cat & Clawd, 96x84)
     const stageEl = card.querySelector('.ag-cs-crab');
     assert.ok(stageEl && stageEl.classList.contains('ag-cs-dual-stage'));
     const actorCanvases = stageEl.querySelectorAll('.ag-v2-mascot-canvas');
-    assert.equal(actorCanvases.length, 1);
+    assert.equal(actorCanvases.length, 2);
     assert.equal(actorCanvases[0].width, 96);
     assert.equal(actorCanvases[0].height, 84);
     assert.equal(sandbox.window.__agClaudeStyle.getState().hasDualRig, true);

@@ -222,21 +222,21 @@ function createVmDomHarness(initialStorage = {}) {
   return { sandbox, doc, card, store, cleanup: () => { for (const id of timers) clearTimeout(id); timers.clear(); } };
 }
 
-test('Direction A Batch 6: crab-only default, legacy crab+cat silent migration, 2-option Settings UI, and Ch1 budget (< 450,000 B, 0 cat assets)', () => {
-  // 1. Default config & config.example.json use single crab ('r:c1')
-  assert.equal(cdp.DEFAULT_CONFIG.mascot, 'r:c1', 'DEFAULT_CONFIG.mascot must default to single crab r:c1');
+test('Direction A Batch 6+Duo: dual default (crab+cat), legacy alias canonicalization, one-time migration, 3-option Settings UI, narrow cat-hide, and Ch1 budget (< 450,000 B, 0 cat assets)', () => {
+  // 1. Default config & config.example.json use dual ('dual')
+  assert.equal(cdp.DEFAULT_CONFIG.mascot, 'dual', 'DEFAULT_CONFIG.mascot must default to dual (crab + cat)');
   const exampleCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.example.json'), 'utf8'));
-  assert.equal(exampleCfg.mascot, 'r:c1', 'config.example.json mascot must default to r:c1');
+  assert.equal(exampleCfg.mascot, 'dual', 'config.example.json mascot must default to dual');
 
   // 2. B2: unified mascot parser parity across cdp, settings-panel import, dual-mascot-rig, and ui-runtime/localStorage
   for (const [raw, expected, strictValid] of [
     ['r:c1', 'r:c1', true],
-    ['crab', 'r:c1', true],
-    ['dual', 'r:c1', true],
-    ['r:c1,k1', 'r:c1', true],
-    ['r:k1,c1', 'r:c1', true],
-    ['r:c1,k1,d0', 'r:c1', true],
-    ['r:c2,k1', 'r:c1', true],
+    ['crab', 'dual', true],
+    ['dual', 'dual', true],
+    ['r:c1,k1', 'dual', true],
+    ['r:k1,c1', 'dual', true],
+    ['r:c1,k1,d0', 'dual', true],
+    ['r:c2,k1', 'dual', true],
     ['minis', 'minis', true],
     ['quad', 'quad', true],
     ['quad-minis', 'quad-minis', true],
@@ -246,8 +246,8 @@ test('Direction A Batch 6: crab-only default, legacy crab+cat silent migration, 
     ['r:c0', 'off', true],
     ['r:c0,k0,d0,w0', 'off', true],
     ['', 'off', false],
-    ['r:cccc', 'r:c1', false],
-    ['invalid', 'r:c1', false],
+    ['r:cccc', 'dual', false],
+    ['invalid', 'dual', false],
   ]) {
     assert.equal(cdp.validateConfigEntry('mascot', raw), strictValid, `cdp validator parity for "${raw}"`);
     assert.equal(rig.isValidMascotValue(raw), strictValid, `rig validator parity for "${raw}"`);
@@ -257,6 +257,9 @@ test('Direction A Batch 6: crab-only default, legacy crab+cat silent migration, 
     assert.equal(cdp.reconcileConfigAliases({ mascot: raw }).mascot, expected, `cdp reconcile mismatch for "${raw}"`);
     assert.equal(rig.normalizeMascotValue(raw), expected, `rig normalize mismatch for "${raw}"`);
   }
+  assert.equal(rig.normalizeMascotValue(null), 'dual', 'null must fall back to dual');
+  assert.equal(rig.normalizeMascotValue(undefined), 'dual', 'undefined must fall back to dual');
+  assert.equal(rig.normalizeMascotValue(false), 'off', 'false must normalize to off');
 
   // 3. Ch1 main bundle < 450,000 B and contains zero cat sprite assets
   const ch1 = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG, { bundleCachePath: '' });
@@ -266,13 +269,13 @@ test('Direction A Batch 6: crab-only default, legacy crab+cat silent migration, 
   assert.equal(ch1.includes('CAT_PARTS'), false, 'Ch1 must not bundle CAT_PARTS');
   assert.equal(ch1.includes('Gemini Cat'), false, 'Ch1 must not bundle Gemini Cat');
 
-  // 4. End-to-end VM runtime: legacy/malformed localStorage values migrate identically to cdp/rig
+  // 4. End-to-end VM runtime: legacy/malformed localStorage values normalize identically to cdp/rig
   for (const [savedRaw, expectedCfg, expectedActors] of [
-    ['crab', 'r:c1', 1],
-    ['dual', 'r:c1', 1],
-    ['r:c1,k1', 'r:c1', 1],
-    ['r:c1,k1,d0', 'r:c1', 1],
-    ['r:cccc', 'r:c1', 1],
+    ['crab', 'dual', 2],
+    ['dual', 'dual', 2],
+    ['r:c1,k1', 'dual', 2],
+    ['r:c1,k1,d0', 'dual', 2],
+    ['r:cccc', 'dual', 2],
     ['r:c0', 'off', 0],
     ['', 'off', 0],
   ]) {
@@ -286,9 +289,12 @@ test('Direction A Batch 6: crab-only default, legacy crab+cat silent migration, 
       assert.equal(persisted.mascot, expectedCfg, `localStorage must silently persist "${expectedCfg}" for "${savedRaw}"`);
       const actors = h.card.querySelectorAll('.ag-v2-mascot-actor');
       assert.equal(actors.length, expectedActors, `mounted actor count mismatch for "${savedRaw}"`);
-      if (expectedActors === 1) {
-        assert.equal(actors[0].getAttribute('data-mascot-id'), 'clawd', 'sole mounted actor must be clawd');
-        assert.equal(h.card.querySelector('[data-mascot-id="cat"]'), null, 'cat actor must never mount');
+      if (expectedActors === 2) {
+        assert.deepEqual(
+          actors.map((a) => a.getAttribute('data-mascot-id')),
+          ['cat', 'clawd'],
+          'dual must mount both cat and clawd'
+        );
       } else {
         assert.equal(h.doc.documentElement.hasAttribute('data-ag-cs-has-crab'), false, `"${savedRaw}" -> off must not stamp data-ag-cs-has-crab`);
       }
@@ -298,7 +304,7 @@ test('Direction A Batch 6: crab-only default, legacy crab+cat silent migration, 
     }
   }
 
-  // 4b. B1 upgrade regression: user who explicitly saved mascot:'off' under main@191aba2 (lastFileConfig.mascot='crab') must stay 'off' after upgrading to r:c1 default and across reloads
+  // 4b. B1 upgrade regression: user who explicitly saved mascot:'off' under main@191aba2 (lastFileConfig.mascot='crab') must stay 'off' after upgrading to dual default and across reloads
   {
     const legacyFileSnap = { ...cdp.DEFAULT_CONFIG, mascot: 'crab' };
     const sharedStorage = {
@@ -323,8 +329,185 @@ test('Direction A Batch 6: crab-only default, legacy crab+cat silent migration, 
     }
   }
 
-  // 5. Settings UI exposes strictly 2 options: Crab ('r:c1') / Off ('off'), zero cat/dual/quad/stage controls
-  assert.deepEqual([...settingsPanel.PRISM_SETTINGS_SCHEMA.mascot.allowed], ['r:c1', 'off']);
+  // 4c. One-time migration (ag-prism:mascotDuoRestored) & Batch 6 upgrade preservation
+  // (a) lastFileConfig='r:c1', file='crab', local='off', no flag -> stays 'off' across reloads
+  {
+    const b6FileSnap = { ...cdp.DEFAULT_CONFIG, mascot: 'r:c1' };
+    const incomingCrabFile = { ...cdp.DEFAULT_CONFIG, mascot: 'crab' };
+    const sharedStorage = {
+      'ag-prism:config': JSON.stringify({ mascot: 'off' }),
+      'ag-prism:lastFileConfig': JSON.stringify(b6FileSnap),
+    };
+    for (let boot = 1; boot <= 2; boot++) {
+      const h = createVmDomHarness(sharedStorage);
+      try {
+        vm.runInNewContext(cdp.buildInjectExpression(incomingCrabFile, { bundleCachePath: '' }), h.sandbox);
+        vm.runInNewContext(cdp.buildMascotChannelExpression(incomingCrabFile), h.sandbox);
+        assert.equal(h.sandbox.__agPrism.getState().cfg.mascot, 'off', `4c(a) boot #${boot}: Batch 6 lastFileConfig='r:c1' + file='crab' must keep local 'off'`);
+        assert.equal(h.card.querySelectorAll('.ag-v2-mascot-actor').length, 0, `4c(a) boot #${boot}: must mount 0 actors`);
+        for (const [k, v] of h.store.entries()) sharedStorage[k] = v;
+        h.sandbox.__agPrism.destroy();
+      } finally {
+        h.cleanup();
+      }
+    }
+  }
+  // (b) lastFileConfig='r:c1', file='crab', local='r:c1', no flag -> migrates ONCE to 'dual', sets ag-prism:mascotDuoRestored='1', then user choosing 'r:c1' persists without re-migrating
+  {
+    const b6FileSnap = { ...cdp.DEFAULT_CONFIG, mascot: 'r:c1' };
+    const incomingCrabFile = { ...cdp.DEFAULT_CONFIG, mascot: 'crab' };
+    const sharedStorage = {
+      'ag-prism:config': JSON.stringify({ mascot: 'r:c1' }),
+      'ag-prism:lastFileConfig': JSON.stringify(b6FileSnap),
+    };
+    const h1 = createVmDomHarness(sharedStorage);
+    try {
+      vm.runInNewContext(cdp.buildInjectExpression(incomingCrabFile, { bundleCachePath: '' }), h1.sandbox);
+      vm.runInNewContext(cdp.buildMascotChannelExpression(incomingCrabFile), h1.sandbox);
+      assert.equal(h1.sandbox.__agPrism.getState().cfg.mascot, 'dual', '4c(b) boot #1: local r:c1 without flag must migrate to dual');
+      assert.equal(h1.store.get('ag-prism:mascotDuoRestored'), '1', '4c(b) boot #1: must stamp ag-prism:mascotDuoRestored=1');
+      assert.equal(JSON.parse(h1.store.get('ag-prism:config')).mascot, 'dual', '4c(b) boot #1: persisted config must become dual');
+      assert.deepEqual(
+        h1.card.querySelectorAll('.ag-v2-mascot-actor').map((a) => a.getAttribute('data-mascot-id')),
+        ['cat', 'clawd'],
+        '4c(b) boot #1: migrated dual must mount cat + clawd'
+      );
+      // User explicitly picks crab-only 'r:c1' in Settings
+      h1.sandbox.__agPrism.saveSettingsBatch({ mascot: 'r:c1' });
+      for (const [k, v] of h1.store.entries()) sharedStorage[k] = v;
+      h1.sandbox.__agPrism.destroy();
+    } finally {
+      h1.cleanup();
+    }
+    const h2 = createVmDomHarness(sharedStorage);
+    try {
+      vm.runInNewContext(cdp.buildInjectExpression(incomingCrabFile, { bundleCachePath: '' }), h2.sandbox);
+      vm.runInNewContext(cdp.buildMascotChannelExpression(incomingCrabFile), h2.sandbox);
+      assert.equal(h2.sandbox.__agPrism.getState().cfg.mascot, 'r:c1', '4c(b) boot #2: explicit user r:c1 after migration must NOT re-migrate');
+      assert.deepEqual(
+        h2.card.querySelectorAll('.ag-v2-mascot-actor').map((a) => a.getAttribute('data-mascot-id')),
+        ['clawd'],
+        '4c(b) boot #2: r:c1 must mount strictly clawd'
+      );
+      h2.sandbox.__agPrism.destroy();
+    } finally {
+      h2.cleanup();
+    }
+  }
+  // (c) With ag-prism:mascotDuoRestored='1', lastFileConfig='r:c1', file='crab', local='r:c1' -> stays 'r:c1' (no migration)
+  {
+    const b6FileSnap = { ...cdp.DEFAULT_CONFIG, mascot: 'r:c1' };
+    const incomingCrabFile = { ...cdp.DEFAULT_CONFIG, mascot: 'crab' };
+    const h = createVmDomHarness({
+      'ag-prism:config': JSON.stringify({ mascot: 'r:c1' }),
+      'ag-prism:lastFileConfig': JSON.stringify(b6FileSnap),
+      'ag-prism:mascotDuoRestored': '1',
+    });
+    try {
+      vm.runInNewContext(cdp.buildInjectExpression(incomingCrabFile, { bundleCachePath: '' }), h.sandbox);
+      vm.runInNewContext(cdp.buildMascotChannelExpression(incomingCrabFile), h.sandbox);
+      assert.equal(h.sandbox.__agPrism.getState().cfg.mascot, 'r:c1', '4c(c): flagged local r:c1 must NOT migrate');
+      assert.deepEqual(
+        h.card.querySelectorAll('.ag-v2-mascot-actor').map((a) => a.getAttribute('data-mascot-id')),
+        ['clawd'],
+        '4c(c): flagged r:c1 must mount strictly clawd'
+      );
+      h.sandbox.__agPrism.destroy();
+    } finally {
+      h.cleanup();
+    }
+  }
+  // (d) Pure one-time migration without lastFileConfig: 'r:c1' migrates once, 'off'/'minis' untouched; post-upgrade config.json edit to 'r:c1' or 'off' still wins
+  {
+    const hMinis = createVmDomHarness({ 'ag-prism:config': JSON.stringify({ mascot: 'minis' }) });
+    try {
+      vm.runInNewContext(cdp.buildInjectExpression(cdp.DEFAULT_CONFIG, { bundleCachePath: '' }), hMinis.sandbox);
+      assert.equal(hMinis.sandbox.__agPrism.getState().cfg.mascot, 'minis', '4c(d): non-r:c1 value minis must remain untouched');
+      hMinis.sandbox.__agPrism.destroy();
+    } finally {
+      hMinis.cleanup();
+    }
+    const hFileEdit = createVmDomHarness({
+      'ag-prism:config': JSON.stringify({ mascot: 'dual' }),
+      'ag-prism:lastFileConfig': JSON.stringify({ ...cdp.DEFAULT_CONFIG, mascot: 'dual' }),
+      'ag-prism:mascotDuoRestored': '1',
+    });
+    try {
+      const editedFileCfg = { ...cdp.DEFAULT_CONFIG, mascot: 'r:c1' };
+      vm.runInNewContext(cdp.buildInjectExpression(editedFileCfg, { bundleCachePath: '' }), hFileEdit.sandbox);
+      assert.equal(hFileEdit.sandbox.__agPrism.getState().cfg.mascot, 'r:c1', '4c(d): post-upgrade genuine config.json edit to r:c1 must take effect');
+      hFileEdit.sandbox.__agPrism.destroy();
+    } finally {
+      hFileEdit.cleanup();
+    }
+  }
+
+  // 4d. Narrow-width unit check on dual-mascot-rig: cat hides below 380px while clawd stays, hysteresis holds at 388px, cat returns at >= 396px
+  {
+    let roCb = null;
+    const prevRO = globalThis.ResizeObserver;
+    const rafQueue = [];
+    globalThis.ResizeObserver = class {
+      constructor(cb) { roCb = cb; }
+      observe() {}
+      disconnect() {}
+    };
+    const hNarrow = createVmDomHarness();
+    hNarrow.sandbox.requestAnimationFrame = (cb) => { rafQueue.push(cb); return rafQueue.length; };
+    const hostEl = hNarrow.doc.createElement('div');
+    let curW = 520;
+    delete hostEl.clientWidth;
+    Object.setPrototypeOf(hostEl, { get clientWidth() { return curW; } });
+    hNarrow.card.appendChild(hostEl);
+    try {
+      const stageApi = rig.mountDualMascotStage(hostEl, { mascot: 'dual', camp: 'gemini', reducedMotion: true });
+      const findActor = (id) => hostEl.querySelector(`[data-mascot-id="${id}"]`);
+      const snapWide = stageApi.getLayoutSnapshot();
+      assert.equal(snapWide.mascot, 'dual');
+      assert.equal(snapWide.narrowCatHidden, false);
+      assert.equal(findActor('cat').hasAttribute('data-ag-mascot-narrow-hide'), false);
+      assert.equal(findActor('clawd').hasAttribute('data-ag-mascot-narrow-hide'), false);
+
+      // Shrink to 340px (< 380px): cat hides, clawd moves into rightmost slot clear of scroll-to-bottom button (340/2 + 14 = 184)
+      curW = 340;
+      roCb([{ contentRect: { width: 340 } }]);
+      while (rafQueue.length) rafQueue.shift()();
+      const snapNarrow = stageApi.getLayoutSnapshot();
+      assert.equal(snapNarrow.narrowCatHidden, true, 'stage < 380px must hide cat');
+      assert.equal(findActor('cat').getAttribute('data-ag-mascot-narrow-hide'), '1');
+      assert.equal(findActor('cat').style.display, 'none');
+      assert.equal(findActor('clawd').hasAttribute('data-ag-mascot-narrow-hide'), false);
+      assert.ok(snapNarrow.actors.find((a) => a.id === 'clawd').x > 340 / 2 + 14, 'clawd must stay strictly right of centered scroll-to-bottom button');
+
+      // Hysteresis band (388px < 396px): cat stays hidden
+      curW = 388;
+      roCb([{ contentRect: { width: 388 } }]);
+      while (rafQueue.length) rafQueue.shift()();
+      assert.equal(stageApi.getLayoutSnapshot().narrowCatHidden, true, '388px inside hysteresis band must keep cat hidden');
+
+      // Widen to 420px (>= 396px): cat returns visible, both strictly right of centered scroll-to-bottom button (420/2 + 14 = 224)
+      curW = 420;
+      roCb([{ contentRect: { width: 420 } }]);
+      while (rafQueue.length) rafQueue.shift()();
+      const snapRestored = stageApi.getLayoutSnapshot();
+      assert.equal(snapRestored.narrowCatHidden, false, 'stage >= 396px must restore cat');
+      assert.equal(findActor('cat').hasAttribute('data-ag-mascot-narrow-hide'), false);
+      assert.equal(findActor('cat').style.display, '');
+      for (const a of snapRestored.actors) {
+        assert.ok(a.x > 420 / 2 + 14, `restored ${a.id} (x=${a.x}) must stay clear of centered scroll-to-bottom button (224)`);
+      }
+      stageApi.dispose();
+    } finally {
+      globalThis.ResizeObserver = prevRO;
+      hNarrow.cleanup();
+    }
+  }
+
+  // 5. Settings UI exposes strictly 3 options: Crab + Cat ('dual') / Crab only ('r:c1') / Off ('off'), zero quad/minis/stage controls
+  assert.deepEqual([...settingsPanel.PRISM_SETTINGS_SCHEMA.mascot.allowed], ['dual', 'r:c1', 'off']);
+  assert.equal(settingsPanel.SCENE_PRESETS.ultra.mascot, 'dual', 'ultra preset mascot must be dual');
+  assert.equal(settingsPanel.SCENE_PRESETS.focus.mascot, 'off', 'focus preset mascot must remain off');
+  assert.equal(settingsPanel.SCENE_PRESETS.eco.mascot, 'off', 'eco preset mascot must remain off');
   const h = createVmDomHarness();
   const prevDoc = globalThis.document;
   globalThis.document = h.doc;
@@ -343,7 +526,7 @@ test('Direction A Batch 6: crab-only default, legacy crab+cat silent migration, 
     h.doc.body.appendChild(dlg);
 
     const state = { ...settingsPanel.getDefaultSettingsPatch() };
-    assert.equal(state.mascot, 'r:c1');
+    assert.equal(state.mascot, 'dual');
     settingsPanel.mountOrSyncSettingsSection({
       version: '1.0.8',
       lazyFold: false,
@@ -359,8 +542,12 @@ test('Direction A Batch 6: crab-only default, legacy crab+cat silent migration, 
     const row = panel.querySelector('[data-ag-cs-row="mascot"]');
     assert.ok(row, 'mascot row must render in Settings panel');
     const btns = row.querySelectorAll('button[data-ag-cs-key="mascot"]');
-    assert.equal(btns.length, 2, 'mascot row must show strictly 2 buttons (螃蟹 / 关闭)');
-    assert.deepEqual(btns.map((b) => b.getAttribute('data-ag-cs-val')), ['"r:c1"', '"off"']);
+    assert.equal(btns.length, 3, 'mascot row must show strictly 3 buttons (螃蟹+猫 / 只螃蟹 / 关闭)');
+    assert.deepEqual(btns.map((b) => b.getAttribute('data-ag-cs-val')), ['"dual"', '"r:c1"', '"off"']);
+    assert.deepEqual(btns.map((b) => b.textContent), ['螃蟹+猫', '只螃蟹', '关闭']);
+    assert.equal(locales.getUiStrings('en').optMascotDual, 'Crab + Cat');
+    assert.equal(locales.getUiStrings('en').optMascotCrab, 'Crab only');
+    assert.equal(locales.getUiStrings('en').optMascotOff, 'Off');
     assert.equal(row.querySelector('[data-ag-mascot-roster]'), null, 'multi-pet roster controls must not render');
     assert.equal(row.querySelector('[data-ag-mascot-stage-open]'), null, 'Casting Stage button must not render');
   } finally {
@@ -538,9 +725,11 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
             actorIds: actors.map((a) => a.getAttribute('data-mascot-id')),
             stageRect: r(stage),
             actorRect: r(actors[0]),
+            actorRects: actors.map((a) => ({ id: a.getAttribute('data-mascot-id'), ...r(a) })),
             cardRect: r(card),
             editableRect: r(editable),
             footerRect: r(footer),
+            permRect: r(document.querySelector('[data-testid="permissions-selector-trigger"]')),
             sbRect: r(sb),
             lastMsgRect: r(lastMsg),
             lastMsgFlexBottom,
@@ -557,20 +746,25 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
           };
         })()`);
 
-        assert.equal(darkRes.cfgMascot, 'r:c1', 'default desktop config must be r:c1');
-        assert.deepEqual(darkRes.actorIds, ['clawd'], 'default desktop must mount strictly clawd (no cat)');
-        // Crab sits flush on top outer edge of composer card (0 overlap with composer input/footer)
-        assert.ok(darkRes.stageRect.bottom <= darkRes.cardRect.top + 1, `crab stage bottom (${darkRes.stageRect.bottom}) must stay <= card top (${darkRes.cardRect.top})`);
-        assert.ok(darkRes.actorRect.bottom <= darkRes.cardRect.top + 1, `crab actor bottom (${darkRes.actorRect.bottom}) must stay <= card top (${darkRes.cardRect.top})`);
-        assert.ok(darkRes.actorRect.bottom <= darkRes.editableRect.top, 'crab must not cover composer editable text');
-        assert.ok(darkRes.actorRect.bottom <= darkRes.footerRect.top, 'crab must not cover composer footer');
-        // Scrolled to bottom: last line sits cleanly above crab (both block & column-flex viewport)
-        assert.ok(darkRes.lastMsgRect.bottom <= darkRes.stageRect.top + 0.5, `last message bottom (${darkRes.lastMsgRect.bottom}) must be <= crab stage top (${darkRes.stageRect.top})`);
-        assert.ok(darkRes.lastMsgRect.bottom <= darkRes.actorRect.top + 0.5, `last message bottom (${darkRes.lastMsgRect.bottom}) must be <= crab actor top (${darkRes.actorRect.top})`);
-        assert.ok(darkRes.lastMsgFlexBottom <= darkRes.stageRect.top + 0.5, `column-flex last message bottom (${darkRes.lastMsgFlexBottom}) must be <= crab stage top (${darkRes.stageRect.top})`);
-        assert.ok(parseFloat(darkRes.vpPaddingBottom) >= 44, `viewport padding-bottom (${darkRes.vpPaddingBottom}) must reserve crab height + 8px`);
+        assert.equal(darkRes.cfgMascot, 'dual', 'default desktop config must be dual');
+        assert.deepEqual(darkRes.actorIds, ['cat', 'clawd'], 'default desktop must mount both cat and clawd');
+        // Both mascots sit flush on top outer edge of composer card (0 overlap with composer input/footer/shield/scroll-bottom/prose)
+        assert.ok(darkRes.stageRect.bottom <= darkRes.cardRect.top + 1, `mascot stage bottom (${darkRes.stageRect.bottom}) must stay <= card top (${darkRes.cardRect.top})`);
+        for (const ar of darkRes.actorRects) {
+          assert.ok(ar.bottom <= darkRes.cardRect.top + 1, `${ar.id} bottom (${ar.bottom}) must stay <= card top (${darkRes.cardRect.top})`);
+          assert.ok(ar.bottom <= darkRes.editableRect.top, `${ar.id} must not cover composer editable text`);
+          assert.ok(ar.bottom <= darkRes.footerRect.top, `${ar.id} must not cover composer footer`);
+          assert.ok(ar.bottom <= darkRes.permRect.top, `${ar.id} must not cover permissions Turbo shield`);
+          assert.ok(darkRes.lastMsgRect.bottom <= ar.top + 0.5, `last message bottom (${darkRes.lastMsgRect.bottom}) must be <= ${ar.id} top (${ar.top})`);
+          assert.ok(darkRes.lastMsgFlexBottom <= ar.top + 0.5, `column-flex last message bottom (${darkRes.lastMsgFlexBottom}) must be <= ${ar.id} top (${ar.top})`);
+          assert.ok(darkRes.sbRect.right < ar.left, `scroll-to-bottom right (${darkRes.sbRect.right}) must not overlap ${ar.id} left (${ar.left})`);
+        }
+        // Scrolled to bottom: last line sits cleanly above stage too (both block & column-flex viewport)
+        assert.ok(darkRes.lastMsgRect.bottom <= darkRes.stageRect.top + 0.5, `last message bottom (${darkRes.lastMsgRect.bottom}) must be <= stage top (${darkRes.stageRect.top})`);
+        assert.ok(darkRes.lastMsgFlexBottom <= darkRes.stageRect.top + 0.5, `column-flex last message bottom (${darkRes.lastMsgFlexBottom}) must be <= stage top (${darkRes.stageRect.top})`);
+        assert.ok(parseFloat(darkRes.vpPaddingBottom) >= 47, `viewport padding-bottom (${darkRes.vpPaddingBottom}) must reserve tallest mascot (cat 47px) + 8px`);
         assert.equal(darkRes.vpPaddingBottom, darkRes.vpScrollPaddingBottom, 'scroll-padding-bottom must match padding-bottom');
-        // Scroll-to-Bottom button: 28x28, Direction A styling, centered above composer, inside reserved zone, zero overlap with prose & crab
+        // Scroll-to-Bottom button: 28x28, Direction A styling, centered above composer, inside reserved zone, zero overlap with prose & mascots
         assert.equal(darkRes.sbWidth, '28px');
         assert.equal(darkRes.sbHeight, '28px');
         assert.equal(darkRes.sbBorderWidth, '1px');
@@ -581,17 +775,19 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
         assert.ok(Math.abs(sbCenterX - cardCenterX) <= 2, `scroll-to-bottom button center (${sbCenterX}) must align with composer center (${cardCenterX})`);
         assert.ok(darkRes.sbRect.bottom <= darkRes.cardRect.top - 6, `scroll-to-bottom bottom (${darkRes.sbRect.bottom}) must sit above composer card (${darkRes.cardRect.top})`);
         assert.ok(darkRes.lastMsgRect.bottom <= darkRes.sbRect.top + 0.5, `last message (${darkRes.lastMsgRect.bottom}) must not overlap scroll-to-bottom button (${darkRes.sbRect.top})`);
-        assert.ok(darkRes.sbRect.right < darkRes.actorRect.left, `scroll-to-bottom right (${darkRes.sbRect.right}) must not overlap crab left (${darkRes.actorRect.left})`);
+        assert.ok(darkRes.sbRect.right < darkRes.actorRect.left, `scroll-to-bottom right (${darkRes.sbRect.right}) must not overlap mascot left (${darkRes.actorRect.left})`);
 
-        // ── 2. B4 & B5: Effort Card, Context Card, Speed Card, Host Model Menu, L2 Submenu, Permissions Menu ──
+        // ── 2. B4 & B5: Effort Card, Context Card, Speed Card, Host Model Menu, L2 Submenu, Permissions Menu (BOTH actors yield) ──
         const overlayRes = await evalJson(send, `(async () => {
           const stage = document.querySelector('.ag-cs-crab.ag-cs-dual-stage');
-          const actor = stage.querySelector('.ag-v2-mascot-actor');
+          const actors = Array.from(stage.querySelectorAll('.ag-v2-mascot-actor'));
+          const actor = actors[0];
           const sb = document.querySelector('.agy-scroll-bottom');
           const readYield = () => ({
             stageZ: parseInt(getComputedStyle(stage).zIndex, 10),
             stagePe: getComputedStyle(stage).pointerEvents,
             actorPe: getComputedStyle(actor).pointerEvents,
+            allActorPes: actors.map((a) => getComputedStyle(a).pointerEvents),
             sbOp: getComputedStyle(sb).opacity,
             sbPe: getComputedStyle(sb).pointerEvents,
           });
@@ -700,34 +896,42 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
         assert.equal(overlayRes.openAttr, '1', 'html[data-ces-card-open="1"] must be set while Effort Card is open');
         assert.ok(overlayRes.effYield.stageZ < overlayRes.cardZ, `crab z-index (${overlayRes.effYield.stageZ}) must be strictly below Effort Card (${overlayRes.cardZ})`);
         assert.equal(overlayRes.effYield.actorPe, 'none', 'crab actor must yield pointer-events while Effort Card is open');
+        assert.deepEqual(overlayRes.effYield.allActorPes, ['none', 'none'], 'both dual actors must yield pointer-events while Effort Card is open');
         assert.equal(overlayRes.effYield.sbOp, '0', 'B5: scroll-to-bottom button must hide while Effort Card is open');
         assert.equal(overlayRes.effYield.sbPe, 'none', 'B5: scroll-to-bottom button must disable pointer-events while Effort Card is open');
         assert.equal(overlayRes.hitInsideCard, true, 'Effort Card must win hit-testing over crab when overlapping');
         assert.equal(overlayRes.afterEff.sbOp, '1', 'B5: scroll-to-bottom button must restore after Effort Card closes');
+        assert.deepEqual(overlayRes.afterEff.allActorPes, ['auto', 'auto'], 'both dual actors must restore pointer-events after Effort Card closes');
 
         assert.equal(overlayRes.ctxCardVis, true, 'Context card must open');
         assert.equal(overlayRes.ctxYield.stageZ, 8, 'B4: crab stage must drop to z-index 8 when Context Card opens');
         assert.equal(overlayRes.ctxYield.actorPe, 'none', 'B4: crab actor must yield pointer-events when Context Card opens');
+        assert.deepEqual(overlayRes.ctxYield.allActorPes, ['none', 'none'], 'both dual actors must yield pointer-events when Context Card opens');
         assert.equal(overlayRes.ctxYield.sbOp, '0', 'B5: scroll-to-bottom button must hide when Context Card opens');
         assert.equal(overlayRes.ctxYield.sbPe, 'none', 'B5: scroll-to-bottom button must disable pointer-events when Context Card opens');
 
         assert.equal(overlayRes.spdCardVis, true, 'Speed card must open');
         assert.equal(overlayRes.spdYield.stageZ, 8, 'B4: crab stage must drop to z-index 8 when Speed Card opens');
         assert.equal(overlayRes.spdYield.actorPe, 'none', 'B4: crab actor must yield pointer-events when Speed Card opens');
+        assert.deepEqual(overlayRes.spdYield.allActorPes, ['none', 'none'], 'both dual actors must yield pointer-events when Speed Card opens');
         assert.equal(overlayRes.spdYield.sbOp, '0', 'B5: scroll-to-bottom button must hide when Speed Card opens');
         assert.equal(overlayRes.spdYield.sbPe, 'none', 'B5: scroll-to-bottom button must disable pointer-events when Speed Card opens');
         assert.equal(overlayRes.afterPulse.sbOp, '1', 'B5: scroll-to-bottom button must restore after Speed Card closes');
         assert.equal(overlayRes.afterPulse.actorPe, 'auto', 'B4: crab actor must restore pointer-events after Speed Card closes');
+        assert.deepEqual(overlayRes.afterPulse.allActorPes, ['auto', 'auto'], 'both dual actors must restore pointer-events after Speed Card closes');
 
         assert.equal(overlayRes.mdlYield.stageZ, 8, 'B4: crab must yield when host model menu opens');
         assert.equal(overlayRes.mdlYield.actorPe, 'none', 'B4: crab actor must yield when host model menu opens');
+        assert.deepEqual(overlayRes.mdlYield.allActorPes, ['none', 'none'], 'both dual actors must yield when host model menu opens');
         assert.equal(overlayRes.mdlYield.sbOp, '0', 'B5: scroll-to-bottom button must hide when host model menu opens');
         assert.equal(overlayRes.l2Yield.stageZ, 8, 'B4: crab must yield when L2 model submenu opens');
         assert.equal(overlayRes.l2Yield.actorPe, 'none', 'B4: crab actor must yield when L2 model submenu opens');
+        assert.deepEqual(overlayRes.l2Yield.allActorPes, ['none', 'none'], 'both dual actors must yield when L2 model submenu opens');
         assert.equal(overlayRes.l2Yield.sbOp, '0', 'B5: scroll-to-bottom button must hide when L2 model submenu opens');
         assert.equal(overlayRes.afterMdl.sbOp, '1', 'B5: scroll-to-bottom button must restore after model menu closes');
         assert.ok(overlayRes.permYield.stageZ < overlayRes.permMenuZ, `crab z-index (${overlayRes.permYield.stageZ}) must stay below host permissions menu (${overlayRes.permMenuZ})`);
         assert.equal(overlayRes.permYield.actorPe, 'none', 'B4: crab actor must yield pointer-events when host permissions menu opens');
+        assert.deepEqual(overlayRes.permYield.allActorPes, ['none', 'none'], 'both dual actors must yield pointer-events when host permissions menu opens');
 
         // ── 3. B3, M1, M2, M3: Split pane (createElement, no innerHTML), mascot='off' with visible/hidden scroll button, and translate-only position recompute ──
         const splitAndOffRes = await evalJson(send, `(async () => {
@@ -819,8 +1023,8 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           const restoredDisp = getComputedStyle(sb).display;
 
-          // Restore crab
-          window.__agPrism.refreshConfig({ ...curCfg, mascot: 'r:c1' });
+          // Restore dual
+          window.__agPrism.refreshConfig({ ...curCfg, mascot: 'dual' });
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
           // 3d. M2: composer card moves via CSS transform (same width/height) -> geometry recomputes via throttled rAF
@@ -878,7 +1082,8 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
         assert.ok(splitAndOffRes.afterClr >= splitAndOffRes.beforeClr + 32, `M2: translating composer up 36px must increase --ag-crab-clearance (${splitAndOffRes.beforeClr} -> ${splitAndOffRes.afterClr})`);
         assert.ok(splitAndOffRes.translatedSbBottom <= splitAndOffRes.translatedCardTop - 6, `M2: scroll button (${splitAndOffRes.translatedSbBottom}) must stay above translated composer card (${splitAndOffRes.translatedCardTop})`);
 
-        // ── 4. Legacy crab+cat config migration & Light mode anti-occlusion ──
+        // ── 4. Legacy crab alias -> dual & Light mode anti-occlusion ──
+        await evalJson(send, `localStorage.clear()`);
         await waitReady(send, `${baseUrl}/?prism=1&theme=light&mascot=crab`, 1280, 820);
         const lightRes = await evalJson(send, `(async () => {
           const vp = document.querySelector('[data-testid="autoscroll-viewport"]');
@@ -892,19 +1097,28 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
           return {
             cfgMascot: window.__agPrism.getState().cfg.mascot,
             actorIds: actors.map((a) => a.getAttribute('data-mascot-id')),
+            actorRects: actors.map((a) => {
+              const b = a.getBoundingClientRect();
+              return { id: a.getAttribute('data-mascot-id'), left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+            }),
             lastBottom: lastMsg.getBoundingClientRect().bottom,
             stageTop: stage.getBoundingClientRect().top,
+            sbRect: { right: sb.getBoundingClientRect().right, top: sb.getBoundingClientRect().top },
             sbTop: sb.getBoundingClientRect().top,
             sbShadow: getComputedStyle(sb).boxShadow,
           };
         })()`);
-        assert.equal(lightRes.cfgMascot, 'r:c1', 'legacy mascot=crab must migrate to r:c1 in live Chromium');
-        assert.deepEqual(lightRes.actorIds, ['clawd'], 'legacy mascot=crab must mount strictly clawd');
-        assert.ok(lightRes.lastBottom <= lightRes.stageTop + 0.5, 'light mode last message must sit above crab');
+        assert.equal(lightRes.cfgMascot, 'dual', 'legacy mascot=crab must normalize to dual in live Chromium');
+        assert.deepEqual(lightRes.actorIds, ['cat', 'clawd'], 'legacy mascot=crab must mount both cat and clawd');
+        for (const ar of lightRes.actorRects) {
+          assert.ok(lightRes.lastBottom <= ar.top + 0.5, `light mode last message must sit above ${ar.id}`);
+          assert.ok(lightRes.sbRect.right < ar.left, `light mode scroll-to-bottom must not overlap ${ar.id}`);
+        }
+        assert.ok(lightRes.lastBottom <= lightRes.stageTop + 0.5, 'light mode last message must sit above stage');
         assert.ok(lightRes.lastBottom <= lightRes.sbTop + 0.5, 'light mode last message must sit above scroll-to-bottom button');
         assert.equal(lightRes.sbShadow, 'none', 'light mode scroll-to-bottom must stay Direction A flat (no heavy shadow)');
 
-        // ── 5. Narrow 480px & 360px: shield icon visible & clickable, model trigger clickable, zero occlusion ──
+        // ── 5. Narrow 480px & 360px: shield icon visible & clickable, model trigger clickable, zero occlusion, cat hides on narrow 360px & returns on widen ──
         for (const width of [480, 360]) {
           await waitReady(send, `${baseUrl}/?prism=1&theme=dark`, width, 820);
           const narrowRes = await evalJson(send, `(async () => {
@@ -929,7 +1143,9 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
             const permLabel = document.getElementById('ag-perm-trigger-label');
             const modelBtn = document.querySelector('[data-testid="model-selector-trigger"]');
             const stage = document.querySelector('.ag-cs-crab.ag-cs-dual-stage');
-            const actor = stage.querySelector('.ag-v2-mascot-actor');
+            const catEl = stage.querySelector('[data-mascot-id="cat"]');
+            const clawdEl = stage.querySelector('[data-mascot-id="clawd"]');
+            const visibleActors = Array.from(stage.querySelectorAll('.ag-v2-mascot-actor')).filter((a) => getComputedStyle(a).display !== 'none');
             const sb = document.querySelector('.agy-scroll-bottom');
             const turns = Array.from(vp.querySelectorAll('.ag-conv-column > *'));
             const lastMsg = turns[turns.length - 1];
@@ -950,6 +1166,7 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
             return {
               footerTier: footer.getAttribute('data-t') || '',
               footerW: footer.getBoundingClientRect().width,
+              stageW: stage.getBoundingClientRect().width,
               permRect,
               permOpacity: getComputedStyle(permBtn).opacity,
               shieldRect,
@@ -959,9 +1176,15 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
               permOpened,
               modelRect: r(modelBtn),
               sbRect: r(sb),
-              actorRect: r(actor),
+              actorRect: r(clawdEl),
+              visibleActorIds: visibleActors.map((a) => a.getAttribute('data-mascot-id')),
+              visibleActorRects: visibleActors.map((a) => ({ id: a.getAttribute('data-mascot-id'), ...r(a) })),
+              catDisplay: catEl ? getComputedStyle(catEl).display : 'missing',
+              catNarrowAttr: catEl ? catEl.getAttribute('data-ag-mascot-narrow-hide') : null,
+              clawdDisplay: clawdEl ? getComputedStyle(clawdEl).display : 'missing',
               stageRect: r(stage),
               lastMsgBottom: lastMsg.getBoundingClientRect().bottom,
+              vpPadBottom: parseFloat(getComputedStyle(vp).paddingBottom),
             };
           })()`);
 
@@ -974,9 +1197,57 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
           assert.equal(narrowRes.shieldHittable, true, `${width}px permissions shield button must pass elementFromPoint hit-test`);
           assert.equal(narrowRes.permOpened, true, `${width}px clicking permissions shield button must open permissions menu`);
           assert.ok(narrowRes.modelRect.width >= 44 && narrowRes.modelRect.height >= 24, `${width}px model button must preserve clickable minimum pill (${narrowRes.modelRect.width}x${narrowRes.modelRect.height})`);
-          assert.ok(narrowRes.lastMsgBottom <= narrowRes.stageRect.top + 0.5, `${width}px scrolled-to-bottom last message must stay above crab`);
-          assert.ok(narrowRes.sbRect.right < narrowRes.actorRect.left, `${width}px scroll-to-bottom button (${narrowRes.sbRect.right}) must not overlap crab (${narrowRes.actorRect.left})`);
+          assert.ok(narrowRes.lastMsgBottom <= narrowRes.stageRect.top + 0.5, `${width}px scrolled-to-bottom last message must stay above stage`);
+          assert.equal(narrowRes.clawdDisplay, 'block', `${width}px clawd must stay visible`);
+          if (width === 360) {
+            assert.equal(narrowRes.catDisplay, 'none', `360px narrow stage (${narrowRes.stageW}px < 380px) must hide cat`);
+            assert.equal(narrowRes.catNarrowAttr, '1', '360px hidden cat must stamp data-ag-mascot-narrow-hide="1"');
+            assert.deepEqual(narrowRes.visibleActorIds, ['clawd'], '360px narrow pane must leave strictly clawd visible');
+          } else {
+            assert.notEqual(narrowRes.catDisplay, 'none', `480px stage (${narrowRes.stageW}px >= 396px) must show cat`);
+            assert.deepEqual(narrowRes.visibleActorIds, ['cat', 'clawd'], '480px pane must keep both cat and clawd visible');
+          }
+          for (const ar of narrowRes.visibleActorRects) {
+            assert.ok(narrowRes.lastMsgBottom <= ar.top + 0.5, `${width}px last message (${narrowRes.lastMsgBottom}) must stay above ${ar.id} (${ar.top})`);
+            assert.ok(narrowRes.sbRect.right < ar.left, `${width}px scroll-to-bottom button (${narrowRes.sbRect.right}) must not overlap ${ar.id} (${ar.left})`);
+            assert.ok(ar.bottom <= narrowRes.permRect.top, `${width}px ${ar.id} must not overlap Turbo shield`);
+          }
         }
+
+        // 5b. Live widen from 360px back to 520px: cat returns automatically, both clear of scroll button & prose, and clearance expands for cat
+        await send('Emulation.setDeviceMetricsOverride', { width: 520, height: 820, deviceScaleFactor: 1, mobile: false });
+        const widenRes = await evalJson(send, `(async () => {
+          await new Promise((r) => setTimeout(r, 260));
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const vp = document.querySelector('[data-testid="autoscroll-viewport"]');
+          vp.scrollTop = vp.scrollHeight;
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const stage = document.querySelector('.ag-cs-crab.ag-cs-dual-stage');
+          const catEl = stage.querySelector('[data-mascot-id="cat"]');
+          const clawdEl = stage.querySelector('[data-mascot-id="clawd"]');
+          const sb = document.querySelector('.agy-scroll-bottom');
+          const turns = Array.from(vp.querySelectorAll('.ag-conv-column > *'));
+          const lastMsg = turns[turns.length - 1];
+          const r = (el) => {
+            const b = el.getBoundingClientRect();
+            return { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+          };
+          return {
+            stageW: stage.getBoundingClientRect().width,
+            catDisplay: getComputedStyle(catEl).display,
+            catNarrowAttr: catEl.getAttribute('data-ag-mascot-narrow-hide'),
+            catRect: r(catEl),
+            clawdRect: r(clawdEl),
+            sbRect: r(sb),
+            lastMsgBottom: lastMsg.getBoundingClientRect().bottom,
+            vpPadBottom: parseFloat(getComputedStyle(vp).paddingBottom),
+          };
+        })()`);
+        assert.notEqual(widenRes.catDisplay, 'none', `widening back to 520px (stage ${widenRes.stageW}px) must restore cat`);
+        assert.equal(widenRes.catNarrowAttr, null, 'restored cat must clear data-ag-mascot-narrow-hide');
+        assert.ok(widenRes.sbRect.right < widenRes.catRect.left && widenRes.sbRect.right < widenRes.clawdRect.left, 'restored cat & clawd must both stay clear of scroll-to-bottom button');
+        assert.ok(widenRes.lastMsgBottom <= widenRes.catRect.top + 0.5 && widenRes.lastMsgBottom <= widenRes.clawdRect.top + 0.5, 'restored cat & clawd must stay below scrolled-to-bottom prose');
+        assert.ok(widenRes.vpPadBottom >= 47, `restored dual clearance (${widenRes.vpPadBottom}px) must cover cat height`);
 
         // ── 6. Idle 0 rAF (plus single coalesced ResizeObserver update) ──
         await waitReady(send, `${baseUrl}/?prism=1&theme=dark`, 1280, 820);

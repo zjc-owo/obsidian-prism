@@ -110,8 +110,8 @@
   const MASCOT_SPECIES = Object.freeze(['c', 'k', 'd', 'w']);
   const MASCOT_PRESETS = Object.freeze({
     off: Object.freeze({ c: 0, k: 0, d: 0, w: 0, minis: false }),
-    crab: Object.freeze({ c: 1, k: 0, d: 0, w: 0, minis: false }),
-    dual: Object.freeze({ c: 1, k: 0, d: 0, w: 0, minis: false }),
+    crab: Object.freeze({ c: 1, k: 1, d: 0, w: 0, minis: false }),
+    dual: Object.freeze({ c: 1, k: 1, d: 0, w: 0, minis: false }),
     minis: Object.freeze({ c: 1, k: 1, d: 0, w: 0, minis: true }),
     quad: Object.freeze({ c: 1, k: 1, d: 1, w: 1, minis: false }),
     'quad-minis': Object.freeze({ c: 1, k: 1, d: 1, w: 1, minis: true }),
@@ -155,7 +155,7 @@
     const minis = Boolean(src.minis);
     const total = counts.c + counts.k + counts.d + counts.w;
     if (total === 0 && !minis) return 'off';
-    if (counts.c === 1 && counts.k === 1 && counts.d === 0 && counts.w === 0) return minis ? 'minis' : 'r:c1';
+    if (counts.c === 1 && counts.k === 1 && counts.d === 0 && counts.w === 0) return minis ? 'minis' : 'dual';
     if (counts.c === 1 && counts.k === 1 && counts.d === 1 && counts.w === 1) return minis ? 'quad-minis' : 'quad';
     const parts = [];
     for (const sp of MASCOT_SPECIES) {
@@ -170,7 +170,7 @@
     return spec ? encodeMascotSpec(spec) : null;
   }
 
-  function normalizeMascotValue(raw, fallback = 'r:c1') {
+  function normalizeMascotValue(raw, fallback = 'dual') {
     if (raw === false) return 'off';
     if (typeof raw === 'string') {
       const t = raw.trim();

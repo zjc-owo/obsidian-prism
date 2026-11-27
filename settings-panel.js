@@ -12,6 +12,7 @@
   const PRISM_STORAGE_KEYS = [
     'ag-prism:config',
     'ag-prism:lastFileConfig',
+    'ag-prism:mascotDuoRestored',
     'agClaudeStyle.settings.v3',
     'ag-claude-style:config',
     'ag-prism:trajRollup.v1',
@@ -165,7 +166,7 @@
     contextMenu: S_T,
     codeFont: mkSp(['default', 'jetbrains', 'cascadia', 'sfmono']),
     codeLigatures: S_F,
-    mascot: mkSp(['r:c1', 'off'], 'r:c1', { crab: 'r:c1', dual: 'r:c1' }),
+    mascot: mkSp(['dual', 'r:c1', 'off'], 'dual', { crab: 'dual' }),
     sidebarRestyle: S_T,
     sidebarCompact: S_F,
     sidebarNavFold: mkSp(['off', 'on']),
@@ -184,7 +185,7 @@
   });
 
   const SCENE_PRESETS = O.freeze({
-    ultra: O.freeze({ motionLevel: 'ultra', targetFps: '180', mascot: 'r:c1', sidebarCompact: false, smoothCaret: true }),
+    ultra: O.freeze({ motionLevel: 'ultra', targetFps: '180', mascot: 'dual', sidebarCompact: false, smoothCaret: true }),
     focus: O.freeze({ motionLevel: 'subtle', targetFps: '120', mascot: 'off', sidebarCompact: true, smoothCaret: true }),
     eco: O.freeze({ motionLevel: 'off', targetFps: '60', mascot: 'off', sidebarCompact: false, smoothCaret: false }),
   });
@@ -206,11 +207,14 @@
   const SHARED_MASCOT_CORE = G.__agCsI18nCore || (typeof require === 'function' ? (() => { try { return require('./i18n-core.js'); } catch { return null; } })() : null);
   const parseMascotSpec = (raw) => {
     if (SHARED_MASCOT_CORE && isFn(SHARED_MASCOT_CORE.parseMascotSpec)) return SHARED_MASCOT_CORE.parseMascotSpec(raw);
-    return raw === 'off' || raw === false ? { c: 0, k: 0, d: 0, w: 0, minis: false } : raw === 'r:c1' || raw === 'crab' || raw === 'dual' ? { c: 1, k: 0, d: 0, w: 0, minis: false } : null;
+    if (raw === 'off' || raw === false) return { c: 0, k: 0, d: 0, w: 0, minis: false };
+    if (raw === 'r:c1') return { c: 1, k: 0, d: 0, w: 0, minis: false };
+    return raw === 'dual' || raw === 'crab' ? { c: 1, k: 1, d: 0, w: 0, minis: false } : null;
   };
   const encodeMascotSpec = (spec) => {
     if (SHARED_MASCOT_CORE && isFn(SHARED_MASCOT_CORE.encodeMascotSpec)) return SHARED_MASCOT_CORE.encodeMascotSpec(spec);
-    return spec && Number(spec.c) > 0 ? 'r:c1' : 'off';
+    const c = spec && Number(spec.c) > 0 ? 1 : 0, k = spec && Number(spec.k) > 0 ? 1 : 0;
+    return c && k ? 'dual' : c ? 'r:c1' : 'off';
   };
 
   // ── 紧凑同源 16×10 像素精灵兜底引擎（当 mascot='off' 未注入 Ch10 时依然 100% 真实高清像素渲染）──
@@ -728,7 +732,7 @@
 
     // 构建底部 4 枚快捷预设胶囊（双宠经典 / 四宠同台 / 全员上场 / 全员休息）
     const STAGE_PRESETS = [
-      ['r:c1', 'optMascotCrab', 'Crab'],
+      ['dual', 'mascotStagePresetDual', 'Classic Dual'],
       ['quad', 'mascotStagePresetQuad', 'All Four'],
       ['quad-minis', 'optMascotQuadMinis', 'Quad + Crabs'],
       ['off', 'mascotStagePresetOff', 'All Resting'],
@@ -2436,7 +2440,8 @@
             RS('codeFont', [['default', U('optFontDefault')], ['jetbrains', 'JetBrains Mono'], ['cascadia', 'Cascadia Code'], ['sfmono', U('optFontSfmono', 'SF Mono')]]),
             RS('codeLigatures', onOff),
             RS('mascot', [
-              ['r:c1', U('optMascotCrab', 'Crab')],
+              ['dual', U('optMascotDual', 'Crab + Cat')],
+              ['r:c1', U('optMascotCrab', 'Crab only')],
               ['off', U('optMascotOff', U('offLabel', 'Off'))],
             ]),
             RS('sidebarRestyle', onOff, 'Sidebar'),

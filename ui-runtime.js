@@ -89,6 +89,7 @@
   const STORAGE_LEGACY_COLON_KEY = 'ag-claude-style:config';
   const STORAGE_LEGACY_V3_KEY = 'agClaudeStyle.settings.v3';
   const STORAGE_FILE_CFG_KEY = 'ag-prism:lastFileConfig';
+  const STORAGE_DUO_MIG_KEY = 'ag-prism:mascotDuoRestored';
   const STORAGE_USAGE_CACHE_KEY = 'ag-prism:trajRollup.v1';
   const SETTINGS_SEC_ID = 'ag-cs-settings-sec';
   const MODEL_PANEL_SEL = '[data-testid="model-selector-panel"], [data-ag-cs-model-submenu="1"], [data-ag-cs-orch-l2="1"], [data-testid="context-menu-submenu-popup"]';
@@ -128,8 +129,9 @@
   const pickOf = (v, s, d) => (s.split('|').includes(v) ? v : d);
   const normMascot = (v) => {
     const ic = i18nCore || W.__agCsI18nCore || GT.__agCsI18nCore;
-    if (ic && isFn(ic.normalizeMascotValue)) return ic.normalizeMascotValue(v, 'r:c1');
-    return v === 'off' || v === false || (typeof v === 'string' && !v.trim()) ? 'off' : 'r:c1';
+    if (ic && isFn(ic.normalizeMascotValue)) return ic.normalizeMascotValue(v, 'dual');
+    if (v === 'off' || v === false || (typeof v === 'string' && !v.trim())) return 'off';
+    return v === 'r:c1' ? 'r:c1' : 'dual';
   };
 
   const normalizeConfigShape = (rawCfg) => {
@@ -206,7 +208,7 @@
     return clean;
   };
 
-  const loadSettings = (base, explicitOverride = null) => {
+  const loadSettings = (base, explicitOverride = null, fromFile = false) => {
     try {
       const cleanBase = expandSettingAliases(stripRuntimeMetaKeys(base)), baseJson = SJ(cleanBase), g = (k) => LS.getItem(k), s = (k, v) => LS.setItem(k, v);
       const prevBaseRaw = g(STORAGE_FILE_CFG_KEY), prevBaseObj = safeParseJsonObj(prevBaseRaw);
@@ -214,16 +216,33 @@
       const savedV3 = safeParseJsonObj(g(STORAGE_LEGACY_V3_KEY)), savedLegacyColon = safeParseJsonObj(g(STORAGE_LEGACY_COLON_KEY)), savedPrism = safeParseJsonObj(g(STORAGE_PRISM_KEY));
       const mergedSaved = { ...(savedV3 || {}), ...(savedLegacyColon || {}), ...(savedPrism || {}) };
       let savedMutated = false;
+      let duoRestored = g(STORAGE_DUO_MIG_KEY) === '1';
       if (mergedSaved.mascot !== undefined) {
         const nm = normMascot(mergedSaved.mascot);
         if (nm !== mergedSaved.mascot) { mergedSaved.mascot = nm; savedMutated = true; }
       }
+      if (!duoRestored && mergedSaved.mascot === 'r:c1') {
+        mergedSaved.mascot = 'dual';
+        savedMutated = true;
+        duoRestored = true;
+        s(STORAGE_DUO_MIG_KEY, '1');
+      }
       if (cleanPrevBase) {
-        for (const [k, v] of O.entries(cleanBase)) if (SJ(cleanPrevBase[k]) !== SJ(v)) { O.assign(mergedSaved, expandSettingAliases({ [k]: v })); savedMutated = true; }
+        for (const [k, v] of O.entries(cleanBase)) {
+          if (SJ(cleanPrevBase[k]) === SJ(v)) continue;
+          if (k === 'mascot' && cleanPrevBase[k] === 'r:c1' && v === 'dual' && !fromFile) continue;
+          O.assign(mergedSaved, expandSettingAliases({ [k]: v }));
+          savedMutated = true;
+          if (k === 'mascot' && !duoRestored) { duoRestored = true; s(STORAGE_DUO_MIG_KEY, '1'); }
+        }
       }
       if (explicitOverride && typeof explicitOverride === 'object') {
         const cleanOverride = stripRuntimeMetaKeys(explicitOverride);
-        if (O.keys(cleanOverride).length) { O.assign(mergedSaved, expandSettingAliases(cleanOverride)); savedMutated = true; }
+        if (O.keys(cleanOverride).length) {
+          O.assign(mergedSaved, expandSettingAliases(cleanOverride));
+          savedMutated = true;
+          if ('mascot' in cleanOverride && !duoRestored) { duoRestored = true; s(STORAGE_DUO_MIG_KEY, '1'); }
+        }
       }
       if (!prevBaseRaw || prevBaseRaw !== baseJson) s(STORAGE_FILE_CFG_KEY, baseJson);
       if (savedMutated || (!savedPrism && (savedLegacyColon || savedV3))) { const ser = SJ(mergedSaved); s(STORAGE_PRISM_KEY, ser); s(STORAGE_LEGACY_V3_KEY, ser); }
@@ -302,6 +321,7 @@
       O.assign(saved, patch);
       const ser = SJ(saved);
       LS.setItem(STORAGE_PRISM_KEY, ser); LS.setItem(STORAGE_LEGACY_V3_KEY, ser); LS.removeItem?.(STORAGE_LEGACY_COLON_KEY);
+      if ('mascot' in patch) LS.setItem(STORAGE_DUO_MIG_KEY, '1');
       const lf = safeParseJsonObj(LS.getItem(STORAGE_FILE_CFG_KEY));
       if (lf) { O.assign(lf, patch); LS.setItem(STORAGE_FILE_CFG_KEY, SJ(lf)); }
     } catch {}
@@ -603,7 +623,14 @@
       const cR = rc(card), vR = rc(vp), sR = stage && stage[K_IC] !== false ? rc(stage) : null;
       if (cR?.height > 0 && vR?.height > 0) {
         const sH = sR?.height > 0 ? sR.height : 44;
-        const cTop = sR?.height > 0 ? Math.min(sR.top, cR.top - sH) : cR.top - sH;
+        let cTop = sR?.height > 0 ? Math.min(sR.top, cR.top - sH) : cR.top - sH;
+        if (stage && stage[K_IC] !== false) {
+          for (const actEl of qa(stage, '.ag-v2-mascot-actor')) {
+            if (actEl.hidden || ha(actEl, 'data-ag-mascot-narrow-hide')) continue;
+            const aR = rc(actEl);
+            if (aR && aR.height > 0 && aR.width > 0) cTop = Math.min(cTop, aR.top);
+          }
+        }
         const exp = Math.max(0, Math.ceil(vR.bottom - cTop));
         const priSb = cv && cv[K_IC] !== false ? qs(cv, S_SB) : null;
         const bOv = isScrollBtnVis(priSb) ? Math.max(0, Math.ceil(vR.bottom - (cR.top - 36))) : 0;
@@ -697,7 +724,7 @@
     const priIb = priCard ? cl(priCard, S_IB) : null, priSb = priCv ? qs(priCv, S_SB) : null;
     if (on) {
       for (const e of [priCv, vp, priIb, priCard?.[K_PE], priCard, msAnc, msRoot, priSb]) if (e && e[K_IC] !== false) want.add(e);
-      for (const e of [priCard, priCard?.[K_PE], priSb]) if (e && e[K_IC] !== false) wantStyle.add(e);
+      for (const e of [priCard, priCard?.[K_PE], priSb, msRoot]) if (e && e[K_IC] !== false) wantStyle.add(e);
     }
     for (const p of panes) {
       const pIb = cl(p.card, S_IB);
@@ -715,7 +742,7 @@
       try {
         crabStyleMO?.disconnect?.();
         if (!crabStyleMO) crabStyleMO = new W.MutationObserver(() => { if (!internalDomMutating) scheduleCrabGeometry(); });
-        for (const e of wantStyle) crabStyleMO.observe(e, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+        for (const e of wantStyle) crabStyleMO.observe(e, { attributes: true, attributeFilter: ['style', 'class', 'hidden', 'data-ag-narrow-cat-hidden'] });
         crabStyleTargets = wantStyle;
       } catch {}
     }
@@ -3275,7 +3302,7 @@
         currentBaseConfig = { ...currentBaseConfig, ...cleanNext };
         if (next.pollIntervalMs !== undefined) currentBaseConfig.pollIntervalMs = next.pollIntervalMs;
         if (next.binding !== undefined) currentBaseConfig.binding = next.binding;
-        cfg = loadSettings(currentBaseConfig, fromFile ? null : cleanNext);
+        cfg = loadSettings(currentBaseConfig, fromFile ? null : cleanNext, fromFile);
       } else {
         cfg = loadSettings(currentBaseConfig);
       }

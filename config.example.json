@@ -16,7 +16,7 @@
   "composer": "on",
   "placeholderStyle": "studio",
   "promptStyle": "studio",
-  "mascot": "r:c1",
+  "mascot": "dual",
   "logoInk": "accent",
   "sidebarRestyle": true,
   "sidebar": "on",

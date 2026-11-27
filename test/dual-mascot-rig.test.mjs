@@ -2174,24 +2174,24 @@ test('Custom mascot roster DSL: single-toggle 0/1 clamp, canonical folding, 3-wa
   // 1. Canonical folding, legacy multi-count 0/1 clamping & bidirectional consistency across rig, settings-panel, and cdp
   const foldCases = [
     ['off', 'off'],
-    ['crab', 'r:c1'],
-    ['dual', 'r:c1'],
+    ['crab', 'dual'],
+    ['dual', 'dual'],
     ['minis', 'minis'],
     ['quad', 'quad'],
     ['quad-minis', 'quad-minis'],
     ['r:c0', 'off'],
     ['r:c0,k0,d0,w0', 'off'],
-    ['r:c1,k1', 'r:c1'],
-    ['r:k1,c1', 'r:c1'],
+    ['r:c1,k1', 'dual'],
+    ['r:k1,c1', 'dual'],
     ['r:c1,k1+m', 'minis'],
     ['r:w1,d1,k1,c1', 'quad'],
     ['r:w1,d1,k1,c1+m', 'quad-minis'],
     ['r:w1,d1', 'r:d1,w1'],
-    ['r:c2,k1', 'r:c1'],
+    ['r:c2,k1', 'dual'],
     ['r:c2,k1+m', 'minis'],
     ['r:d2,w3', 'r:d1,w1'],
     ['r:+m', 'r:+m'],
-    ['r:c4,k2', 'r:c1'],
+    ['r:c4,k2', 'dual'],
     ['r:c4,k2+m', 'minis'],
     ['r:c2,k2,d1,w1+m', 'quad-minis'],
   ];
@@ -2323,13 +2323,13 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
   const sp = require('../settings-panel.js');
   const i18nLocales = require('../i18n-locales.js');
 
-  // 1. Strict 33 active schema keys (ambientIntensity retired in Batch 2) & 2 crab-only mascot presets
+  // 1. Strict 33 active schema keys (ambientIntensity retired in Batch 2) & 3 mascot presets (dual / crab only / off)
   assert.equal(Object.keys(sp.PRISM_SETTINGS_SCHEMA).length, 33, 'PRISM_SETTINGS_SCHEMA must remain strictly 33 keys');
-  assert.deepEqual([...sp.PRISM_SETTINGS_SCHEMA.mascot.allowed], ['r:c1', 'off']);
+  assert.deepEqual([...sp.PRISM_SETTINGS_SCHEMA.mascot.allowed], ['dual', 'r:c1', 'off']);
 
   // 2. 8-language coverage (including all stage keys), /4 cap copy, zero CJK in en/es/fr/de, and 0 new keys leaked into RUNTIME_UI_KEYS
   const newKeys = [
-    'optMascotCrab', 'optMascotMinis', 'optMascotQuad', 'optMascotQuadMinis', 'optMascotOff',
+    'optMascotDual', 'optMascotCrab', 'optMascotMinis', 'optMascotQuad', 'optMascotQuadMinis', 'optMascotOff',
     'mascotRosterTitle', 'mascotRosterCount', 'mascotRosterMinis',
     'mascotSpeciesCrab', 'mascotSpeciesCat', 'mascotSpeciesDragon', 'mascotSpeciesWhale',
     'mascotStageOpenBtn', 'mascotStageTitle', 'mascotStageBackBtn', 'mascotStageHint',
@@ -2407,8 +2407,8 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
     const mascotRow = panel.querySelector('[data-ag-cs-row="mascot"]');
     assert.ok(mascotRow, 'Mascot settings row must render');
     const presetBtns = mascotRow.querySelectorAll('button[data-ag-cs-key="mascot"]');
-    assert.equal(presetBtns.length, 2, 'Mascot row must present strictly 2 buttons (crab / off)');
-    assert.deepEqual(presetBtns.map((b) => b.getAttribute('data-ag-cs-val')), ['"r:c1"', '"off"']);
+    assert.equal(presetBtns.length, 3, 'Mascot row must present strictly 3 buttons (dual / crab only / off)');
+    assert.deepEqual(presetBtns.map((b) => b.getAttribute('data-ag-cs-val')), ['"dual"', '"r:c1"', '"off"']);
     assert.equal(mascotRow.querySelector('button[data-ag-mascot-stage-open="1"]'), null, 'Settings row must not expose multi-pet Casting Stage button');
 
     // Before opening stage: 0 CPU / 0 VRAM invariant
@@ -2476,11 +2476,11 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
     assert.equal(minisBtn.getAttribute('aria-pressed'), 'true');
     assert.equal(stageApi.getSlotStates()[4].cheering, true, 'Activating 5th mini-crab corner must trigger mini-crab cheer');
 
-    // Clicking stage bottom preset 'r:c1' syncs roster back to single crab
-    stagePreset('r:c1').click();
-    assert.equal(state.mascot, 'r:c1');
-    assert.equal(countEl.getAttribute('data-total'), '1');
-    assert.equal(stagePreset('r:c1').getAttribute('aria-pressed'), 'true');
+    // Clicking stage bottom preset 'dual' syncs roster back to classic dual (crab + cat)
+    stagePreset('dual').click();
+    assert.equal(state.mascot, 'dual');
+    assert.equal(countEl.getAttribute('data-total'), '2');
+    assert.equal(stagePreset('dual').getAttribute('aria-pressed'), 'true');
 
     // Clicking stage bottom preset 'quad-minis' restores all 4 + minis
     stagePreset('quad-minis').click();

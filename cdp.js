@@ -15,27 +15,37 @@ try {
     const s = raw.trim();
     if (!s) return null;
     if (s === 'off' || s === 'none' || s === '0' || s === 'r:0') return 'off';
-    if (s === 'crab' || s === 'dual' || s === 'minis' || s === 'quad' || s === 'quad-minis') return 'r:c1';
+    if (s === 'crab' || s === 'dual') return 'dual';
+    if (s === 'minis' || s === 'quad' || s === 'quad-minis') return s;
     if (!s.startsWith('r:')) return null;
     const body = s.slice(2);
     if (!body) return null;
-    let total = 0, saw = false;
+    const cnt = { c: 0, k: 0, d: 0, w: 0 };
+    let minis = false, rawTotal = 0;
     for (const part of body.split(',')) {
-      if (part === 'm' || part === '+m') { saw = true; continue; }
-      const m = /^([ckdw])(\d+)$/.exec(part);
+      const m = /^([ckdw])(\d+)(\+m)?$/.exec(part);
+      if (part === '+m') { minis = true; continue; }
       if (!m) return null;
       const n = parseInt(m[2], 10);
       if (!Number.isFinite(n) || n < 0 || n > 4) return null;
-      total += n; saw = true;
+      cnt[m[1]] = n > 0 ? 1 : 0;
+      rawTotal += n;
+      if (m[3]) minis = true;
     }
-    return saw ? (total > 0 ? 'r:c1' : 'off') : null;
+    if (rawTotal > 6) return null;
+    const tot = cnt.c + cnt.k + cnt.d + cnt.w;
+    if (tot === 0 && !minis) return 'off';
+    if (cnt.c && cnt.k && !cnt.d && !cnt.w) return minis ? 'minis' : 'dual';
+    if (cnt.c && cnt.k && cnt.d && cnt.w) return minis ? 'quad-minis' : 'quad';
+    const ps = ['c', 'k', 'd', 'w'].filter((sp) => cnt[sp]).map((sp) => sp + '1');
+    return 'r:' + ps.join(',') + (minis ? '+m' : '');
   };
   i18nCore = {
     parseMascotCanonical,
-    normalizeMascotValue(raw, fallback = 'r:c1') {
+    normalizeMascotValue(raw, fallback = 'dual') {
       if (raw === false || (typeof raw === 'string' && !raw.trim())) return 'off';
       const parsed = parseMascotCanonical(raw);
-      return parsed !== null ? parsed : (fallback === 'off' ? 'off' : 'r:c1');
+      return parsed !== null ? parsed : (fallback === 'off' ? 'off' : 'dual');
     },
   };
 }
@@ -82,7 +92,7 @@ const DEFAULT_CONFIG = {
   composer: 'on',
   placeholderStyle: 'studio',
   promptStyle: 'studio',
-  mascot: 'r:c1',
+  mascot: 'dual',
   logoInk: 'accent',
   sidebarRestyle: true,
   sidebar: 'on',
@@ -124,7 +134,7 @@ const VALIDATORS = {
   composer: ['on', 'off'],
   placeholderStyle: ['studio', 'host'],
   promptStyle: ['studio', 'host'],
-  mascot: ['r:c1', 'off', 'crab', 'minis', 'quad', 'quad-minis', 'dual'],
+  mascot: ['dual', 'r:c1', 'off', 'crab', 'minis', 'quad', 'quad-minis'],
   logoInk: ['accent', 'foreground'],
   sidebarRestyle: 'boolean',
   sidebar: ['on', 'off'],
@@ -249,7 +259,7 @@ function reconcileConfigAliases(raw) {
     out.palette = 'warm';
   }
   if (has('mascot')) {
-    out.mascot = i18nCore.normalizeMascotValue(out.mascot, 'r:c1');
+    out.mascot = i18nCore.normalizeMascotValue(out.mascot, 'dual');
   }
   return out;
 }

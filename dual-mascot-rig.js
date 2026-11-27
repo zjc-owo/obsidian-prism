@@ -1239,8 +1239,8 @@
   const MASCOT_MAX_TOTAL = 4;
   const MASCOT_PRESET_MAP = {
     off: { c: 0, k: 0, d: 0, w: 0, minis: false },
-    crab: { c: 1, k: 0, d: 0, w: 0, minis: false },
-    dual: { c: 1, k: 0, d: 0, w: 0, minis: false },
+    crab: { c: 1, k: 1, d: 0, w: 0, minis: false },
+    dual: { c: 1, k: 1, d: 0, w: 0, minis: false },
     minis: { c: 1, k: 1, d: 0, w: 0, minis: true },
     quad: { c: 1, k: 1, d: 1, w: 1, minis: false },
     'quad-minis': { c: 1, k: 1, d: 1, w: 1, minis: true },
@@ -1292,7 +1292,7 @@
     const minis = Boolean(src.minis);
     const total = counts.c + counts.k + counts.d + counts.w;
     if (total === 0 && !minis) return 'off';
-    if (counts.c === 1 && counts.k === 1 && counts.d === 0 && counts.w === 0) return minis ? 'minis' : 'r:c1';
+    if (counts.c === 1 && counts.k === 1 && counts.d === 0 && counts.w === 0) return minis ? 'minis' : 'dual';
     if (counts.c === 1 && counts.k === 1 && counts.d === 1 && counts.w === 1) return minis ? 'quad-minis' : 'quad';
     const parts = [];
     for (const sp of MASCOT_SPECIES_ORDER) {
@@ -1301,7 +1301,7 @@
     return 'r:' + parts.join(',') + (minis ? '+m' : '');
   }
 
-  function normalizeMascotValue(raw, fallback = 'r:c1') {
+  function normalizeMascotValue(raw, fallback = 'dual') {
     if (SHARED_MASCOT_CORE && isFn(SHARED_MASCOT_CORE.normalizeMascotValue)) return SHARED_MASCOT_CORE.normalizeMascotValue(raw, fallback);
     if (raw === false) return 'off';
     if (typeof raw === 'string') {
@@ -1452,8 +1452,8 @@
     };
     const resolveInitialRoster = (opts) => {
       if (opts.mascot !== undefined) {
-        const canonical = normalizeMascotValue(opts.mascot, 'r:c1');
-        return parseMascotSpec(canonical) || { c: 1, k: 0, d: 0, w: 0, minis: false };
+        const canonical = normalizeMascotValue(opts.mascot, 'dual');
+        return parseMascotSpec(canonical) || { c: 1, k: 1, d: 0, w: 0, minis: false };
       }
       const q = !!opts.quadEnabled;
       return { c: 1, k: 1, d: q ? 1 : 0, w: q ? 1 : 0, minis: !!opts.miniPileEnabled };
@@ -1521,23 +1521,30 @@
     const normalizeCamp = (c) => (c === 'claude' || c === 'gemini' || c === 'gpt' || c === 'deepseek' ? c : 'gemini');
     let camp = normalizeCamp(options.camp);
     let quadEnabled = roster.d > 0 || roster.w > 0;
+    const NARROW_CAT_HIDE_W = 380;
+    const NARROW_CAT_SHOW_W = 396;
+    const A_NARROW_HIDE = 'data-ag-mascot-narrow-hide';
+    const A_HOST_NARROW = 'data-ag-narrow-cat-hidden';
+    let narrowCatHidden = false;
+    const isActorNarrowHidden = (a) => Boolean(narrowCatHidden && a?.kind === 'cat');
     const activeMainIds = () => activeIds;
     const activeMainActors = () => activeIds.map((id) => actors[id]).filter(Boolean);
+    const visibleMainActors = () => activeMainActors().filter((a) => !isActorNarrowHidden(a));
     const CAMP_TO_KIND = { claude: 'clawd', gemini: 'cat', gpt: 'dragon', deepseek: 'whale' };
     const campActors = (targetCamp = camp) => {
       const k = CAMP_TO_KIND[targetCamp] || 'cat';
-      return activeMainActors().filter((a) => a.kind === k);
+      return visibleMainActors().filter((a) => a.kind === k);
     };
     const workingActors = () => {
       const matched = campActors(camp);
       if (matched.length) return matched;
-      const all = activeMainActors();
+      const all = visibleMainActors();
       return all.length ? [all[0]] : [];
     };
     const isWorkingActor = (a) => Boolean(a && workingActors().includes(a));
     const leaderActor = () => workingActors()[0] || null;
     const partnerActor = () => {
-      const list = activeMainActors();
+      const list = visibleMainActors();
       if (!list.length) return null;
       const ws = workingActors();
       const nonWorker = list.find((a) => !ws.includes(a));
@@ -1961,30 +1968,76 @@
         }
       }
     };
+    const syncNarrowCatHide = (w, initial = false) => {
+      const canHide = Boolean(actors.cat && actors.clawd);
+      let next = false;
+      if (canHide && isFin(w) && w > 0) {
+        if (initial) next = w < NARROW_CAT_HIDE_W;
+        else next = narrowCatHidden ? w < NARROW_CAT_SHOW_W : w < NARROW_CAT_HIDE_W;
+      }
+      const changed = next !== narrowCatHidden;
+      narrowCatHidden = next;
+      const cat = actors.cat;
+      if (cat?.el) {
+        if (next) {
+          cat.el.setAttribute?.(A_NARROW_HIDE, '1');
+          cat.el.setAttribute?.('aria-hidden', 'true');
+          if (cat.el.style) cat.el.style.display = 'none';
+        } else {
+          cat.el.removeAttribute?.(A_NARROW_HIDE);
+          if (yieldMode !== 'peek') cat.el.removeAttribute?.('aria-hidden');
+          if (cat.el.style) cat.el.style.display = '';
+        }
+      }
+      if (hostEl) {
+        if (next) hostEl.setAttribute?.(A_HOST_NARROW, '1');
+        else hostEl.removeAttribute?.(A_HOST_NARROW);
+      }
+      if (changed && next && cat) {
+        if (cat.dragging && typeof dragReleaseHooks !== 'undefined') dragReleaseHooks.forEach((fn) => { try { fn(); } catch {} });
+        if (cat.stackedOn) { cat.stackedOn = null; cat.y = 0; }
+        for (const e of [...activeMainActors(), ...miniCrabs]) {
+          if (e && e.stackedOn === cat.id) { e.stackedOn = null; e.y = 0; }
+        }
+      }
+      return changed;
+    };
     const handleStageWidthResize = (prevW, nw) => {
       if (disposed || !isFin(nw) || nw <= 0 || nw === prevW) return;
       const now = nowMs(), nextMaxX = maxXFor(nw), mains = activeMainActors(), resizingNow = isStageResizing();
+      const narrowChanged = syncNarrowCatHide(nw, false);
       if (nw < prevW) {
         if (reboundTm) { clearTimeout(reboundTm); pendingTimers.delete(reboundTm); reboundTm = null; }
-        // 快路径：主角均远离右边界时 0 计算早退
-        if (!mains.some((a) => freeMain(a) && a.x >= nextMaxX - 96)) return;
+        // 快路径：主角均远离右边界且未触发窄屏藏猫时 0 计算早退
+        if (!narrowChanged && !mains.some((a) => freeMain(a) && a.x >= nextMaxX - 96)) return;
         const beforeX = mains.map((a) => (a ? a.x : 0));
         const order = mains.map((_, idx) => idx).sort((i, j) => beforeX[j] - beforeX[i]);
         let capX = nextMaxX;
         for (const i of order) {
           const a = mains[i];
           if (!freeMain(a)) continue;
+          if (isActorNarrowHidden(a)) {
+            if (a.x > nextMaxX) a.x = nextMaxX;
+            continue;
+          }
           if (a.x > capX) { a.x = capX; capX = max(8, capX - 1); }
           else capX = clamp(a.x - 1, 8, capX);
         }
+        if (narrowCatHidden && actors.clawd && freeMain(actors.clawd) && actors.clawd.x < nextMaxX) {
+          actors.clawd.x = nextMaxX;
+        }
         enforceGroundSeparation();
+        const maxBeforeX = beforeX.length ? max(...beforeX) : 0;
         for (let i = 0; i < mains.length; i++) {
           const a = mains[i];
           if (!freeMain(a)) continue;
-          if (a.x < beforeX[i] - 0.5 || a.x >= nextMaxX - 4) {
+          if (a.x < beforeX[i] - 0.5 || a.x >= nextMaxX - 4 || (narrowChanged && isActorNarrowHidden(a))) {
             if (a.sidePushOriginX == null) a.sidePushOriginX = beforeX[i];
             a.sideEdgeSnap = true;
-            a.sideEdgeOffset = max(0, nextMaxX - a.x);
+            a.sideEdgeOffset =
+              narrowCatHidden && a.kind === 'clawd' && maxBeforeX > beforeX[i] + 10
+                ? 56
+                : max(0, nextMaxX - a.x);
             a.sideEdgeDirectUntil = now + (resizingNow ? 220 : 180);
             syncTower(a, now);
           }
@@ -1993,8 +2046,14 @@
       }
       const prevMaxX = maxXFor(prevW);
       if (!mains.some((a) => freeMain(a) && a.sideEdgeSnap && a.sidePushOriginX != null)) {
+        if (narrowChanged && !narrowCatHidden) {
+          resetHomePositions(false);
+          for (const a of mains) if (freeMain(a)) syncTower(a, now);
+          if (actors.cat && !actors.cat.lastRender?.poseKey) renderAllFrames(now);
+          return;
+        }
         for (const a of mains) {
-          if (!freeMain(a) || a.sideEdgeSnap || a.x < prevMaxX - 18) continue;
+          if (!freeMain(a) || a.sideEdgeSnap || isActorNarrowHidden(a) || a.x < prevMaxX - 18) continue;
           const off = max(0, prevMaxX - a.x);
           const tx = clamp(nextMaxX - off, 8, nextMaxX);
           if (tx > a.x + 1) {
@@ -2017,8 +2076,16 @@
           syncTower(a, now);
           if (tx >= a.sidePushOriginX - 1) { a.sideEdgeSnap = false; a.sidePushOriginX = null; a.sideEdgeOffset = 0; }
         } else {
+          if (narrowChanged && !narrowCatHidden) {
+            a.x = tx;
+            syncTower(a, now);
+            if (tx >= a.sidePushOriginX - 1) { a.sideEdgeSnap = false; a.sidePushOriginX = null; a.sideEdgeOffset = 0; continue; }
+          }
           needReb = true;
         }
+      }
+      if (narrowChanged && !narrowCatHidden && actors.cat && !actors.cat.lastRender?.poseKey) {
+        renderAllFrames(now);
       }
       if (needReb) {
         scheduleRebound();
@@ -2207,6 +2274,7 @@
       const { minX, maxX } = stageBoundsX();
       const groundList = [];
       for (const e of allActiveEnts()) {
+        if (isActorNarrowHidden(e)) continue;
         if (e.stackedOn || e.dragging || e.ballisticActive) continue;
         if ((e.y || 0) < -3 || e.leap) continue;
         if (isMiniEnt(e) && e.act && (e.act.type === 'ride' || e.act.type === 'leap')) continue;
@@ -2248,13 +2316,17 @@
     };
 
     const getRestPositions = () => {
-      const mains = activeMainActors();
+      const mains = visibleMainActors();
       const n = mains.length;
       if (n === 0) return {};
       const w = readStageWidth();
       const safeRight = popoverRightWidth > 0 ? max(185, w - popoverRightWidth - 18) : w - 12;
       const leaderX = clampActorX(safeRight - 82);
-      if (n === 1) return { [mains[0].id]: leaderX };
+      if (n === 1) {
+        const pos = { [mains[0].id]: leaderX };
+        if (actors.cat && isActorNarrowHidden(actors.cat)) pos.cat = clampActorX(leaderX - 66);
+        return pos;
+      }
       if (n === 2 && roster.c === 1 && roster.k === 1 && !roster.d && !roster.w) {
         const partnerX = clampActorX(leaderX - 66);
         return camp === 'claude' ? { clawd: leaderX, cat: partnerX } : { cat: leaderX, clawd: partnerX };
@@ -2279,6 +2351,7 @@
         a.sideEdgeOffset = 0;
         a.sideEdgeDirectUntil = 0;
         const target = pos[id];
+        if (target === undefined) continue;
         if (animateWalk && !reducedMotion && abs(a.x - target) > 6 && a.y === 0) {
           a.overridePose = 'walk';
           a.overrideUntil = nowMs() + 380;
@@ -2290,6 +2363,7 @@
       enforceGroundSeparation();
     };
 
+    syncNarrowCatHide(hasMeasuredHostWidth ? cachedHostWidth : (isMockHostWidth ? (hostEl.clientWidth || 720) : 720), true);
     resetHomePositions(false);
 
     // ── 节拍序列：steps = [pose, ticks, sqW, sqH, lift] ───────────────────────
@@ -2819,7 +2893,7 @@
 
       for (const id of activeMainIds()) {
         const a = actors[id];
-        if (!a || !a.canvas) continue;
+        if (!a || !a.canvas || isActorNarrowHidden(a)) continue;
         let pose = resolvePoseFor(a, now);
         const st = seqStep(a);
 
@@ -3480,7 +3554,7 @@
 
     const runDuet = (name) => {
       const now = nowMs();
-      const mains = activeMainActors();
+      const mains = visibleMainActors();
       if (!mains.length) {
         if (miniPileEnabled) { crabsWave(); renderAllFrames(now); }
         return;
@@ -3511,7 +3585,7 @@
       }
       if (!stageBusy() && !reducedMotion && !dozing && !isHostSleeping() && !isWindowBlurred()) {
         const now = nowMs();
-        const mains = activeMainActors();
+        const mains = visibleMainActors();
         const allIdle = mains.every((a) => !a.overridePose || now >= a.overrideUntil);
         const crabBusy = miniCrabs.some((mc) => mc.act);
 
@@ -4363,6 +4437,7 @@
       quadEnabled = roster.d > 0 || roster.w > 0;
       miniPileEnabled = !!roster.minis;
       mascotSpec = encodeMascotSpec(roster);
+      syncNarrowCatHide(hasMeasuredHostWidth ? cachedHostWidth : (isMockHostWidth ? (hostEl.clientWidth || 720) : 720), true);
       syncMascotDragRootAttr();
       return domChanged;
     };
@@ -4549,7 +4624,7 @@
       }
       if (reducedMotion || dozing || now < duetUntil) return;
 
-      const mains = activeMainActors();
+      const mains = visibleMainActors();
       const freeG = (e) => !e.dragging && !e.ballisticActive && !e.stackedOn && !e.leap && e.y === 0;
       const isWalk = (a) => resolvePoseFor(a, now) === 'walk' && now < a.overrideUntil;
       for (let i = 0; i < mains.length; i++) {
@@ -5002,7 +5077,7 @@
       for (const a of activeMainActors()) {
         if (!a?.el) continue;
         a.el.setAttribute?.('tabindex', '-1');
-        if (isPeek) a.el.setAttribute?.('aria-hidden', 'true');
+        if (isPeek || isActorNarrowHidden(a)) a.el.setAttribute?.('aria-hidden', 'true');
         else a.el.removeAttribute?.('aria-hidden');
         if (a.el.style) a.el.style.pointerEvents = isPeek ? 'none' : '';
         applyActorTransform(a, nowMs());
@@ -5043,8 +5118,8 @@
         let nextRoster = { ...roster };
         let rosterFromSpec = false;
         if (next.mascot !== undefined) {
-          const canonical = normalizeMascotValue(next.mascot, 'r:c1');
-          nextRoster = parseMascotSpec(canonical) || { c: 1, k: 0, d: 0, w: 0, minis: false };
+          const canonical = normalizeMascotValue(next.mascot, 'dual');
+          nextRoster = parseMascotSpec(canonical) || { c: 1, k: 1, d: 0, w: 0, minis: false };
           rosterFromSpec = true;
         }
         if (!rosterFromSpec) {
@@ -5296,6 +5371,7 @@
           roster: { ...roster },
           miniPileEnabled,
           quadEnabled,
+          narrowCatHidden,
           reducedMotion,
           // 生态联动与按需渲染遥测只读诊断
           dozing,
@@ -5348,6 +5424,7 @@
               pokeCount: a.pokeCount,
               stackedOn: a.stackedOn,
               leap: !!a.leap,
+              narrowHidden: isActorNarrowHidden(a),
               rect: rect ? { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom } : null,
               // 附加诊断字段（只读）：整数格挤压量、待机微动作与静止帧缓存快照
               squash: a.lastSq ? { ...a.lastSq } : { w: 0, h: 0 },
@@ -5420,6 +5497,7 @@
           }
         } catch {}
         cleanups.forEach((fn) => fn());
+        try { hostEl?.removeAttribute?.(A_HOST_NARROW); } catch {}
         for (const n of [miniGroupEl, ...liveMains.map((a) => a.el), fxCanvas, habitatCanvas]) rmNode(n);
       },
     };
