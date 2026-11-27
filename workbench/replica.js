@@ -669,8 +669,11 @@
   }
 
   function attachFiberToModelPanel() {
+    const fiberCtx = buildMockFiberContext();
     const panel = document.getElementById('ag-model-panel');
-    if (panel) panel.__reactFiber$replica = buildMockFiberContext();
+    if (panel) panel.__reactFiber$replica = fiberCtx;
+    const trigger = document.querySelector('[data-testid="model-selector-trigger"]');
+    if (trigger) trigger.__reactFiber$replica = fiberCtx;
   }
 
   // ── 3. Zero-Eval Dynamic Injection / Removal via <script> ─────────────────
@@ -868,6 +871,7 @@
 
     const trigger = document.querySelector('[data-testid="model-selector-trigger"]');
     if (trigger) trigger.setAttribute('aria-expanded', String(sim.modelMenuOpen));
+    attachFiberToModelPanel();
     const permTrigger = document.querySelector('[data-testid="permissions-selector-trigger"]');
     if (permTrigger) permTrigger.setAttribute('aria-expanded', String(sim.permMenuOpen));
 
@@ -1221,7 +1225,7 @@
             </button>
           </div>
           <!-- Authentic Scroll-To-Bottom Floating Button (.agy-scroll-bottom) -->
-          <button type="button" class="agy-scroll-bottom ag-scroll-bottom-seat rounded-full bg-card text-foreground" data-sim-action="scroll-bottom" title="滚动到对话底部">
+          <button type="button" class="agy-scroll-bottom ag-scroll-bottom-seat rounded-full bg-card text-foreground" data-sim-action="scroll-bottom" aria-label="Scroll to Bottom" title="滚动到对话底部">
             ${iconHtml('doubleChevDown')}
           </button>
           ${buildComposerHtml()}

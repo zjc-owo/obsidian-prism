@@ -227,7 +227,10 @@ test('style.css excludes hover-card-popup from backdrop-filter and enforces Ligh
     css.includes('.agy-overlay:not([data-hover-card-popup]):not([data-testid="model-selector-panel"]):not([data-ag-cs-model-overlay="1"]),.surface-glass:not([data-hover-card-popup]),'),
     'style.css must exclude [data-hover-card-popup] from backdrop-filter on both .agy-overlay and .surface-glass'
   );
-  assert.ok(css.includes('padding-bottom:76px !important;'), 'conversation viewport must reserve 76px bottom clearance for dual mascots');
+  assert.ok(
+    css.includes('padding-bottom:var(--ag-crab-clearance,52px) !important;scroll-padding-bottom:var(--ag-crab-clearance,52px) !important;'),
+    'conversation viewport must reserve dynamic --ag-crab-clearance bottom space for crab mascot'
+  );
   assert.ok(css.includes('padding-bottom:72px !important;'), 'studio home must reserve 72px bottom clearance for dual mascots');
   assert.ok(css.includes('--muted-foreground:#4B5B73 !important;'), 'Crystal light muted foreground must meet WCAG AA contrast');
   assert.ok(css.includes('--muted-foreground:#574F45 !important;'), 'Alabaster light muted foreground must meet WCAG AA contrast');

@@ -1239,8 +1239,8 @@
   const MASCOT_MAX_TOTAL = 4;
   const MASCOT_PRESET_MAP = {
     off: { c: 0, k: 0, d: 0, w: 0, minis: false },
-    crab: { c: 1, k: 1, d: 0, w: 0, minis: false },
-    dual: { c: 1, k: 1, d: 0, w: 0, minis: false },
+    crab: { c: 1, k: 0, d: 0, w: 0, minis: false },
+    dual: { c: 1, k: 0, d: 0, w: 0, minis: false },
     minis: { c: 1, k: 1, d: 0, w: 0, minis: true },
     quad: { c: 1, k: 1, d: 1, w: 1, minis: false },
     'quad-minis': { c: 1, k: 1, d: 1, w: 1, minis: true },
@@ -1285,7 +1285,7 @@
     const minis = Boolean(src.minis);
     const total = counts.c + counts.k + counts.d + counts.w;
     if (total === 0 && !minis) return 'off';
-    if (counts.c === 1 && counts.k === 1 && counts.d === 0 && counts.w === 0) return minis ? 'minis' : 'crab';
+    if (counts.c === 1 && counts.k === 1 && counts.d === 0 && counts.w === 0) return minis ? 'minis' : 'r:c1';
     if (counts.c === 1 && counts.k === 1 && counts.d === 1 && counts.w === 1) return minis ? 'quad-minis' : 'quad';
     const parts = [];
     for (const sp of MASCOT_SPECIES_ORDER) {
@@ -1294,7 +1294,7 @@
     return 'r:' + parts.join(',') + (minis ? '+m' : '');
   }
 
-  function normalizeMascotValue(raw, fallback = 'crab') {
+  function normalizeMascotValue(raw, fallback = 'r:c1') {
     const parsed = parseMascotSpec(raw);
     return parsed ? encodeMascotSpec(parsed) : fallback;
   }
@@ -1439,7 +1439,7 @@
     const resolveInitialRoster = (opts) => {
       if (opts.mascot !== undefined) {
         const parsed = parseMascotSpec(opts.mascot);
-        if (parsed) return parsed;
+        if (parsed) return parseMascotSpec(encodeMascotSpec(parsed)) || parsed;
       }
       const q = !!opts.quadEnabled;
       return { c: 1, k: 1, d: q ? 1 : 0, w: q ? 1 : 0, minis: !!opts.miniPileEnabled };
@@ -1977,9 +1977,20 @@
         }
         return;
       }
-      if (!mains.some((a) => freeMain(a) && a.sideEdgeSnap && a.sidePushOriginX != null)) return;
-      let needReb = false;
       const prevMaxX = maxXFor(prevW);
+      if (!mains.some((a) => freeMain(a) && a.sideEdgeSnap && a.sidePushOriginX != null)) {
+        for (const a of mains) {
+          if (!freeMain(a) || a.sideEdgeSnap || a.x < prevMaxX - 18) continue;
+          const off = max(0, prevMaxX - a.x);
+          const tx = clamp(nextMaxX - off, 8, nextMaxX);
+          if (tx > a.x + 1) {
+            a.x = tx;
+            syncTower(a, now);
+          }
+        }
+        return;
+      }
+      let needReb = false;
       for (const a of mains) {
         if (!freeMain(a) || !a.sideEdgeSnap || a.sidePushOriginX == null) continue;
         const off = a.sideEdgeOffset || 0;
@@ -5020,7 +5031,7 @@
         if (next.mascot !== undefined) {
           const parsed = parseMascotSpec(next.mascot);
           if (parsed) {
-            nextRoster = parsed;
+            nextRoster = parseMascotSpec(encodeMascotSpec(parsed)) || parsed;
             rosterFromSpec = true;
           }
         }

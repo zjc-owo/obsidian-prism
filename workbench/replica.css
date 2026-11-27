@@ -71,7 +71,7 @@ html:not([data-ag-cs-style]) body.theme-light {
   width: 100%;
   max-width: var(--max-conversation-width, 768px);
   margin: 0 auto;
-  padding: 8px 20px 32px;
+  padding: 8px 20px 12px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -114,9 +114,6 @@ html:not([data-ag-cs-style]) body.theme-light {
   position: relative;
   z-index: 20;
   box-sizing: border-box;
-}
-html[data-ag-cs-has-crab="1"] .ag-composer-shell {
-  padding-top: 46px;
 }
 
 .ag-composer-editable {
@@ -240,9 +237,6 @@ html[data-ag-cs-has-crab="1"] .ag-composer-shell {
   border-radius: 10px;
   border: 1px solid var(--border);
   cursor: pointer;
-}
-html[data-ag-cs-has-crab="1"] .ag-scroll-bottom-seat {
-  bottom: 132px;
 }
 .ag-perm-popover {
   position: absolute;

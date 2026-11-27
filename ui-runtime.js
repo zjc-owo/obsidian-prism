@@ -126,6 +126,13 @@
   const ONOFF_STR_KEYS = 'telemetryModule|effortSliderModule|effortMemory|omniModule|sidebarStudio|autoUpdate|sidebarNavFold'.split('|');
   const DEPRECATED_CFG_KEYS = ['periodicModelPicker', 'homeRipple', 'convRipple', 'ripple', 'darkAura', 'darkAuraStyle'];
   const pickOf = (v, s, d) => (s.split('|').includes(v) ? v : d);
+  const normMascot = (v) => {
+    if (v === 'off' || v === false) return 'off';
+    if (typeof v !== 'string') return 'r:c1';
+    const s = v.trim();
+    if (!s || s === 'crab' || s === 'dual' || /^r:(?:c[1-4],k[1-4]|k[1-4],c[1-4])$/.test(s)) return 'r:c1';
+    return /^(minis|quad(-minis)?|r:[ckdw0-4,+m]+)$/.test(s) ? s : 'r:c1';
+  };
 
   const normalizeConfigShape = (rawCfg) => {
     const out = { ...(rawCfg || {}) };
@@ -143,7 +150,7 @@
       out[sKey] = on ? 'on' : 'off';
     }
     out.placeholderStyle = out.promptStyle = (out.placeholderStyle ?? out.promptStyle) === 'host' ? 'host' : 'studio';
-    out.mascot = out.mascot === 'off' || out.mascot === false ? 'off' : /^(minis|quad(-minis)?|r:[ckdw0-4,+m]+)$/.test(out.mascot) ? out.mascot : 'crab';
+    out.mascot = normMascot(out.mascot);
     for (const k of ['sidebarCompact', 'codeLigatures', 'autoArchiveOnExit']) out[k] = out[k] === true || out[k] === 'on';
     for (const k of ['sidebarNavFold', 'sidebarStudio', 'autoUpdate']) out[k] = out[k] === 'on' || out[k] === true ? 'on' : 'off';
     for (const k of ['smoothCaret', 'contextMenu']) out[k] = out[k] === undefined ? true : out[k] !== false && out[k] !== 'off';
@@ -171,7 +178,7 @@
     const patch = { ...(rawPatch || {}) };
     for (const dk of DEPRECATED_CFG_KEYS) delete patch[dk];
     if (patch.palette === 'claude') patch.palette = 'warm';
-    if (patch.mascot === 'dual') patch.mascot = 'crab';
+    if ('mascot' in patch) patch.mascot = normMascot(patch.mascot);
     for (const [a, b] of [['language', 'lang'], ['homeLayout', 'homeMode'], ['placeholderStyle', 'promptStyle']]) {
       if (a in patch) patch[b] = patch[a];
       else if (b in patch) patch[a] = patch[b];
@@ -208,6 +215,10 @@
       const savedV3 = safeParseJsonObj(g(STORAGE_LEGACY_V3_KEY)), savedLegacyColon = safeParseJsonObj(g(STORAGE_LEGACY_COLON_KEY)), savedPrism = safeParseJsonObj(g(STORAGE_PRISM_KEY));
       const mergedSaved = { ...(savedV3 || {}), ...(savedLegacyColon || {}), ...(savedPrism || {}) };
       let savedMutated = false;
+      if (mergedSaved.mascot !== undefined) {
+        const nm = normMascot(mergedSaved.mascot);
+        if (nm !== mergedSaved.mascot) { mergedSaved.mascot = nm; savedMutated = true; }
+      }
       if (prevBaseObj) {
         for (const [k, v] of O.entries(cleanBase)) if (SJ(prevBaseObj[k]) !== SJ(v)) { O.assign(mergedSaved, expandSettingAliases({ [k]: v })); savedMutated = true; }
       }
@@ -269,7 +280,7 @@
     if ('sidebarCompact|smoothCaret|contextMenu'.split('|').includes(key) && typeof base[key] === 'string') return [key, value ? 'on' : 'off'];
     if (ONOFF_STR_KEYS.includes(key) && typeof value === 'boolean') return [key, value ? 'on' : 'off'];
     if (key === 'palette' && value === 'claude') return ['palette', 'warm'];
-    if (key === 'mascot') return ['mascot', value === 'dual' ? 'crab' : value];
+    if (key === 'mascot') return ['mascot', normMascot(value)];
     return [key, value];
   };
 
@@ -538,7 +549,99 @@
   };
 
   let crabRemoveAttrTimer = 0, queuedCrabAnchor = null;
-  const A_CA = 'data-ag-cs-crab-anchor';
+  const A_CA = 'data-ag-cs-crab-anchor', A_CV = 'data-ag-cs-crab-view', A_SB = 'data-ag-cs-scroll-seat';
+  const S_SB = '.agy-scroll-bottom, button[aria-label="Scroll to Bottom"]', S_VP = '[data-testid="autoscroll-viewport"]';
+  const P_CC = '--ag-crab-clearance', P_SBB = '--ag-scroll-btn-bottom', P_SBL = '--ag-scroll-btn-left';
+  let crabGeomRO = null, crabGeomRaf = 0, crabGeomTargets = new Set(), crabGeomState = null;
+
+  const cancelCrabGeomRaf = () => { if (crabGeomRaf) { try { W.cancelAnimationFrame?.(crabGeomRaf); } catch {} crabGeomRaf = 0; } };
+  const clearCrabClearanceVars = () => {
+    qa(D, `[${A_CV}]`).forEach((e) => { ra(e, A_CV); rp(e, P_CC); });
+    qa(D, S_VP).forEach((e) => rp(e, P_CC));
+  };
+  const disconnectCrabGeom = (clearSeat = false) => {
+    cancelCrabGeomRaf();
+    try { crabGeomRO?.disconnect?.(); } catch {}
+    crabGeomTargets.clear();
+    crabGeomState = null;
+    clearCrabClearanceVars();
+    if (clearSeat) qa(D, `[${A_SB}]`).forEach((e) => { ra(e, A_SB); rp(e, P_SBB); rp(e, P_SBL); });
+  };
+  const flushCrabGeometry = () => {
+    crabGeomRaf = 0;
+    if (destroyed || !crabGeomState) return;
+    const { card, cv, vp, stage, mascotOn, panes } = crabGeomState;
+    let clrVp = null, clrVal = '';
+    if (mascotOn && card?.[K_IC] !== false && vp?.[K_IC] !== false) {
+      const cR = rc(card), vR = rc(vp), sR = stage?.[K_IC] !== false ? rc(stage) : null;
+      if (cR?.height > 0 && vR?.height > 0) {
+        const sH = sR?.height > 0 ? sR.height : 44;
+        const cTop = sR?.height > 0 ? Math.min(sR.top, cR.top - sH) : cR.top - sH;
+        const exp = Math.max(0, Math.ceil(vR.bottom - cTop));
+        const bOv = cv?.[K_IC] !== false && qs(cv, S_SB) ? Math.max(0, Math.ceil(vR.bottom - (cR.top - 36))) : 0;
+        const need = Math.max(exp, bOv);
+        clrVp = vp;
+        clrVal = need > 0 ? `${need + 8}px` : '0px';
+      }
+    }
+    const seats = [];
+    for (const p of panes) {
+      if (p.card?.[K_IC] === false) continue;
+      const sb = p.sb?.[K_IC] !== false ? p.sb : (p.cv?.[K_IC] !== false ? qs(p.cv, S_SB) : null);
+      if (!sb || sb[K_IC] === false) continue;
+      const cR = rc(p.card);
+      if (!cR || cR.height <= 0 || cR.width <= 0) continue;
+      const par = sb.offsetParent, pR = par ? rc(par) : null;
+      let rB = 0, rL = 0, ok = false;
+      if (pR?.height > 0 && pR?.width > 0) { rB = pR.bottom; rL = pR.left; ok = true; }
+      else if (!par && W.innerHeight > 0) { const sR = rc(sb); if (sR?.width > 0 && sR?.height > 0) { rB = W.innerHeight; ok = true; } }
+      if (ok) seats.push([sb, `${Math.max(8, Math.round(rB - cR.top) + 8)}px`, `${Math.round((cR.left + cR.right) / 2 - rL)}px`]);
+    }
+    runGuardedMut(() => {
+      if (clrVp && clrVal) { if (gp(clrVp, P_CC) !== clrVal) sp(clrVp, P_CC, clrVal); }
+      else if (vp?.[K_IC] !== false && !mascotOn && gp(vp, P_CC)) rp(vp, P_CC);
+      for (const [sb, bV, lV] of seats) {
+        setAttrIfChanged(sb, A_SB, '1');
+        if (gp(sb, P_SBB) !== bV) sp(sb, P_SBB, bV);
+        if (gp(sb, P_SBL) !== lV) sp(sb, P_SBL, lV);
+      }
+    });
+  };
+  const scheduleCrabGeometry = () => {
+    if (!destroyed && !crabGeomRaf && crabGeomState && isFn(W.requestAnimationFrame)) crabGeomRaf = W.requestAnimationFrame(flushCrabGeometry);
+  };
+  const syncCrabGeometryObservers = (cards, priCard, priCv, mascotOn) => {
+    for (const n of qa(D, S_CV)) {
+      if (mascotOn && priCv) setAttrIfChanged(n, A_CV, n === priCv ? '1' : '0');
+      else if (ha(n, A_CV)) ra(n, A_CV);
+      if (!mascotOn || n !== priCv) { const ov = qs(n, S_VP); if (ov && gp(ov, P_CC)) rp(ov, P_CC); }
+    }
+    const panes = [];
+    for (const c of cards || []) {
+      if (!c || c[K_IC] === false || cl(c, S_SUB)) continue;
+      const cv = findConvForTarget(c, c), sb = cv ? qs(cv, S_SB) : null;
+      if (sb) panes.push({ card: c, cv, sb });
+    }
+    const vp = priCv ? qs(priCv, S_VP) : null, on = !!(mascotOn && priCard && msRoot?.[K_IC] !== false);
+    if (!on && !panes.length) {
+      cancelCrabGeomRaf();
+      try { crabGeomRO?.disconnect?.(); } catch {}
+      crabGeomTargets.clear();
+      crabGeomState = null;
+      return;
+    }
+    crabGeomState = { card: priCard, cv: priCv, vp, stage: on ? msRoot : null, mascotOn: on, panes };
+    if (!isFn(W.ResizeObserver)) return;
+    if (!crabGeomRO) { try { crabGeomRO = new W.ResizeObserver(scheduleCrabGeometry); } catch { crabGeomRO = null; return; } }
+    const want = new Set();
+    if (on) for (const e of [priCv, vp, priCard, msAnc, msRoot]) if (e && e[K_IC] !== false) want.add(e);
+    for (const p of panes) for (const e of [p.cv, p.card, p.sb]) if (e && e[K_IC] !== false) want.add(e);
+    if (want.size !== crabGeomTargets.size || [...want].some((e) => !crabGeomTargets.has(e))) {
+      for (const e of crabGeomTargets) if (!want.has(e)) try { crabGeomRO.unobserve(e); } catch {}
+      for (const e of want) if (!crabGeomTargets.has(e)) try { crabGeomRO.observe(e); } catch {}
+      crabGeomTargets = want;
+    }
+  };
 
   const unmountCrab = () => {
     if (crabRemoveAttrTimer) {
@@ -549,6 +652,7 @@
     msRoot?.[K_PE]?.removeChild(msRoot);
     ra(msAnc, A_CA);
     if (ha(de(), 'data-ag-cs-has-crab')) ra(de(), 'data-ag-cs-has-crab');
+    clearCrabClearanceVars();
     msRoot = msRig = msAnc = msOrch = queuedCrabAnchor = null;
     msLastTier = undefined;
     msLastHostSleep = false;
@@ -1431,6 +1535,7 @@
     const activeInfoForCrab = getLightweightActiveInfo(primaryCard);
     queuedCrabAnchor = priPlan?.queuedAnchor || null;
     syncCrab(primaryCard, activeInfoForCrab, primaryModelInfo, mascotShouldPeek ? 'peek' : 'none');
+    syncCrabGeometryObservers(cards, primaryCard, primaryConv, mascotOn && !!(msRoot && msRoot[K_IC] !== false));
     if (hs.pendingModelShiftNotify) {
       hs.pendingModelShiftNotify = false;
       notifyMascot('model-shift');
@@ -1622,7 +1727,7 @@
   };
 
   const resolveSettingRowActiveValue = (key, lang) =>
-    key === 'language' ? lang : key === 'mascot' && cfg.mascot === 'dual' ? 'crab' : normalizeConfigShape(cfg)[key];
+    key === 'language' ? lang : normalizeConfigShape(cfg)[key];
 
   const isSettingButtonMatch = (key, btnValJson, curVal) => {
     if (JSON.stringify(curVal) === btnValJson) return true;
@@ -2528,6 +2633,7 @@
       if (destroyed) return;
       smoothCaretCtl.bumpMetricsEpoch();
       smoothCaretCtl.queue(false, false, true);
+      scheduleCrabGeometry();
     } catch {}
   };
 
@@ -2905,6 +3011,7 @@
     clearWinBlur();
     finishResizing(false);
     unmountCrab();
+    disconnectCrabGeom(true);
     msLastHostSleep = false;
     if (crabRemoveAttrTimer) { CT(crabRemoveAttrTimer); crabRemoveAttrTimer = 0; }
     for (const t of pulseHealTimers) CT(t);
@@ -3066,7 +3173,7 @@
       qa(D, `[${A_Q}],[${A_TK}]`).forEach((e) => { ra(e, A_Q); ra(e, A_TK); rp(e, 'margin-bottom'); });
       qa(D, '[data-ag-row-stagger]').forEach((e) => { ra(e, 'data-ag-row-stagger'); rp(e, '--ag-row-i'); });
       qa(D, '.agy-overlay,.agy-fastpick,[data-testid="context-menu-popup"],[data-testid="context-menu-submenu-popup"],[data-ag-cs-overview-shell]').forEach((e) => { rp(e, '--ag-origin-x'); rp(e, '--ag-origin-y'); });
-      for (const s of 'placeholder|orch-active|model-overlay|aux-dual|overview-shell|prism-mirror|prism-reflect|settings-dlg|settings-nav|nav-active|conv-seat|vp-wrap|home-sheet|row-running|menu-open|auto-unfolded|outer-open|caustic|fiber-camp|pane-camp|sonar|stage-glide|liftoff-bubble|thought-streaming|spark-streaming|prism-cv|code-folded|bg-cmd-wrap|input-layer|hdr-open|rich-pre|glide-item|crab-anchor|bleed'.split('|')) {
+      for (const s of 'placeholder|orch-active|model-overlay|aux-dual|overview-shell|prism-mirror|prism-reflect|settings-dlg|settings-nav|nav-active|conv-seat|vp-wrap|home-sheet|row-running|menu-open|auto-unfolded|outer-open|caustic|fiber-camp|pane-camp|sonar|stage-glide|liftoff-bubble|thought-streaming|spark-streaming|prism-cv|code-folded|bg-cmd-wrap|input-layer|hdr-open|rich-pre|glide-item|crab-anchor|crab-view|scroll-seat|bleed'.split('|')) {
         const a = 'data-ag-cs-' + s;
         qa(D, `[${a}]`).forEach((e) => ra(e, a));
       }

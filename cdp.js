@@ -48,7 +48,7 @@ const DEFAULT_CONFIG = {
   composer: 'on',
   placeholderStyle: 'studio',
   promptStyle: 'studio',
-  mascot: 'crab',
+  mascot: 'r:c1',
   logoInk: 'accent',
   sidebarRestyle: true,
   sidebar: 'on',
@@ -90,7 +90,7 @@ const VALIDATORS = {
   composer: ['on', 'off'],
   placeholderStyle: ['studio', 'host'],
   promptStyle: ['studio', 'host'],
-  mascot: ['crab', 'minis', 'quad', 'quad-minis', 'dual', 'off'],
+  mascot: ['r:c1', 'off', 'crab', 'minis', 'quad', 'quad-minis', 'dual'],
   logoInk: ['accent', 'foreground'],
   sidebarRestyle: 'boolean',
   sidebar: ['on', 'off'],
@@ -115,8 +115,8 @@ const VALIDATORS = {
 
 function normalizeMascotConfigValue(raw) {
   if (typeof raw !== 'string') return null;
-  if (raw === 'dual') return 'crab';
-  if (raw === 'off' || raw === 'crab' || raw === 'minis' || raw === 'quad' || raw === 'quad-minis') return raw;
+  if (raw === 'dual' || raw === 'crab') return 'r:c1';
+  if (raw === 'off' || raw === 'minis' || raw === 'quad' || raw === 'quad-minis') return raw;
   if (!raw.startsWith('r:') || raw.length <= 2) return null;
   const m = /^r:(?:([ckdw][0-4](?:,[ckdw][0-4])*)?(\+m)?)$/.exec(raw);
   if (!m) return null;
@@ -139,7 +139,7 @@ function normalizeMascotConfigValue(raw) {
   if (rawTotal > 6 || total > 4) return null;
   const minis = Boolean(m[2]);
   if (total === 0 && !minis) return 'off';
-  if (counts.c === 1 && counts.k === 1 && counts.d === 0 && counts.w === 0) return minis ? 'minis' : 'crab';
+  if (counts.c === 1 && counts.k === 1 && counts.d === 0 && counts.w === 0) return minis ? 'minis' : 'r:c1';
   if (counts.c === 1 && counts.k === 1 && counts.d === 1 && counts.w === 1) return minis ? 'quad-minis' : 'quad';
   const parts = [];
   for (const sp of ['c', 'k', 'd', 'w']) {
@@ -8157,7 +8157,7 @@ function getConfigRefreshTemplate() {
           try { W.__agDualMascotRig?.dispose?.(); } catch {}
           try { api.sync?.(); } catch {}
           for (const n of Q('.ag-cs-crab,.ag-cs-dual-stage,.ag-cs-crab-stage,.ag-cs-mascot-stage,.ag-v2-mascot-stage,.ag-v2-habitat-prop')) { try { n.__agMascotApi?.dispose?.(); } catch {} n.remove?.(); }
-          for (const n of Q('[data-ag-cs-crab-anchor]')) RA(n, 'data-ag-cs-crab-anchor');
+          for (const n of Q('[data-ag-cs-crab-anchor],[data-ag-cs-crab-view]')) { RA(n, 'data-ag-cs-crab-anchor'); RA(n, 'data-ag-cs-crab-view'); }
           RA(R, 'data-ag-cs-has-crab'); RA(R, 'data-ag-cs-mascot-drag');
           for (const k of ['__agDualMascotRig', P + 'MascotArt']) { delete W[k]; delete G[k]; }
         } catch {}
@@ -11375,6 +11375,9 @@ const MASCOT_REMOVE_EXPRESSION = `(() => {
     });
   } catch {}
   try { document.querySelectorAll?.('[data-ag-cs-crab-anchor]').forEach((n) => n.removeAttribute?.('data-ag-cs-crab-anchor')); } catch {}
+  try { document.querySelectorAll?.('[data-ag-cs-crab-view]').forEach((n) => { n.removeAttribute?.('data-ag-cs-crab-view'); n.style?.removeProperty?.('--ag-crab-clearance'); }); } catch {}
+  try { document.querySelectorAll?.('[data-testid="autoscroll-viewport"]').forEach((n) => n.style?.removeProperty?.('--ag-crab-clearance')); } catch {}
+  try { document.querySelectorAll?.('[data-ag-cs-scroll-seat]').forEach((n) => { n.removeAttribute?.('data-ag-cs-scroll-seat'); n.style?.removeProperty?.('--ag-scroll-btn-bottom'); n.style?.removeProperty?.('--ag-scroll-btn-left'); }); } catch {}
   try { document.documentElement?.removeAttribute?.('data-ag-cs-has-crab'); } catch {}
   try { document.documentElement?.removeAttribute?.('data-ag-cs-mascot-drag'); } catch {}
   try { delete window.__agDualMascotRig; } catch {}
@@ -11412,6 +11415,9 @@ function buildMascotChannelExpression(config = null, opts = null) {
           });
         } catch {}
         try { document.querySelectorAll?.('[data-ag-cs-crab-anchor]').forEach((n) => n.removeAttribute?.('data-ag-cs-crab-anchor')); } catch {}
+        try { document.querySelectorAll?.('[data-ag-cs-crab-view]').forEach((n) => { n.removeAttribute?.('data-ag-cs-crab-view'); n.style?.removeProperty?.('--ag-crab-clearance'); }); } catch {}
+        try { document.querySelectorAll?.('[data-testid="autoscroll-viewport"]').forEach((n) => n.style?.removeProperty?.('--ag-crab-clearance')); } catch {}
+        try { document.querySelectorAll?.('[data-ag-cs-scroll-seat]').forEach((n) => { n.removeAttribute?.('data-ag-cs-scroll-seat'); n.style?.removeProperty?.('--ag-scroll-btn-bottom'); n.style?.removeProperty?.('--ag-scroll-btn-left'); }); } catch {}
         try { document.documentElement?.removeAttribute?.('data-ag-cs-has-crab'); document.documentElement?.removeAttribute?.('data-ag-cs-mascot-drag'); } catch {}
         try { delete window.__agDualMascotRig; delete globalThis.__agDualMascotRig; delete window.__agPrismMascotArt; delete globalThis.__agPrismMascotArt; } catch {}
         return { ok: true, status: 'off', skippedByLiveCfg: true };
@@ -12228,6 +12234,8 @@ const REMOVE_EXPRESSION = `(() => {
     'data-ag-cs-inline-diff',
     'data-ag-prism-scope',
     'data-ag-cs-crab-anchor',
+    'data-ag-cs-crab-view',
+    'data-ag-cs-scroll-seat',
     'data-ag-sp-running',
     'data-ag-cs-queued',
     'data-ag-cs-conv-seat',
@@ -12248,6 +12256,17 @@ const REMOVE_EXPRESSION = `(() => {
   document.querySelectorAll('#ag-prism-pulse-bar,#ag-pulse-status-bar,[data-ag-prism-pulse-bar],[data-ag-pulse-bar="true"]').forEach((el) => {
     if (el.style && typeof el.style.removeProperty === 'function') {
       el.style.removeProperty('--pv-pct');
+    }
+  });
+  document.querySelectorAll('[data-testid="conversation-view"],[data-testid="autoscroll-viewport"]').forEach((el) => {
+    if (el.style && typeof el.style.removeProperty === 'function') {
+      el.style.removeProperty('--ag-crab-clearance');
+    }
+  });
+  document.querySelectorAll('.agy-scroll-bottom,button[aria-label="Scroll to Bottom"]').forEach((el) => {
+    if (el.style && typeof el.style.removeProperty === 'function') {
+      el.style.removeProperty('--ag-scroll-btn-bottom');
+      el.style.removeProperty('--ag-scroll-btn-left');
     }
   });
   document.querySelectorAll('[data-ag-cs-orch-active]').forEach((el) => el.removeAttribute('data-ag-cs-orch-active'));
