@@ -986,3 +986,59 @@ test('B2 lazy closed-card rendering & textObs self-write no-bounce guard (preser
     bridge.destroy();
   }
 });
+
+test('quota group labeling keeps general Gemini pool as Gemini (even with argon window/description) with or without usage-core', async () => {
+  const now = Date.now();
+  const sampleGroups = [
+    {
+      id: 'gemini',
+      name: 'Gemini Models',
+      description: 'Includes Argon and Neon models',
+      windows: {
+        '5h': { available: true, id: 'gemini-argon-5h', remaining: 0.82, resetAt: now + 3600e3 },
+        weekly: { available: true, id: 'gemini-wtu-weekly', remaining: 0.64, resetAt: now + 4 * 86400e3 },
+      },
+    },
+    {
+      id: '3p',
+      name: 'Claude and GPT models',
+      windows: {
+        '5h': { available: true, id: '3p-5h', remaining: 0.74, resetAt: now + 7200e3 },
+      },
+    },
+    {
+      id: 'gemini-argon-wtu',
+      name: 'Gemini (Argon)',
+      windows: {
+        weekly: { available: true, id: 'gemini-argon-wtu-weekly', remaining: 0.5, resetAt: now + 5 * 86400e3 },
+      },
+    },
+  ];
+
+  for (const withUsageCore of [true, false]) {
+    const env = createPulseMockEnv({ lang: 'zh-CN', cardOpen: true });
+    if (!withUsageCore) env.win.__agCsUsageCore = null;
+    env.win.agPulseHost = {
+      getMetrics: async () => ({
+        connection: 'live',
+        speed: { tps: 70, latestTps: 70, context: { usedTokens: 100000, maxTokens: 512000, usedFraction: 0.2, model: 'Gemini 4 Neon' } },
+        groups: sampleGroups,
+      }),
+    };
+    const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+    try {
+      await bridge.sync();
+      const labels = env.host.shadowRoot
+        .getElementById('context-card')
+        .querySelectorAll('[data-ag-pulse-qgroup]')
+        .map((row) => row.querySelector('.q-n')?.textContent);
+      assert.deepEqual(
+        labels,
+        ['Gemini', 'Claude / GPT', 'Gemini (Argon)'],
+        `Expected exact quota group labels (withUsageCore=${withUsageCore})`
+      );
+    } finally {
+      bridge.destroy();
+    }
+  }
+});

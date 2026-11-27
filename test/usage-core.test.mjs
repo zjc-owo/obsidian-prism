@@ -352,6 +352,31 @@ test('v0.9.1 quota helpers: Argon weekly pool matching, linear depletion forecas
   assert.equal(usageCore.chooseQuotaGroup(groups, 'Claude Sonnet 4.6').id, 'claude');
   assert.equal(usageCore.chooseQuotaGroup(groups, 'Gemini 4 Carbon', 'claude').id, 'claude');
 
+  // Live host quota group shapes: window id / description mentioning argon must still label general Gemini pool as 'Gemini'
+  const liveGemini = {
+    id: 'gemini',
+    name: 'Gemini Models',
+    description: 'Covers Gemini Argon / Neon models',
+    windows: {
+      '5h': { available: true, id: 'gemini-argon-5h', remaining: 0.82, resetAt: new Date(nowMs + 2 * 3600 * 1000).toISOString() },
+      weekly: { available: true, id: 'gemini-wtu-weekly', remaining: 0.64, resetAt: new Date(nowMs + 4 * 86400 * 1000).toISOString() },
+    },
+  };
+  const live3p = {
+    id: '3p',
+    name: 'Claude and GPT models',
+    windows: {
+      '5h': { available: true, id: '3p-5h', remaining: 0.74, resetAt: new Date(nowMs + 3 * 3600 * 1000).toISOString() },
+    },
+  };
+  assert.equal(usageCore.quotaGroupKind(liveGemini), 'gemini-argon', 'quotaGroupKind stays gemini-argon for chooseQuotaGroup matching');
+  assert.equal(usageCore.chooseQuotaGroup([liveGemini, live3p], 'Gemini 4 Argon (High)').id, 'gemini');
+  assert.equal(usageCore.quotaGroupLabel(liveGemini, 'zh-CN'), 'Gemini');
+  assert.equal(usageCore.quotaGroupLabel({ id: 'g-pool', name: 'Gemini Models', description: 'argon wtu' }, 'en'), 'Gemini');
+  assert.equal(usageCore.quotaGroupLabel(live3p, 'zh-CN'), 'Claude / GPT');
+  assert.equal(usageCore.quotaGroupLabel(groups[1], 'zh-CN'), 'Gemini (Argon)');
+  assert.equal(usageCore.quotaGroupLabel({ id: 'wtu-pool', name: 'Gemini Models' }, 'en'), 'Gemini (Argon)');
+
   // Gemini 5h: 2.5h elapsed, 28% used -> projected another 28% drop -> endRemaining ~ 0.44, status 'ok'
   const fcOk = usageCore.quotaForecast(groups[0].windows['5h'], '5h', nowMs);
   assert.equal(fcOk.status, 'ok');

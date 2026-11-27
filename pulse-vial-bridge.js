@@ -333,9 +333,9 @@
         const fill = el('i', 'q-f', { 'data-ag-pulse-quota-fill': pri[0] });
         fill.style.width = `${pct}%`;
         const wFc = w5 && ww ? readForecast(ww[1], 'weekly', uc, now) : null;
-        const hay = `${g.id || ''} ${g.name || ''}`;
+        const gid = String(g.id || '').trim(), gnm = String(g.name || '').trim(), hay = `${gid} ${gnm}`;
         const label = typeof uc?.quotaGroupLabel === 'function' ? uc.quotaGroupLabel(g, strs.lang)
-          : /argon|wtu/i.test(hay) ? 'Gemini (Argon)' : /claude|anthropic|gpt|openai/i.test(hay) ? 'Claude / GPT' : /gemini|google/i.test(hay) ? 'Gemini' : String(g.name || g.id || '').trim() || strs.quotaFallback;
+          : /argon|wtu/i.test(hay) ? 'Gemini (Argon)' : /^gemini$/i.test(gid) || /^gemini\b/i.test(gnm) ? 'Gemini' : /claude|anthropic|gpt|openai/i.test(hay) ? 'Claude / GPT' : /gemini|google/i.test(hay) ? 'Gemini' : gnm || gid || strs.quotaFallback;
         const attrs = { 'data-ag-pulse-qgroup': g.id || g.name || String(i), 'data-window': pri[0] };
         if (pct <= 15) attrs['data-quota-low'] = '1';
         if (activeG && g === activeG) attrs['data-active-group'] = '1';

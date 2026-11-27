@@ -566,10 +566,22 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
     return 'other';
   }
 
-  const Q_KIND_LBL = { 'gemini-argon': 'Gemini (Argon)', claude: 'Claude / GPT', gemini: 'Gemini' };
   const Q_POOL_FB = '模型配额|模型配額|Quota Pool|クォータ|할당량 풀|Cuota|Quota|Kontingent'.split('|');
   function quotaGroupLabel(group, langOrZh) {
-    return Q_KIND_LBL[quotaGroupKind(group)] || String(group?.name || group?.id || '').trim() || pick8(Q_POOL_FB, langOrZh);
+    if (group && typeof group === 'object') {
+      const id = String(group.id || '').trim();
+      const name = String(group.name || '').trim();
+      const idName = `${id} ${name}`.toLowerCase();
+      if (/argon|wtu/.test(idName)) return 'Gemini (Argon)';
+      if (id.toLowerCase() === 'gemini' || /^gemini\b/i.test(name)) return 'Gemini';
+      if (/claude|anthropic|gpt|openai/.test(idName)) return 'Claude / GPT';
+      if (/gemini|google/.test(idName)) return 'Gemini';
+      const k = quotaGroupKind(group);
+      if (k === 'claude') return 'Claude / GPT';
+      if (k === 'gemini' || k === 'gemini-argon') return 'Gemini';
+      if (name || id) return name || id;
+    }
+    return pick8(Q_POOL_FB, langOrZh);
   }
 
   function quotaRemaining(bucket) {
