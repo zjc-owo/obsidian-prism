@@ -1385,7 +1385,7 @@ test('JS row icon tagging marks real live-DOM trailing check/chevron spans robus
   assert.ok(coexistSrc.includes('data-ag-ui-row-chevron'));
 });
 
-test('Chromium computed styles verify Direction A model menu, 5-level segmented control, 36px model rows + 12px checkmark, and 28px button (dot hidden) in dark & light themes', async (t) => {
+test('Chromium computed styles verify Direction A model menu, 5-level segmented control, 30px compact rows (0 gap) + 12px checkmark, and 28px button (dot hidden) in dark & light themes', async (t) => {
   const chromeBin = findChromiumBinary();
   if (!chromeBin) {
     const reason = 'No Chromium/Chrome/Edge binary found';
@@ -1406,6 +1406,9 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     '.shrink-0{flex-shrink:0;}',
     '.pl-1{padding-left:4px;}',
     '.opacity-50{opacity:0.5;}',
+    '.host-col-gap{display:flex;flex-direction:column;gap:4px;}',
+    '.host-row-margin{margin-top:4px;margin-bottom:4px;}',
+    '.host-group-heading{padding:8px 10px;margin:4px 0;}',
     '.can-hover\\:hidden{display:none;}',
     '.group:hover .can-hover\\:group-hover\\:hidden,.group[data-highlighted] .can-hover\\:group-data-\\[highlighted\\]\\:hidden,.group:focus .can-hover\\:group-focus\\:hidden{display:none;}',
     '.group:hover .can-hover\\:group-hover\\:flex,.group[data-highlighted] .can-hover\\:group-data-\\[highlighted\\]\\:flex,.group:focus .can-hover\\:group-focus\\:flex{display:flex;}',
@@ -1466,7 +1469,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     ov.className = 'agy-overlay';
     ov.setAttribute('data-ag-cs-model-overlay', '1');
     const panel = document.createElement('div');
-    panel.className = 'ces-ag-panel-enhanced';
+    panel.className = 'ces-ag-panel-enhanced host-col-gap';
     panel.setAttribute('role', 'menu');
     panel.setAttribute('data-testid', 'model-selector-panel');
     panel.setAttribute('data-ag-ui-model-list', 'host');
@@ -1523,13 +1526,17 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     const CHEV_PATH = 'M517.85-480l-184-184L376-706.15L602.15-480L376-253.85L333.85-296l184-184Z';
 
     const listWrap = document.createElement('div');
+    listWrap.className = 'host-col-gap';
     listWrap.setAttribute('data-ag-ui-model-list', '1');
+    const modelHeading = document.createElement('div');
+    modelHeading.className = 'host-group-heading';
+    modelHeading.textContent = 'Model';
 
     // 1) Selected live effort-group row (real can-hover: spans + classless Material SVGs)
     const rowSel = document.createElement('div');
     rowSel.setAttribute('role', 'menuitem');
     rowSel.setAttribute('aria-haspopup', 'menu');
-    rowSel.className = 'agy-overlay-item group';
+    rowSel.className = 'agy-overlay-item group host-row-margin';
     rowSel.setAttribute('data-ag-ui-model-row', '1');
     rowSel.setAttribute('data-ag-ui-effort-group-row', '1');
     rowSel.setAttribute('data-ces-model-selected', 'true');
@@ -1620,12 +1627,13 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     rowFallback.setAttribute('data-ces-model-selected', 'true');
     rowFallback.textContent = 'Legacy Single Model';
 
-    listWrap.append(orchRowSel, rowSel, singleSel, rowIdle, rowFallback);
+    listWrap.append(modelHeading, orchRowSel, rowSel, singleSel, rowIdle, rowFallback);
     panel.appendChild(listWrap);
 
     const footerSep = document.createElement('div');
     footerSep.setAttribute('role', 'separator');
     const usageRow = document.createElement('div');
+    usageRow.className = 'agy-overlay-item host-row-margin';
     usageRow.setAttribute('role', 'menuitem');
     usageRow.textContent = 'View Usage';
     const footerWrap = document.createElement('div');
@@ -1636,17 +1644,31 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
     ov.appendChild(panel);
     document.body.appendChild(ov);
 
-    // Flat enhanced panel without a model-list wrapper (rows mounted directly under panel)
+    // Flat enhanced panel without a model-list wrapper (also verifies Base UI role="group" + role="presentation" heading)
     const flatPanel = document.createElement('div');
     flatPanel.className = 'ces-ag-panel-enhanced';
     flatPanel.setAttribute('role', 'menu');
     flatPanel.setAttribute('data-testid', 'model-selector-panel');
     flatPanel.style.width = '316px';
+    const flatGroup = document.createElement('div');
+    flatGroup.setAttribute('role', 'group');
+    flatGroup.className = 'host-col-gap';
+    const flatHeading = document.createElement('div');
+    flatHeading.setAttribute('role', 'presentation');
+    flatHeading.className = 'host-group-heading';
+    flatHeading.textContent = 'Model';
     const flatRow = document.createElement('div');
     flatRow.setAttribute('role', 'menuitem');
     flatRow.setAttribute('data-ag-ui-model-row', '1');
+    flatRow.className = 'host-row-margin';
     flatRow.textContent = 'Direct Row';
-    flatPanel.appendChild(flatRow);
+    const flatRow2 = document.createElement('div');
+    flatRow2.setAttribute('role', 'menuitem');
+    flatRow2.setAttribute('data-ag-ui-model-row', '1');
+    flatRow2.className = 'host-row-margin';
+    flatRow2.textContent = 'Direct Row 2';
+    flatGroup.append(flatHeading, flatRow, flatRow2);
+    flatPanel.appendChild(flatGroup);
     document.body.appendChild(flatPanel);
 
     // L2 planner row chevron check (both wrapped <span> and direct <svg> child)
@@ -1706,6 +1728,16 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
       const dRect = dot.getBoundingClientRect();
       const pdCs = getComputedStyle(paneDot);
       const sepCs = getComputedStyle(sep);
+      const footerSepCs = getComputedStyle(footerSep);
+      const headingCs = getComputedStyle(modelHeading);
+      const flatGroupCs = getComputedStyle(flatGroup);
+      const flatHeadingCs = getComputedStyle(flatHeading);
+      const usageCs = getComputedStyle(usageRow);
+      const orchRowRect = orchRowSel.getBoundingClientRect();
+      const rowSelRect = rowSel.getBoundingClientRect();
+      const singleSelRect = singleSel.getBoundingClientRect();
+      const flatRowRect = flatRow.getBoundingClientRect();
+      const flatRow2Rect = flatRow2.getBoundingClientRect();
       const orchCheckRect = orchCheckSpan.getBoundingClientRect();
       const orchChevRect = orchChevSpan.getBoundingClientRect();
       // Simulate hover/highlighted state on selected effort-group row AND single-model row
@@ -1728,6 +1760,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
           borderWidth: pCs.borderTopWidth,
           radius: pCs.borderTopLeftRadius,
           padding: pCs.paddingTop,
+          rowGap: pCs.rowGap,
           shadow: pCs.boxShadow,
           backdrop: pCs.backdropFilter,
           display: pCs.display,
@@ -1738,14 +1771,26 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
           listFlexGrow: lwCs.flexGrow,
           listOverflowY: lwCs.overflowY,
           listMinHeight: lwCs.minHeight,
+          listRowGap: lwCs.rowGap,
           footerFlexGrow: fwCs.flexGrow,
           footerFlexShrink: fwCs.flexShrink,
           footerOverflowY: fwCs.overflowY,
           flatDisplay: fpCs.display,
           flatMaxHeight: fpCs.maxHeight,
           flatOverflowY: fpCs.overflowY,
+          flatGroupRowGap: flatGroupCs.rowGap,
         },
         overlay: { bg: ovCs.backgroundColor, padding: ovCs.paddingTop, borderWidth: ovCs.borderTopWidth },
+        heading: {
+          paddingTop: headingCs.paddingTop,
+          paddingBottom: headingCs.paddingBottom,
+          marginTop: headingCs.marginTop,
+          marginBottom: headingCs.marginBottom,
+          flatPaddingTop: flatHeadingCs.paddingTop,
+          flatPaddingBottom: flatHeadingCs.paddingBottom,
+          flatMarginTop: flatHeadingCs.marginTop,
+          flatMarginBottom: flatHeadingCs.marginBottom,
+        },
         header: {
           headLineHeight: getComputedStyle(head).lineHeight,
           titleSize: getComputedStyle(title).fontSize,
@@ -1765,12 +1810,30 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
         segActive: { bg: bAct.backgroundColor, color: bAct.color, weight: bAct.fontWeight, height: bAct.height, radius: bAct.borderTopLeftRadius, fontSize: bAct.fontSize, shadow: bAct.boxShadow },
         segInactive: { bg: bInact.backgroundColor, color: bInact.color, height: bInact.height },
         segDisabled: { opacity: bDis.opacity, cursor: bDis.cursor },
-        sep: { height: sepCs.height, bgImage: sepCs.backgroundImage, bg: sepCs.backgroundColor },
+        sep: { height: sepCs.height, bgImage: sepCs.backgroundImage, bg: sepCs.backgroundColor, marginTop: sepCs.marginTop, marginBottom: sepCs.marginBottom },
+        footerSep: { height: footerSepCs.height, marginTop: footerSepCs.marginTop, marginBottom: footerSepCs.marginBottom },
+        usageRow: {
+          minHeight: usageCs.minHeight,
+          paddingTop: usageCs.paddingTop,
+          paddingBottom: usageCs.paddingBottom,
+          paddingLeft: usageCs.paddingLeft,
+          paddingRight: usageCs.paddingRight,
+          marginTop: usageCs.marginTop,
+          marginBottom: usageCs.marginBottom,
+          offsetHeight: usageRow.offsetHeight,
+        },
         rowSel: {
           minHeight: rSel.minHeight,
           paddingTop: rSel.paddingTop,
           paddingBottom: rSel.paddingBottom,
+          paddingLeft: rSel.paddingLeft,
+          paddingRight: rSel.paddingRight,
+          marginTop: rSel.marginTop,
+          marginBottom: rSel.marginBottom,
           offsetHeight: rowSel.offsetHeight,
+          gapFromPrevRow: Math.round(rowSelRect.top - orchRowRect.bottom),
+          gapToNextRow: Math.round(singleSelRect.top - rowSelRect.bottom),
+          flatRowGap: Math.round(flatRow2Rect.top - flatRowRect.bottom),
           radius: rSel.borderTopLeftRadius,
           bg: rSel.backgroundColor,
           shadow: rSel.boxShadow,
@@ -1894,6 +1957,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(d.panel.borderWidth, '1px');
   assert.equal(d.panel.radius, '12px');
   assert.equal(d.panel.padding, '6px');
+  assert.equal(d.panel.rowGap, '0px', 'Model panel must clear vertical row-gap to 0');
   assert.equal(d.panel.backdrop, 'none');
   assert.equal(d.panel.display, 'flex');
   assert.equal(d.panel.flexDirection, 'column');
@@ -1903,12 +1967,22 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(d.panel.listFlexGrow, '1', 'Marked data-ag-ui-model-list="1" container must grow to fill remaining height');
   assert.equal(d.panel.listOverflowY, 'auto', 'Marked model list container must scroll via overflow-y:auto');
   assert.equal(d.panel.listMinHeight, '0px');
+  assert.equal(d.panel.listRowGap, '0px', 'Model list container must have 0 row-gap between rows');
   assert.equal(d.panel.footerFlexGrow, '0', 'Extra host footer wrapper must NOT be compressed or stretched as a list');
   assert.equal(d.panel.footerFlexShrink, '0');
   assert.equal(d.panel.footerOverflowY, 'visible', 'Extra host footer wrapper must NOT gain a scrollbar');
   assert.notEqual(d.panel.flatDisplay, 'flex', 'Flat panel without list container must NOT force flex column layout');
   assert.ok(d.panel.flatMaxHeight && d.panel.flatMaxHeight !== 'none', `Flat enhanced panel must retain max-height cap, got ${d.panel.flatMaxHeight}`);
   assert.equal(d.panel.flatOverflowY, 'auto', 'Flat enhanced panel must scroll as a whole via overflow-y:auto (never overflow:hidden)');
+  assert.equal(d.panel.flatGroupRowGap, '0px', 'Host role="group" inside model menu must have 0 row-gap');
+  assert.equal(d.heading.paddingTop, '4px', '"Model" group heading top padding must be 4px');
+  assert.equal(d.heading.paddingBottom, '4px', '"Model" group heading bottom padding must be 4px');
+  assert.equal(d.heading.marginTop, '0px');
+  assert.equal(d.heading.marginBottom, '0px');
+  assert.equal(d.heading.flatPaddingTop, '4px', 'Base UI role="presentation" group heading top padding must be 4px');
+  assert.equal(d.heading.flatPaddingBottom, '4px', 'Base UI role="presentation" group heading bottom padding must be 4px');
+  assert.equal(d.heading.flatMarginTop, '0px');
+  assert.equal(d.heading.flatMarginBottom, '0px');
   assert.ok(d.panel.shadow.includes('rgba(0, 0, 0, 0.45)'), `Dark popover shadow must be neutral --ag-ui-shadow-pop, got ${d.panel.shadow}`);
   assert.equal(d.overlay.padding, '0px');
   assert.equal(d.overlay.borderWidth, '0px');
@@ -1933,10 +2007,30 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(d.segDisabled.cursor, 'not-allowed');
   assert.equal(d.sep.height, '1px');
   assert.equal(d.sep.bgImage, 'none');
-  assert.equal(d.rowSel.minHeight, '36px');
-  assert.equal(d.rowSel.paddingTop, '4px');
-  assert.equal(d.rowSel.paddingBottom, '4px');
-  assert.ok(d.rowSel.offsetHeight >= 36, `Selected row layout height must be >= 36px, got ${d.rowSel.offsetHeight}`);
+  assert.equal(d.sep.marginTop, '2px');
+  assert.equal(d.sep.marginBottom, '3px');
+  assert.equal(d.footerSep.height, '1px');
+  assert.equal(d.footerSep.marginTop, '3px');
+  assert.equal(d.footerSep.marginBottom, '3px');
+  assert.equal(d.usageRow.minHeight, '30px', 'Host action row ("View Usage") must be 30px tall');
+  assert.equal(d.usageRow.paddingTop, '3px');
+  assert.equal(d.usageRow.paddingBottom, '3px');
+  assert.equal(d.usageRow.paddingLeft, '10px');
+  assert.equal(d.usageRow.paddingRight, '10px');
+  assert.equal(d.usageRow.marginTop, '0px');
+  assert.equal(d.usageRow.marginBottom, '0px');
+  assert.equal(d.usageRow.offsetHeight, 30, `Host action row layout height must be 30px, got ${d.usageRow.offsetHeight}`);
+  assert.equal(d.rowSel.minHeight, '30px');
+  assert.equal(d.rowSel.paddingTop, '3px');
+  assert.equal(d.rowSel.paddingBottom, '3px');
+  assert.equal(d.rowSel.paddingLeft, '10px');
+  assert.equal(d.rowSel.paddingRight, '10px');
+  assert.equal(d.rowSel.marginTop, '0px');
+  assert.equal(d.rowSel.marginBottom, '0px');
+  assert.equal(d.rowSel.offsetHeight, 30, `Selected row layout height must be 30px, got ${d.rowSel.offsetHeight}`);
+  assert.equal(d.rowSel.gapFromPrevRow, 0, `Adjacent model rows must have 0px vertical gap, got ${d.rowSel.gapFromPrevRow}px`);
+  assert.equal(d.rowSel.gapToNextRow, 0, `Adjacent model rows must have 0px vertical gap, got ${d.rowSel.gapToNextRow}px`);
+  assert.equal(d.rowSel.flatRowGap, 0, `Adjacent model rows in role="group" must have 0px vertical gap, got ${d.rowSel.flatRowGap}px`);
   assert.equal(d.rowSel.nameFontSize, '12px');
   assert.equal(d.rowSel.nameFontWeight, '500');
   assert.equal(d.rowSel.effFontSize, '11px');
