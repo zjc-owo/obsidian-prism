@@ -320,9 +320,12 @@
   }
 
   /**
-   * Mount Direction A 5-level segmented control (Auto / Low / Medium / High / Max).
-   * Zero inline <style>, zero innerHTML, zero rAF/timers, zero glow.
+   * Mount Direction A 5-level segmented control (Auto / Low / Medium / High / Max)
+   * with sliding glowing thumb and one-shot sweep on user switches.
+   * Zero inline <style>, zero innerHTML, zero forced reflow, zero rAF/timers.
    */
+  var SLOT_LEVEL_V = { auto: "0", low: "0.15", medium: "0.33", high: "0.67", max: "1" };
+
   function mountEffortSegmentedControl(options) {
     var opts = options || {};
     var container = opts.container;
@@ -348,13 +351,48 @@
     };
 
     var rootEl = _ce("div", "ces-root ces-seg-group", "seg-group");
-    rootEl.setAttribute("role", "group");
+    rootEl.setAttribute("role", "radiogroup");
     rootEl.setAttribute("tabindex", "-1");
     rootEl.setAttribute("data-ag-owned", "1");
+
+    var thumbEl = _ce("span", "ces-seg-thumb", "seg-thumb", rootEl);
+    thumbEl.setAttribute("aria-hidden", "true");
+    thumbEl.setAttribute("data-ag-owned", "1");
 
     var buttons = [];
     var latestMapped = null;
     var destroyed = false;
+    var sweepFlip = false;
+    var activeSweepName = "";
+
+    function _isReducedMotion() {
+      try {
+        return Boolean(win && typeof win.matchMedia === "function" && win.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function clearSweep() {
+      activeSweepName = "";
+      if (thumbEl.classList && thumbEl.classList.remove) thumbEl.classList.remove("is-sweeping");
+      _ra(thumbEl, "data-ces-sweep");
+    }
+
+    function triggerSweep() {
+      if (destroyed || thumbEl.hidden || _isReducedMotion()) return;
+      sweepFlip = !sweepFlip;
+      activeSweepName = sweepFlip ? "ces-seg-sweep" : "ces-seg-sweep-b";
+      _sa(thumbEl, "data-ces-sweep", sweepFlip ? "a" : "b");
+      if (thumbEl.classList && thumbEl.classList.add) thumbEl.classList.add("is-sweeping");
+    }
+
+    function onThumbAnimEnd(ev) {
+      var name = ev && ev.animationName;
+      if (name && activeSweepName && name !== activeSweepName) return;
+      clearSweep();
+    }
+    thumbEl.addEventListener("animationend", onThumbAnimEnd);
 
     function _rowEl() {
       return opts.row || (container.closest && container.closest('.ces-ag-effort-row,[data-ces-effort-row="true"],[role="menuitem"]'));
@@ -421,6 +459,7 @@
 
     function commitSlot(slot, reason) {
       if (destroyed || !slot || slot.disabled || !slot.supported || slot.active || !slot.levelItem) return false;
+      var prevSlotId = latestMapped && latestMapped.activeSlotId;
       var raw = slot.levelItem.raw !== undefined ? slot.levelItem.raw : slot.levelItem;
       var slotIdx = FIVE_EFFORT_SLOTS.indexOf(slot.id);
       if (seat && typeof seat.selectEffort === "function") {
@@ -438,6 +477,9 @@
         try { opts.onCommit(slot.levelItem, slotIdx, reason || "click"); } catch (err) {}
       }
       render();
+      if (!destroyed && latestMapped && latestMapped.activeSlotId && latestMapped.activeSlotId !== prevSlotId) {
+        triggerSweep();
+      }
       return true;
     }
 
@@ -460,6 +502,7 @@
       var sid = FIVE_EFFORT_SLOTS[bi];
       var btn = _ce("button", "ces-seg-btn", "seg-btn", rootEl);
       btn.type = "button";
+      btn.setAttribute("role", "radio");
       btn.setAttribute("data-ces-slot", sid);
       btn.setAttribute("data-ag-owned", "1");
       var onClick = makeBtnClickHandler(bi);
@@ -481,25 +524,29 @@
         var s = latestMapped.slots[i];
         if (!s.disabled && s.supported) {
           if (s.active) curPos = enabled.length;
-          enabled.push(s);
+          enabled.push({ slot: s, idx: i });
         }
       }
       if (!enabled.length) return;
-      var nextSlot = null;
+      var nextEntry = null;
       if (key === "ArrowLeft" || key === "ArrowDown") {
-        nextSlot = enabled[curPos > 0 ? curPos - 1 : 0];
+        nextEntry = enabled[curPos > 0 ? curPos - 1 : 0];
       } else if (key === "ArrowRight" || key === "ArrowUp") {
-        nextSlot = enabled[curPos >= 0 && curPos < enabled.length - 1 ? curPos + 1 : enabled.length - 1];
+        nextEntry = enabled[curPos < 0 ? 0 : (curPos < enabled.length - 1 ? curPos + 1 : enabled.length - 1)];
       } else if (key === "Home") {
-        nextSlot = enabled[0];
+        nextEntry = enabled[0];
       } else if (key === "End") {
-        nextSlot = enabled[enabled.length - 1];
+        nextEntry = enabled[enabled.length - 1];
       } else {
         return;
       }
       swallow(ev);
       if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
-      commitSlot(nextSlot, "key");
+      commitSlot(nextEntry.slot, "key");
+      var nextBtn = buttons[nextEntry.idx];
+      if (nextBtn && typeof nextBtn.focus === "function") {
+        try { nextBtn.focus(); } catch (e) {}
+      }
     }
     rootEl.addEventListener("keydown", onKeyDown);
 
@@ -549,6 +596,41 @@
       _sa(rootEl, "data-ces-locked", mapped.groupDisabled ? "true" : "false");
       _sa(rootEl, "data-ces-active-slot", mapped.activeSlotId || "");
 
+      var activeIdx = mapped.activeSlotId ? FIVE_EFFORT_SLOTS.indexOf(mapped.activeSlotId) : -1;
+      var hasThumb = activeIdx >= 0 && !mapped.isFixedOnly;
+      if (hasThumb) {
+        thumbEl.hidden = false;
+        _ra(thumbEl, "hidden");
+        _ra(thumbEl, "data-hidden");
+        var idxStr = String(activeIdx);
+        var lvStr = SLOT_LEVEL_V[mapped.activeSlotId] || "0";
+        if (rootEl.style && typeof rootEl.style.setProperty === "function") {
+          if (typeof rootEl.style.getPropertyValue !== "function" || rootEl.style.getPropertyValue("--ces-seg-i") !== idxStr) {
+            rootEl.style.setProperty("--ces-seg-i", idxStr);
+          }
+          if (typeof rootEl.style.getPropertyValue !== "function" || rootEl.style.getPropertyValue("--lv") !== lvStr) {
+            rootEl.style.setProperty("--lv", lvStr);
+          }
+        }
+      } else {
+        thumbEl.hidden = true;
+        _sa(thumbEl, "hidden", "");
+        _sa(thumbEl, "data-hidden", "true");
+        clearSweep();
+        if (rootEl.style && typeof rootEl.style.removeProperty === "function") {
+          rootEl.style.removeProperty("--ces-seg-i");
+          rootEl.style.removeProperty("--lv");
+        }
+      }
+
+      var firstEnabledIdx = -1;
+      for (var fi = 0; fi < mapped.slots.length; fi += 1) {
+        if (!mapped.slots[fi].disabled && mapped.slots[fi].supported) {
+          firstEnabledIdx = fi;
+          break;
+        }
+      }
+
       for (var i = 0; i < buttons.length; i += 1) {
         var btn = buttons[i];
         var slot = mapped.slots[i];
@@ -557,8 +639,10 @@
         if (slot.disabled) _sa(btn, "disabled", "");
         else _ra(btn, "disabled");
         _sa(btn, "aria-disabled", slot.disabled ? "true" : "false");
-        _sa(btn, "aria-pressed", slot.active ? "true" : "false");
+        _sa(btn, "aria-checked", slot.active ? "true" : "false");
         _sa(btn, "data-active", slot.active ? "true" : "false");
+        var isTabStop = !mapped.groupDisabled && (mapped.activeSlotId ? slot.active : i === firstEnabledIdx);
+        _sa(btn, "tabindex", isTabStop ? "0" : "-1");
         if (slot.targetEffort) _sa(btn, "data-target-effort", slot.targetEffort);
         else _ra(btn, "data-target-effort");
         if (slot.title) _sa(btn, "title", slot.title);
@@ -592,16 +676,17 @@
       }
     }
 
+    render();
     container.appendChild(rootEl);
     var offSeat = seat && typeof seat.subscribe === "function"
       ? seat.subscribe(function () { render(); })
       : function () {};
 
-    render();
-
     return {
       unmount: function () {
         destroyed = true;
+        clearSweep();
+        thumbEl.removeEventListener("animationend", onThumbAnimEnd);
         var valEl = opts.valueElement || findValueElement(_rowEl());
         if (valEl) {
           delete valEl.__cesLastLabel;
@@ -955,6 +1040,13 @@
         _lastHostLbl = (ctx.selectedModel && ctx.selectedModel.label) || "";
         _orchPlanOvr = null;
         _commitAgOpt(ctx, targetOpt, false, true, curTrig);
+        var postEffCtx = getLiveContext();
+        var postEffLbl = (postEffCtx && postEffCtx.selectedModel && postEffCtx.selectedModel.label) || "";
+        if (postEffLbl === targetOpt.label) {
+          activeBaseOverride = null;
+          _actOptOvr = null;
+          _lastHostLbl = postEffLbl;
+        }
         _withMut(function () {
           _syncAgDom(ctx, resolveModelEffortProfile(ctx, targetOpt, _curEffMap(), null, doc, win));
           notifySeatListeners();
@@ -1284,6 +1376,77 @@
       }
     }
 
+    var _EFF_LADDER = ["minimal", "low", "medium", "high", "xhigh", "max"];
+
+    function _pickCarryOverOpt(ctx, prof, curProf) {
+      if (!prof || prof.locked || !Array.isArray(prof.levels) || prof.levels.length < 2) return null;
+      var hasOpts = Array.isArray(ctx && ctx.modelOptions) && ctx.modelOptions.length > 0;
+      var inModelOpts = function (opt) {
+        if (!_okOpt(opt)) return false;
+        if (!hasOpts) return true;
+        return ctx.modelOptions.some(function (o) { return _okOpt(o) && (o === opt || o.label === opt.label); });
+      };
+      var avail = new Map();
+      for (var i = 0; i < prof.levels.length; i += 1) {
+        var lv = prof.levels[i];
+        var ek = String((lv && lv.effort) || "").trim().toLowerCase();
+        if (ek === "extra") ek = "xhigh";
+        if (ek && inModelOpts(lv.modelOption) && !avail.has(ek)) avail.set(ek, lv.modelOption);
+      }
+      if (!avail.size) return null;
+
+      var fallbackOpt = inModelOpts(prof.modelOption) ? prof.modelOption : null;
+      if (!fallbackOpt) {
+        avail.forEach(function (v) { if (!fallbackOpt) fallbackOpt = v; });
+      }
+
+      var curMapped = curProf
+        ? mapEffortProfileTo5Slots(curProf, resolveEffortStrings(doc, win), { triggerLocked: _isTrigLocked(doc) })
+        : null;
+      var activeSlot = curMapped && !curMapped.isFixedOnly ? curMapped.activeSlotId : null;
+      if (!activeSlot) return fallbackOpt;
+
+      var rem = rememberEffort && prof.baseName ? _effMap.get(prof.baseName) : "";
+      if (activeSlot === "auto") {
+        return avail.has("auto") ? avail.get("auto") : fallbackOpt;
+      }
+
+      function pickNearest(anchorIdx) {
+        var bestKey = "";
+        var bestDist = 999;
+        for (var j = 0; j < _EFF_LADDER.length; j += 1) {
+          var k = _EFF_LADDER[j];
+          if (!avail.has(k)) continue;
+          var d = Math.abs(j - anchorIdx);
+          if (d < bestDist || (d === bestDist && rem && k === rem)) {
+            bestDist = d;
+            bestKey = k;
+          }
+        }
+        return bestKey ? avail.get(bestKey) : fallbackOpt;
+      }
+
+      if (activeSlot === "low") {
+        if (avail.has("low")) return avail.get("low");
+        if (avail.has("minimal")) return avail.get("minimal");
+        return pickNearest(1);
+      }
+      if (activeSlot === "max") {
+        if (avail.has("max")) return avail.get("max");
+        if (avail.has("xhigh")) return avail.get("xhigh");
+        return pickNearest(4);
+      }
+      if (activeSlot === "medium") {
+        if (avail.has("medium")) return avail.get("medium");
+        return pickNearest(2);
+      }
+      if (activeSlot === "high") {
+        if (avail.has("high")) return avail.get("high");
+        return pickNearest(3);
+      }
+      return fallbackOpt;
+    }
+
     function _bindPnl(panel) {
       if (!panel || panel.__cesAgBound) return;
       panel.__cesAgBound = true;
@@ -1310,22 +1473,35 @@
         var ctx = getLiveContext();
         if (!_canCm(ctx)) return null;
         var prof = resolveModelEffortProfile(ctx, base, _curEffMap(), null, doc, win);
-        var opt = prof && !prof.locked && prof.levels && prof.levels.length >= 2 ? prof.modelOption : null;
-        if (!_okOpt(opt)) return null;
-        if (Array.isArray(ctx.modelOptions) && ctx.modelOptions.length && !ctx.modelOptions.some(function (o) { return _okOpt(o) && (o === opt || o.label === opt.label); })) return null;
+        if (!prof || prof.locked || !prof.levels || prof.levels.length < 2) return null;
         var cur = getActiveProfile(ctx);
         if (cur && !cur.isOrchestrator && cur.baseName === prof.baseName) return null;
+        var opt = _pickCarryOverOpt(ctx, prof, cur);
+        if (!_okOpt(opt)) return null;
         return { ctx: ctx, base: prof.baseName || base, targetOption: opt, isOrch: false };
       }
       function onUpC(ev) { if (rKeep(ev.target)) _stp(ev); }
       function onCkC(ev) {
         var act = rKeep(ev.target);
-        if (!act || !_commitAgOpt(act.ctx, act.targetOption)) return;
+        var keepOpen = Boolean(act && act.isOrch);
+        if (!act || !_commitAgOpt(act.ctx, act.targetOption, false, keepOpen, _resolveCurTrigger())) return;
         ev.preventDefault();
         _stp(ev);
-        activeBaseOverride = act.isOrch ? null : act.base;
-        _actOptOvr = act.targetOption;
-        _lastHostLbl = (act.ctx.selectedModel && act.ctx.selectedModel.label) || "";
+        if (!act.isOrch) {
+          var cp = parseModelLabel(act.targetOption.label);
+          if (cp && cp.base && cp.effort) _recEff(_effMap, cp.base, cp.effort);
+        }
+        var postCtx = getLiveContext();
+        var postLbl = (postCtx && postCtx.selectedModel && postCtx.selectedModel.label) || "";
+        if (postLbl === act.targetOption.label) {
+          activeBaseOverride = null;
+          _actOptOvr = null;
+          _lastHostLbl = postLbl;
+        } else {
+          activeBaseOverride = act.isOrch ? null : act.base;
+          _actOptOvr = act.targetOption;
+          _lastHostLbl = (act.ctx.selectedModel && act.ctx.selectedModel.label) || "";
+        }
         _orchPlanOvr = null;
         _withMut(function () {
           var nextProf = resolveModelEffortProfile(act.ctx, act.targetOption, _curEffMap(), null, doc, win);
@@ -1334,6 +1510,9 @@
           notifySeatListeners();
           _syP();
         });
+        if (!act.isOrch && typeof act.ctx.setIsOpen === "function") {
+          try { act.ctx.setIsOpen(false); } catch (e) {}
+        }
       }
 
       var uTm = null, uEl = null, uOk = false, uSyn = false;
