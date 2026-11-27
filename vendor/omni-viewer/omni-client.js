@@ -119,7 +119,8 @@
     '#antigravity-quota-widget',
     '#antigravity-translation-audit',
   ].join(', ');
-  const STREAMING_EXCLUDED_SELECTOR = '[data-ag-cs-spark-streaming="1"], [data-ag-cs-thought-streaming="1"]';
+  const STREAMING_EXCLUDED_SELECTOR =
+    '[data-ag-thought-streaming="1"], [data-ag-cs-spark-streaming="1"], [data-ag-cs-thought-streaming="1"]';
   const EXCLUDED_ANCESTOR_SELECTOR = `${STATIC_EXCLUDED_SELECTOR}, ${STREAMING_EXCLUDED_SELECTOR}`;
 
   const FILE_PILL_SELECTOR = [
@@ -3038,7 +3039,9 @@
             } else if (m.type === 'attributes') {
               const attrName = m.attributeName;
               if (
-                (attrName === 'data-ag-cs-spark-streaming' || attrName === 'data-ag-cs-thought-streaming') &&
+                (attrName === 'data-ag-thought-streaming' ||
+                  attrName === 'data-ag-cs-spark-streaming' ||
+                  attrName === 'data-ag-cs-thought-streaming') &&
                 m.target &&
                 !m.target.hasAttribute?.(attrName)
               ) {
@@ -3064,6 +3067,7 @@
             characterData: true,
             attributes: true,
             attributeFilter: [
+              'data-ag-thought-streaming',
               'data-ag-cs-spark-streaming',
               'data-ag-cs-thought-streaming',
               'data-active-file-uri',

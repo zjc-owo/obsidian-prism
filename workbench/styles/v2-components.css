@@ -4167,25 +4167,6 @@
     transform: translateY(0);
   }
 }
-.ag-v2-worked-guide[data-ag-cs-thought-streaming="1"] {
-  position: relative;
-}
-.ag-v2-worked-guide[data-ag-cs-thought-streaming="1"]::after {
-  content: "";
-  position: absolute;
-  left: -2.5px;
-  bottom: 2px;
-  width: 4px;
-  height: 10px;
-  border-radius: 999px;
-  background: #7ce2ff;
-  box-shadow: 0 0 8px rgba(92, 198, 252, 0.85);
-  pointer-events: none;
-}
-.ag-v2-stage[data-theme="light"] .ag-v2-worked-guide[data-ag-cs-thought-streaming="1"]::after {
-  background: #2563eb;
-  box-shadow: 0 0 8px rgba(37, 99, 235, 0.65);
-}
 .wb-inspect-box {
   margin-top: 6px;
   padding-top: 6px;

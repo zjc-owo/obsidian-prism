@@ -1301,7 +1301,7 @@
       return null;
     };
 
-    const flushAllStreamArtifacts = (immediate = true) => {
+    const flushAllStreamArtifacts = (immediate = true, clearSemanticStreaming = true) => {
       scannedNodes = new WeakSet();
       seenBlocks = new WeakSet();
       const force = immediate || !canStreamMotion() || isDestroyed();
@@ -1327,6 +1327,9 @@
         }
         if (!d) return;
         for (const el of qsa(d, '[data-ag-cs-thought-streaming]')) ra(el, 'data-ag-cs-thought-streaming');
+        if (clearSemanticStreaming) {
+          for (const el of qsa(d, '[data-ag-thought-streaming]')) ra(el, 'data-ag-thought-streaming');
+        }
         if (!isMotionUltra()) {
           for (const el of qsa(d, '.ag-cs-liftoff-veil')) el.remove();
           for (const attr of [
@@ -1348,10 +1351,18 @@
 
     const PROSE_SEL = '[data-testid="planner-response-text"],[data-testid="agent-response"] [data-markdown-root]';
 
+    const STREAM_THOUGHT_RE = /(?:\.\.\.|…)\s*$|正在思考|思考中/i;
+    const isStreamingThoughtTrigger = (trig, isLast) => {
+      if (ga(trig, 'data-op-thought-state') === 'streaming') return true;
+      if (!isLast) return false;
+      return STREAM_THOUGHT_RE.test(String(trig.textContent || '').trim());
+    };
+
     const findStreamingThoughtBody = (node) => {
       const body = docOf()?.body;
       let cur = isEl(node) ? node : peOf(node);
       while (cur && cur !== body) {
+        if (ga(cur, 'data-ag-thought-streaming') === '1') return cur;
         const tid = ga(cur, 'data-testid');
         if (
           tid === 'planner-response-text' ||
@@ -1553,8 +1564,37 @@
     };
 
     const syncDualStreamEngine = () => {
-      const active = canStreamMotion() && isConvRunning();
-      const views = active ? findFormalConvViews() : [];
+      const running = isConvRunning();
+      const views = running ? findFormalConvViews() : [];
+      const trigByView = [];
+      const liveStreamingBodies = new Set();
+      for (let v = 0; v < views.length; v++) {
+        const conv = views[v];
+        const triggers = qsa(conv, '[data-testid="thinking-collapsible-trigger"]');
+        trigByView.push([conv, triggers]);
+        for (let i = 0; i < triggers.length; i++) {
+          const trig = triggers[i];
+          const bodyDiv = trig.nextElementSibling;
+          if (!bodyDiv || tagOf(bodyDiv) !== 'DIV') continue;
+          const streaming =
+            ga(trig, 'aria-expanded') === 'true' &&
+            isStreamingThoughtTrigger(trig, i === triggers.length - 1);
+          if (streaming) {
+            liveStreamingBodies.add(bodyDiv);
+            runGuardedMut(() => setAttrIfChanged(bodyDiv, 'data-ag-thought-streaming', '1'));
+          } else if (ha(bodyDiv, 'data-ag-thought-streaming')) {
+            runGuardedMut(() => ra(bodyDiv, 'data-ag-thought-streaming'));
+          }
+        }
+      }
+      const doc = docOf();
+      if (doc) {
+        for (const el of qsa(doc, '[data-ag-thought-streaming]')) {
+          if (!liveStreamingBodies.has(el)) runGuardedMut(() => ra(el, 'data-ag-thought-streaming'));
+        }
+      }
+
+      const active = canStreamMotion() && running;
       if (!active || views.length === 0) {
         if (streamObs) {
           try {
@@ -1562,15 +1602,8 @@
           } catch {}
           streamRoots.clear();
         }
-        flushAllStreamArtifacts(!canStreamMotion());
+        flushAllStreamArtifacts(!canStreamMotion(), !running || views.length === 0);
         return;
-      }
-
-      const trigByView = [];
-      for (let v = 0; v < views.length; v++) {
-        const conv = views[v];
-        const triggers = qsa(conv, '[data-testid="thinking-collapsible-trigger"]');
-        trigByView.push([conv, triggers]);
       }
 
       if (!streamObs && typeof MutationObserver === 'function') streamObs = new MutationObserver(onStreamMutations);

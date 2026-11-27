@@ -1011,7 +1011,7 @@
 
               <div class="ag-v2-thinking-collapse" data-testid="worked-for-collapsible" ${state.thinkingOpen ? '' : 'inert'}>
                 <div class="ag-v2-thinking-inner">
-                  <div class="ag-v2-worked-guide" ${state.streamPhase === 'streaming' && state.thinkingOpen && state.motionLevel === 'ultra' ? 'data-ag-cs-thought-streaming="1"' : ''}>
+                  <div class="ag-v2-worked-guide">
                     <div class="ag-v2-thinking-note">
                       1. 核对 <code>dual-mascot-rig.js</code> 双宠官方纯平块点阵（PX=3, TICK=100ms, 零黑边描边）。<br />
                       2. 验证 <code>antigravity-effort-slider</code> 原版 <code>.ces-track</code> 与 <code>.ces-claude-canvas</code> 无损挂载。
@@ -1075,7 +1075,6 @@
     const views = document.querySelectorAll('[data-testid="conversation-view"]');
     if (!views.length) return false;
     const status = getThinkingStatus();
-    const isThoughtStreaming = state.streamPhase === 'streaming' && state.thinkingOpen && state.motionLevel === 'ultra' && !prefersReducedMotion();
     views.forEach((view) => {
       const simbar = view.querySelector('.ag-v2-stream-simbar');
       if (simbar) simbar.innerHTML = buildSimbarInnerHtml();
@@ -1092,10 +1091,7 @@
         const collapse = block.querySelector('.ag-v2-thinking-collapse');
         if (collapse) collapse.toggleAttribute('inert', !state.thinkingOpen);
         const guide = block.querySelector('.ag-v2-worked-guide');
-        if (guide) {
-          if (isThoughtStreaming) guide.setAttribute('data-ag-cs-thought-streaming', '1');
-          else guide.removeAttribute('data-ag-cs-thought-streaming');
-        }
+        if (guide) guide.removeAttribute('data-ag-cs-thought-streaming');
         // 步骤行：只在状态变化时改属性，完成瞬间由 CSS 触发回弹
         const nextRows = document.createElement('div');
         nextRows.innerHTML = buildStepRowsHtml();

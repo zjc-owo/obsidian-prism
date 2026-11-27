@@ -303,6 +303,22 @@ function createFakeDomEnvironment(opts = {}) {
     set title(v) { this.setAttribute('title', v); }
     get firstElementChild() { return this.childNodes.find((n) => n.nodeType === 1) || null; }
     get children() { return this.childNodes.filter((n) => n.nodeType === 1); }
+    get nextElementSibling() {
+      const p = this.parentNode;
+      if (!p || !Array.isArray(p.childNodes)) return null;
+      const idx = p.childNodes.indexOf(this);
+      if (idx < 0) return null;
+      for (let i = idx + 1; i < p.childNodes.length; i++) if (p.childNodes[i].nodeType === 1) return p.childNodes[i];
+      return null;
+    }
+    get previousElementSibling() {
+      const p = this.parentNode;
+      if (!p || !Array.isArray(p.childNodes)) return null;
+      const idx = p.childNodes.indexOf(this);
+      if (idx <= 0) return null;
+      for (let i = idx - 1; i >= 0; i--) if (p.childNodes[i].nodeType === 1) return p.childNodes[i];
+      return null;
+    }
     get textContent() { return this.childNodes.map((c) => c.textContent).join(''); }
     set textContent(v) {
       for (const c of this.childNodes) c.parentNode = null;
@@ -1034,6 +1050,82 @@ test('CSS.highlights engine highlights bare URLs & paths with ZERO TextNode spli
 
   // Simulate React 19 `commitDeletion` removing original `HostText` node -> ZERO `NotFoundError`!
   assert.doesNotThrow(() => para.removeChild(origTextNode));
+
+  client.destroy();
+  assert.equal(window.CSS.highlights.size, 0);
+});
+
+// ── 5a-2. M4 Semantic Thought Streaming Marker + Omni CSS.highlights Rescan ──
+test('M4: stream-choreography stamps zero-visual data-ag-thought-streaming for Omni to skip partial URLs and rescan when finished', async () => {
+  const env = createFakeDomEnvironment({ enableCssHighlights: true });
+  const { window, document } = env;
+  mountMockHostRoot(document, { withBrowserCtx: true, withV2: true });
+
+  const conv = document.createElement('div');
+  conv.setAttribute('data-testid', 'conversation-view');
+  const stopBtn = document.createElement('button');
+  stopBtn.setAttribute('data-testid', 'input-cancel-button');
+  conv.appendChild(stopBtn);
+
+  const agentResp = document.createElement('div');
+  agentResp.setAttribute('data-testid', 'agent-response');
+  const trig = document.createElement('button');
+  trig.setAttribute('data-testid', 'thinking-collapsible-trigger');
+  trig.setAttribute('aria-expanded', 'true');
+  trig.textContent = 'Thinking...';
+  const thoughtBody = document.createElement('div');
+  const streamP = document.createElement('p');
+  streamP.appendChild(document.createTextNode('Checking https://partial-thought.example.org/step1'));
+  thoughtBody.appendChild(streamP);
+  agentResp.appendChild(trig);
+  agentResp.appendChild(thoughtBody);
+  conv.appendChild(agentResp);
+  document.body.appendChild(conv);
+
+  const choreoSrc = fs.readFileSync(path.join(ROOT_DIR, 'stream-choreography.js'), 'utf8');
+  const choreoCtx = vm.createContext({
+    window,
+    document,
+    globalThis: window,
+    setTimeout,
+    clearTimeout,
+    requestAnimationFrame: () => 0,
+    cancelAnimationFrame: () => {},
+    MutationObserver: window.MutationObserver,
+    HTMLElement: window.HTMLElement,
+    Node: window.Node,
+    performance: { now: () => Date.now() },
+  });
+  vm.runInContext(choreoSrc, choreoCtx);
+  const choreo = window.__agPrismStreamChoreography.createStreamChoreographyController({
+    isDestroyed: () => false,
+    isConvRunning: () => Boolean(document.querySelector('[data-testid="input-cancel-button"]')),
+    isMotionUltra: () => false,
+    isMotionStandardOrUltra: () => false,
+    setAttrIfChanged: (el, k, v) => {
+      if (el.getAttribute(k) !== v) el.setAttribute(k, v);
+    },
+    runGuardedMut: (fn) => fn(),
+  });
+
+  // 1) While thinking is streaming, stream-choreography stamps semantic data-ag-thought-streaming="1" (never legacy comet attr)
+  choreo.syncDualStreamEngine();
+  assert.equal(thoughtBody.getAttribute('data-ag-thought-streaming'), '1', 'Streaming thought body must carry semantic data-ag-thought-streaming');
+  assert.equal(thoughtBody.hasAttribute('data-ag-cs-thought-streaming'), false, 'Legacy visual comet attr must stay retired');
+
+  const client = omniMod.createOmniClient({ window, document });
+  client.sync({ omniModule: 'on', linkTarget: 'builtin' }, { baseUrl: 'http://127.0.0.1:47000', token: 'tok_m4' });
+  const getUrlHighlightCount = () => window.CSS.highlights.get('ag-omni-url')?.size || 0;
+  assert.equal(getUrlHighlightCount(), 0, 'Omni CSS.highlights must skip partial URLs inside data-ag-thought-streaming="1"');
+
+  // 2) Once thinking completes, stream-choreography removes data-ag-thought-streaming and Omni automatically rescans
+  trig.textContent = 'Thought for 4s';
+  stopBtn.remove();
+  choreo.syncDualStreamEngine();
+  assert.equal(thoughtBody.hasAttribute('data-ag-thought-streaming'), false, 'Finished thought body must clear data-ag-thought-streaming');
+
+  await new Promise((r) => setTimeout(r, 140));
+  assert.equal(getUrlHighlightCount(), 1, 'Omni must rescan and highlight completed URL once data-ag-thought-streaming is removed');
 
   client.destroy();
   assert.equal(window.CSS.highlights.size, 0);

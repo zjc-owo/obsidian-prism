@@ -701,13 +701,37 @@
   }
 
   const THOUGHT_DEMO_DATA = {
-    sourceHtml: [
-      '<p>First inspect <code>buildInjectExpression()</code> and <code>--ag-ui-border</code> to ensure the comparison card stays neutral and keeps Channel 1 comfortably under budget.</p>',
-      '<ul><li>Align every original paragraph on the left with its Chinese translation on the right inside the same CSS grid row.</li><li>Switch automatically to vertical stacking below 520px with a 2px accent indicator on translated blocks.</li></ul>',
-      '<blockquote>Never apply glows, gradients, or skeleton shimmer animations to the thought translation card.</blockquote>',
-      '<pre><code>const layout = resolveThoughtCardGrid({ columns: 2, gap: 16, divider: "1px var(--ag-ui-border)", narrowBreakpointPx: 520, preserveCodeVerbatim: true });</code></pre>',
-      '<p>Finally verify that the monochrome breathing dot clears immediately once streaming translation finishes.</p>',
-    ].join(''),
+    sourceBlocks: [
+      {
+        kind: 'p',
+        parts: [
+          'First inspect ',
+          { code: 'buildInjectExpression()' },
+          ' and ',
+          { code: '--ag-ui-border' },
+          ' to ensure the comparison card stays neutral and keeps Channel 1 comfortably under budget.',
+        ],
+      },
+      {
+        kind: 'ul',
+        items: [
+          'Align every original paragraph on the left with its Chinese translation on the right inside the same CSS grid row.',
+          'Switch automatically to vertical stacking below 520px with a 2px accent indicator on translated blocks.',
+        ],
+      },
+      {
+        kind: 'blockquote',
+        text: 'Never apply glows, gradients, or skeleton shimmer animations to the thought translation card.',
+      },
+      {
+        kind: 'pre',
+        code: 'const layout = resolveThoughtCardGrid({ columns: 2, gap: 16, divider: "1px var(--ag-ui-border)", narrowBreakpointPx: 520, preserveCodeVerbatim: true });',
+      },
+      {
+        kind: 'p',
+        parts: ['Finally verify that the monochrome breathing dot clears immediately once streaming translation finishes.'],
+      },
+    ],
     partialZh: [
       '先检查 `buildInjectExpression()` 与 `--ag-ui-border`，确保对照卡片保持中性材质，同时让 Channel 1 体积稳妥控制在预算内。',
       '',
@@ -729,6 +753,44 @@
       '最后确认流式转译结束后，右上角的单色呼吸指示点立即消失。',
     ].join('\n'),
   };
+
+  function populateThoughtDemoDom(container) {
+    if (!container) return;
+    container.replaceChildren();
+    for (const blk of THOUGHT_DEMO_DATA.sourceBlocks) {
+      if (blk.kind === 'p') {
+        const p = document.createElement('p');
+        for (const part of blk.parts) {
+          if (typeof part === 'string') {
+            p.appendChild(document.createTextNode(part));
+          } else if (part && part.code) {
+            const code = document.createElement('code');
+            code.textContent = part.code;
+            p.appendChild(code);
+          }
+        }
+        container.appendChild(p);
+      } else if (blk.kind === 'ul') {
+        const ul = document.createElement('ul');
+        for (const item of blk.items) {
+          const li = document.createElement('li');
+          li.textContent = item;
+          ul.appendChild(li);
+        }
+        container.appendChild(ul);
+      } else if (blk.kind === 'blockquote') {
+        const bq = document.createElement('blockquote');
+        bq.textContent = blk.text;
+        container.appendChild(bq);
+      } else if (blk.kind === 'pre') {
+        const pre = document.createElement('pre');
+        const code = document.createElement('code');
+        code.textContent = blk.code;
+        pre.appendChild(code);
+        container.appendChild(pre);
+      }
+    }
+  }
 
   function installThoughtDemoBridge() {
     if (!sim.thoughtDemo) return;
@@ -1162,7 +1224,7 @@
                     class="group flex items-center gap-1.5 text-left text-xs px-2 min-h-7 py-1 rounded-lg select-none cursor-pointer w-full text-muted-foreground hover:text-foreground hover:bg-muted bg-transparent border-none">
                     <span>${idx === 0 && sim.thoughtDemo ? 'Thought for 6s' : 'Thought Process'}</span>
                   </button>
-                  <div class="px-2 text-xs leading-relaxed text-muted-foreground">${idx === 0 && sim.thoughtDemo ? THOUGHT_DEMO_DATA.sourceHtml : esc(t.thought)}</div>
+                  <div class="px-2 text-xs leading-relaxed text-muted-foreground"${idx === 0 && sim.thoughtDemo ? ' data-sim-thought-demo-slot="1"' : ''}>${idx === 0 && sim.thoughtDemo ? '' : esc(t.thought)}</div>
                   ${toolsHtml ? `<div class="flex flex-col gap-1 px-2 pt-1">${toolsHtml}</div>` : ''}
                 </div>
               </div>
@@ -1305,6 +1367,10 @@
           </button>
           ${buildComposerHtml()}
         </div>`;
+      if (sim.thoughtDemo) {
+        const thoughtSlot = host.querySelector('[data-sim-thought-demo-slot="1"]');
+        if (thoughtSlot) populateThoughtDemoDom(thoughtSlot);
+      }
     }
 
     syncComposerPopovers();

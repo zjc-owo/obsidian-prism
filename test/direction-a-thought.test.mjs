@@ -39,21 +39,48 @@ test('Direction A Thought static redlines: style.css hygiene, Ch1 budget, zero i
     'data-ag-cs-pane-camp',
     'data-ag-cs-thought-streaming',
     'data-ag-cs-spark-streaming',
+    'data-ag-thought-streaming',
   ]) {
-    assert.equal(styleCss.includes(retired), false, `style.css must retire ${retired}`);
+    assert.equal(styleCss.includes(retired), false, `style.css must have zero visual rules for ${retired}`);
   }
 
   assert.equal(thoughtClientSrc.includes('innerHTML'), false, 'thought-client.js must contain zero innerHTML');
   assert.equal(thoughtSettingsSrc.includes('innerHTML'), false, 'thought-settings-ui.js must contain zero innerHTML');
 
-  // LEGACY_RETIRED_CLEANUP & REMOVE_EXPRESSION must stay synced for retired spark/pane-camp/streaming artifacts
-  assert.ok(cdp.LEGACY_RETIRED_CLEANUP.selectors.includes('.ag-cs-thinking-spark'), 'LEGACY_RETIRED_CLEANUP.selectors includes .ag-cs-thinking-spark');
+  // M4 + M6: workbench has zero legacy comet drawing and replica thought demo builds DOM without innerHTML sourceHtml
+  const wbCss = fs.readFileSync(path.join(ROOT, 'workbench', 'styles', 'v2-components.css'), 'utf8');
+  const wbApp = fs.readFileSync(path.join(ROOT, 'workbench', 'app.js'), 'utf8');
+  const wbReplica = fs.readFileSync(path.join(ROOT, 'workbench', 'replica.js'), 'utf8');
+  assert.equal(wbCss.includes('data-ag-cs-thought-streaming'), false, 'workbench v2-components.css must remove legacy comet styling');
+  assert.equal(wbApp.includes('data-ag-cs-thought-streaming="1"'), false, 'workbench app.js must stop stamping legacy comet attr');
+  assert.equal(wbReplica.includes('sourceHtml'), false, 'workbench replica.js must build thought demo via createElement, not sourceHtml');
+  assert.ok(wbReplica.includes('populateThoughtDemoDom'), 'workbench replica.js must populate thought demo via DOM builder');
+
+  // M5: LEGACY_RETIRED_CLEANUP & REMOVE_EXPRESSION must scope .ag-cs-thinking-spark strictly to Prism-owned nodes
+  assert.ok(
+    cdp.LEGACY_RETIRED_CLEANUP.selectors.includes('.ag-cs-thinking-spark[data-ag-owned="1"]'),
+    'LEGACY_RETIRED_CLEANUP.selectors must scope .ag-cs-thinking-spark to [data-ag-owned="1"]'
+  );
+  assert.equal(
+    /\.ag-cs-thinking-spark(?![\[])/.test(cdp.LEGACY_RETIRED_CLEANUP.selectors),
+    false,
+    'LEGACY_RETIRED_CLEANUP.selectors must not remove unmarked host .ag-cs-thinking-spark nodes'
+  );
   for (const attr of ['data-ag-cs-pane-camp', 'data-ag-cs-spark-streaming', 'data-ag-cs-thought-streaming']) {
     assert.ok(cdp.LEGACY_RETIRED_CLEANUP.nodeAttrs.includes(attr), `LEGACY_RETIRED_CLEANUP.nodeAttrs includes ${attr}`);
     const shortKey = attr.replace(/^data-ag-cs-/, '');
     assert.ok(cdp.REMOVE_EXPRESSION.includes(attr) || cdp.REMOVE_EXPRESSION.includes(shortKey), `REMOVE_EXPRESSION cleans ${attr}`);
   }
-  assert.ok(cdp.REMOVE_EXPRESSION.includes('.ag-cs-thinking-spark'), 'REMOVE_EXPRESSION removes .ag-cs-thinking-spark');
+  assert.ok(
+    cdp.REMOVE_EXPRESSION.includes('.ag-cs-thinking-spark[data-ag-owned="1"]'),
+    'REMOVE_EXPRESSION must scope .ag-cs-thinking-spark to [data-ag-owned="1"]'
+  );
+  assert.equal(
+    /\.ag-cs-thinking-spark(?![\[])/.test(cdp.REMOVE_EXPRESSION),
+    false,
+    'REMOVE_EXPRESSION must not remove unmarked host .ag-cs-thinking-spark nodes'
+  );
+  assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-thought-streaming'), 'REMOVE_EXPRESSION cleans semantic data-ag-thought-streaming');
   assert.ok(cdp.REMOVE_EXPRESSION.includes('data-op-card-view'), 'REMOVE_EXPRESSION cleans data-op-card-view');
 
   const ch1Bytes = Buffer.byteLength(cdp.buildInjectExpression(cdp.DEFAULT_CONFIG), 'utf8');
@@ -176,7 +203,15 @@ test(
       document.head.appendChild(stMain);
 
       const stHost = document.createElement('style');
-      stHost.textContent = 'body{margin:0;padding:16px;background:var(--ag-ui-bg);color:var(--ag-ui-fg);font-family:var(--ag-ui-font-sans);}#host-wrap{width:760px;box-sizing:border-box;}';
+      stHost.textContent = [
+        'body{margin:0;padding:16px;background:var(--ag-ui-bg);color:var(--ag-ui-fg);font-family:var(--ag-ui-font-sans);}',
+        '#host-wrap{width:760px;box-sizing:border-box;}',
+        '.prose p{margin:18px 0 !important;padding:9px !important;color:rgb(255,0,128) !important;}',
+        '.prose li{margin:14px 0 !important;padding:7px !important;color:rgb(255,0,128) !important;}',
+        '.prose blockquote{margin:16px 0 !important;padding:14px !important;border-left:6px solid rgb(255,0,128) !important;background-color:rgb(255,0,128) !important;font-style:italic !important;}',
+        '.prose blockquote p::before,.prose blockquote p::after{content:"\\"" !important;}',
+        '.prose pre{margin:20px 0 !important;padding:24px !important;background-color:rgb(255,0,128) !important;}',
+      ].join('');
       document.head.appendChild(stHost);
 
       const hostWrap = document.createElement('div');
@@ -185,6 +220,8 @@ test(
       conv.setAttribute('data-testid', 'conversation-view');
       const agentResp = document.createElement('div');
       agentResp.setAttribute('data-testid', 'agent-response');
+      const proseWrap = document.createElement('div');
+      proseWrap.className = 'prose';
       const trig = document.createElement('button');
       trig.type = 'button';
       trig.setAttribute('data-testid', 'thinking-collapsible-trigger');
@@ -223,7 +260,8 @@ test(
       p2.textContent = 'Finally verify streaming indicator disappears immediately after completion.';
       panel.appendChild(p2);
 
-      agentResp.append(trig, panel);
+      proseWrap.append(trig, panel);
+      agentResp.append(proseWrap);
       conv.append(agentResp);
       hostWrap.appendChild(conv);
       document.body.appendChild(hostWrap);
@@ -363,8 +401,12 @@ test(
         const titleCs = getComputedStyle(titleEl);
         const gridCs = getComputedStyle(grid);
         const dividerCs = getComputedStyle(grid, '::before');
-        const srcCs = getComputedStyle(srcCells[0]);
-        const dstCs = getComputedStyle(dstCells[0]);
+        const srcCs = getComputedStyle(srcCells[0].querySelector('p'));
+        const dstCs = getComputedStyle(dstCells[0].querySelector('p'));
+        const liDst = grid.querySelector('.ag-prism-thought-cell-dst li');
+        const liDstCs = getComputedStyle(liDst);
+        const bqCurCs = getComputedStyle(bqDst);
+        const preCurCs = getComputedStyle(preDst);
         const activeBtn = seg.querySelector('.ag-prism-thought-seg-btn[data-active="1"]');
         const activeBtnCs = getComputedStyle(activeBtn);
         return {
@@ -392,23 +434,38 @@ test(
           srcLineHeight: srcCs.lineHeight,
           srcColor: srcCs.color,
           srcFontFamily: srcCs.fontFamily,
+          srcMarginTop: srcCs.marginTop,
+          srcPaddingTop: srcCs.paddingTop,
           dstFontSize: dstCs.fontSize,
           dstLineHeight: dstCs.lineHeight,
           dstColor: dstCs.color,
           dstFontFamily: dstCs.fontFamily,
-          bqBgImg: getComputedStyle(bqDst).backgroundImage,
-          bqBorderLeftWidth: getComputedStyle(bqDst).borderLeftWidth,
+          dstMarginTop: dstCs.marginTop,
+          dstPaddingTop: dstCs.paddingTop,
+          liMarginTop: liDstCs.marginTop,
+          liPaddingLeft: liDstCs.paddingLeft,
+          liColor: liDstCs.color,
+          bqBgImg: bqCurCs.backgroundImage,
+          bqBgColor: bqCurCs.backgroundColor,
+          bqBorderLeftWidth: bqCurCs.borderLeftWidth,
+          bqFontStyle: bqCurCs.fontStyle,
+          bqMarginTop: bqCurCs.marginTop,
+          preMarginTop: preCurCs.marginTop,
+          prePaddingTop: preCurCs.paddingTop,
+          preBgColor: preCurCs.backgroundColor,
           hostPDisplay: getComputedStyle(panel.querySelector(':scope > p')).display,
         };
       };
 
       const darkStyles = readThemeStyles();
 
+      html.classList.add('no-transitions');
       html.setAttribute('data-ag-cs-theme', 'light');
-      await wait(30);
+      await wait(40);
       const lightStyles = readThemeStyles();
       html.setAttribute('data-ag-cs-theme', 'dark');
-      await wait(30);
+      await wait(40);
+      html.classList.remove('no-transitions');
 
       const views = {};
       views.bilingual = {
@@ -646,8 +703,21 @@ test(
       assert.deepEqual(toRgb(st.dstColor), expFg, `${label} right translated must use --ag-ui-fg`);
       assert.match(st.srcFontFamily, /Google Sans Flex/i, `${label} left original must use --ag-ui-font-sans`);
       assert.match(st.dstFontFamily, /Google Sans Flex/i, `${label} right translated must use --ag-ui-font-sans`);
+      assert.equal(st.srcMarginTop, '0px', `${label} M3: .prose !important margin must not bleed into card p`);
+      assert.equal(st.srcPaddingTop, '0px', `${label} M3: .prose !important padding must not bleed into card p`);
+      assert.equal(st.dstMarginTop, '0px', `${label} M3: .prose !important margin must not bleed into card dst p`);
+      assert.equal(st.dstPaddingTop, '0px', `${label} M3: .prose !important padding must not bleed into card dst p`);
+      assert.equal(st.liMarginTop, '0px', `${label} M3: .prose !important margin must not bleed into first card li`);
+      assert.equal(st.liPaddingLeft, '0px', `${label} M3: .prose !important padding must not bleed into card li`);
+      assert.deepEqual(toRgb(st.liColor), expFg, `${label} M3: .prose !important color must not override card li`);
       assert.equal(st.bqBgImg, 'none', `${label} card blockquote must have zero gradient wash`);
+      assert.notDeepEqual(toRgb(st.bqBgColor), [255, 0, 128], `${label} M3: .prose !important blockquote bg must not bleed`);
       assert.equal(st.bqBorderLeftWidth, '2px', `${label} card blockquote must keep 2px neutral left border`);
+      assert.equal(st.bqFontStyle, 'normal', `${label} M3: .prose !important italic must not bleed into card blockquote`);
+      assert.equal(st.bqMarginTop, '0px', `${label} M3: .prose !important margin must not bleed into card blockquote`);
+      assert.equal(st.preMarginTop, '0px', `${label} M3: .prose !important margin must not bleed into card pre`);
+      assert.equal(st.prePaddingTop, '8px', `${label} M3: .prose !important padding must not override card pre`);
+      assert.notDeepEqual(toRgb(st.preBgColor), [255, 0, 128], `${label} M3: .prose !important pre bg must not bleed`);
       assert.equal(st.hostPDisplay, 'none', `${label} duplicate host paragraph hidden while card active`);
     }
     assert.notEqual(res.darkStyles.ovBg, res.lightStyles.ovBg, 'Dark & light card backgrounds must adapt to theme');
@@ -702,5 +772,405 @@ test(
     assert.equal(res.motionOffDot.opacity, '1', 'motion=off streaming dot must stay statically visible at opacity 1');
     assert.equal(res.reducedMotionDot.animationName, 'none', 'prefers-reduced-motion: reduce must disable streaming dot animation');
     assert.equal(res.reducedMotionDot.opacity, '1', 'prefers-reduced-motion: reduce must keep streaming dot visible at opacity 1');
+  }
+);
+
+test(
+  'B1 + B2 + M1 + M2 + M5 regressions: main@191aba2 exact request/sig & old-cache hit, lossless fence-mismatch alignment, partial diff preserves selection & skips hidden side, cancel cleanup, owned-only spark removal',
+  { skip: !CHROMIUM_BIN },
+  async () => {
+    const injectExpr = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG);
+    const removeExpr = cdp.REMOVE_EXPRESSION;
+    const evalSrc = `(async () => {
+      const clientSrc = ${JSON.stringify(thoughtClientSrc)};
+      const injectSrc = ${JSON.stringify(injectExpr)};
+      const removeSrc = ${JSON.stringify(removeExpr)};
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const waitFor = async (pred, timeoutMs = 4000) => {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          if (pred()) return true;
+          await wait(20);
+        }
+        return Boolean(pred());
+      };
+
+      // --- M5: owned-only .ag-cs-thinking-spark cleanup (LEGACY_RETIRED_CLEANUP via inject & REMOVE_EXPRESSION) ---
+      const makeSparkPair = () => {
+        const hostSpark = document.createElement('span');
+        hostSpark.className = 'ag-cs-thinking-spark';
+        hostSpark.id = 'host-spark-' + Math.random().toString(36).slice(2);
+        const ownedSpark = document.createElement('span');
+        ownedSpark.className = 'ag-cs-thinking-spark';
+        ownedSpark.setAttribute('data-ag-owned', '1');
+        ownedSpark.id = 'owned-spark-' + Math.random().toString(36).slice(2);
+        document.body.append(hostSpark, ownedSpark);
+        return { hostSpark, ownedSpark };
+      };
+      const pairInject = makeSparkPair();
+      (0, eval)(injectSrc);
+      const m5AfterInject = {
+        hostKept: pairInject.hostSpark.isConnected,
+        ownedRemoved: !pairInject.ownedSpark.isConnected,
+      };
+      pairInject.hostSpark.remove();
+
+      const pairRemove = makeSparkPair();
+      (0, eval)(removeSrc);
+      const m5AfterRemove = {
+        hostKept: pairRemove.hostSpark.isConnected,
+        ownedRemoved: !pairRemove.ownedSpark.isConnected,
+      };
+      pairRemove.hostSpark.remove();
+
+      // --- B1: Exact main@191aba2 request text, _v3_ signatures, distinct code keys, and old-cache hit ---
+      const makeB1Panel = (codeBody) => {
+        const trig = document.createElement('button');
+        trig.setAttribute('data-testid', 'thinking-collapsible-trigger');
+        trig.setAttribute('aria-expanded', 'true');
+        trig.textContent = 'Thought for 4s';
+        const panel = document.createElement('div');
+        const p1 = document.createElement('p');
+        p1.append('Inspect ');
+        const ic = document.createElement('code');
+        ic.textContent = 'buildInjectExpression()';
+        p1.append(ic, ' first.');
+        const ol = document.createElement('ol');
+        for (const x of ['Read cache key.', 'Check ordering.']) {
+          const li = document.createElement('li');
+          li.textContent = x;
+          ol.appendChild(li);
+        }
+        const bq = document.createElement('blockquote');
+        bq.textContent = 'Keep signatures stable.';
+        const pre = document.createElement('pre');
+        const pc = document.createElement('code');
+        pc.textContent = codeBody;
+        pre.appendChild(pc);
+        const p2 = document.createElement('p');
+        p2.textContent = 'Done checking.';
+        panel.append(p1, ol, bq, pre, p2);
+        document.body.append(trig, panel);
+        return { trig, panel };
+      };
+
+      const b1Reqs = [];
+      window.__agPrismThoughtBridge = {
+        call: async () => ({
+          ok: true,
+          stylePreset: 'technical',
+          viewMode: 'bilingual',
+          entries: {
+            // Pre-seeded cache entry computed by main@191aba2 for b1Cached
+            ai_technical_v3_mrc3cq_113: '检查 \`buildInjectExpression()\`。\\n1. 读取缓存键。\\n2. 检查顺序。\\n> 保持签名稳定。\\n\`\`\`js\\n  const alpha = 1;\\n\\n  return alpha + 2;\\n\`\`\`\\n检查完成。',
+          },
+        }),
+        translateStream: (req) => {
+          if (String(req?.mode || '').startsWith('tool-batch')) return Promise.resolve({ ok: true, items: [] });
+          b1Reqs.push(req);
+          return Promise.resolve({ ok: true, text: '译文B1', engine: 'ai' });
+        },
+      };
+
+      const sc = document.createElement('script');
+      sc.textContent = clientSrc;
+      document.head.appendChild(sc);
+      const api = window.__agPrismThought;
+      api.sync({ thoughtTranslate: 'ai', thoughtView: 'bilingual', thoughtTrigger: 'expand', language: 'zh-CN' });
+      await wait(60); // wait for get-cache hydration (activeStyleTag = ai_technical)
+
+      const b1Cached = makeB1Panel('  const alpha = 1;\\n\\n  return alpha + 2;');
+      const b1Fresh = makeB1Panel('  const beta = 99;\\n\\n  return beta * 3;');
+      api.scanImmediate();
+      await waitFor(() => b1Cached.panel.getAttribute('data-op-zh-ready') === '1' && b1Fresh.panel.getAttribute('data-op-zh-ready') === '1', 3000);
+      await wait(80);
+
+      const b1Res = {
+        reqCount: b1Reqs.length,
+        freshReqText: b1Reqs[0]?.text || '',
+        cachedSig: b1Cached.panel.getAttribute('data-op-zh-sig'),
+        freshSig: b1Fresh.panel.getAttribute('data-op-zh-sig'),
+        cachedHasOl: Boolean(b1Cached.panel.querySelector('.ag-prism-thought-cell-src ol')),
+        cachedHasBq: Boolean(b1Cached.panel.querySelector('.ag-prism-thought-cell-src blockquote')),
+        cachedPreText: b1Cached.panel.querySelector('.ag-prism-thought-cell-src pre')?.textContent || '',
+      };
+
+      b1Cached.trig.remove(); b1Cached.panel.remove();
+      b1Fresh.trig.remove(); b1Fresh.panel.remove();
+
+      // --- B2: Omitted fences, extra fences, and unequal paragraph counts (zero lost translations) ---
+      const makeCustomPanel = (blocks) => {
+        const trig = document.createElement('button');
+        trig.setAttribute('data-testid', 'thinking-collapsible-trigger');
+        trig.setAttribute('aria-expanded', 'true');
+        trig.textContent = 'Thought for 4s';
+        const panel = document.createElement('div');
+        for (const blk of blocks) {
+          if (blk.k === 'pre') {
+            const pre = document.createElement('pre');
+            const code = document.createElement('code');
+            code.textContent = blk.x;
+            pre.appendChild(code);
+            panel.appendChild(pre);
+          } else {
+            const p = document.createElement('p');
+            p.textContent = blk.x;
+            panel.appendChild(p);
+          }
+        }
+        document.body.append(trig, panel);
+        return { trig, panel };
+      };
+
+      const b2Replies = new Map();
+      window.__agPrismThoughtBridge = {
+        call: async () => ({ ok: true, stylePreset: 'technical', viewMode: 'bilingual', entries: {} }),
+        translateStream: (req) => {
+          if (String(req?.mode || '').startsWith('tool-batch')) return Promise.resolve({ ok: true, items: [] });
+          for (const [needle, reply] of b2Replies.entries()) {
+            if (String(req.text || '').includes(needle)) {
+              return Promise.resolve({ ok: true, text: reply, engine: 'ai' });
+            }
+          }
+          return Promise.resolve({ ok: true, text: '默认译文', engine: 'ai' });
+        },
+      };
+
+      // Case 2a: Omitted fences (Source: P_A, PRE, P_B -> AI returns only Tr_A, Tr_B)
+      b2Replies.set('B2_OMIT_A', '译文A：先确认入口。\\n\\n译文B：再验证尾段绝不丢失。');
+      const pOmit = makeCustomPanel([
+        { k: 'p', x: 'B2_OMIT_A inspect entry point.' },
+        { k: 'pre', x: 'const keepVerbatim = 123;' },
+        { k: 'p', x: 'B2_OMIT_B verify tail paragraph survives.' },
+      ]);
+
+      // Case 2b: Extra fence in AI output (Source: P_A, P_B -> AI returns Tr_A, EXTRA_PRE, Tr_B)
+      b2Replies.set('B2_EXTRA_A', '译文一：分析逻辑。\\n\\n\`\`\`js\\nconst extraFromAi = 777;\\n\`\`\`\\n\\n译文二：收尾确认。');
+      const pExtra = makeCustomPanel([
+        { k: 'p', x: 'B2_EXTRA_A analyze core logic.' },
+        { k: 'p', x: 'B2_EXTRA_B confirm final check.' },
+      ]);
+
+      // Case 2c: Unequal prose counts (Source: 2 paras -> AI returns 4 paras)
+      b2Replies.set('B2_UNEQUAL_A', '段1译文\\n\\n段2译文\\n\\n段3补充译文\\n\\n段4尾声译文');
+      const pUnequal = makeCustomPanel([
+        { k: 'p', x: 'B2_UNEQUAL_A first source paragraph.' },
+        { k: 'p', x: 'B2_UNEQUAL_B second source paragraph.' },
+      ]);
+
+      api.scanImmediate();
+      const isSettled = (p) =>
+        p.getAttribute('data-op-zh-ready') === '1' &&
+        !p.querySelector('.ag-prism-thought-overlay')?.hasAttribute('data-streaming');
+      await waitFor(() => isSettled(pOmit.panel) && isSettled(pExtra.panel) && isSettled(pUnequal.panel), 4000);
+      await wait(40);
+
+      const dumpPairs = (panel) => {
+        const srcs = Array.from(panel.querySelectorAll('.ag-prism-thought-cell-src'));
+        const dsts = Array.from(panel.querySelectorAll('.ag-prism-thought-cell-dst'));
+        return srcs.map((s, i) => ({
+          src: (s.textContent || '').trim(),
+          dst: (dsts[i]?.textContent || '').trim(),
+          dstHasPre: Boolean(dsts[i]?.querySelector('pre')),
+        }));
+      };
+      const b2Res = {
+        omit: dumpPairs(pOmit.panel),
+        extra: dumpPairs(pExtra.panel),
+        unequal: dumpPairs(pUnequal.panel),
+      };
+
+      for (const item of [pOmit, pExtra, pUnequal]) { item.trig.remove(); item.panel.remove(); }
+
+      // --- M1: Partial incremental diff preserves src DOM nodes, user selection, unchanged pending nodes, and skips hidden views ---
+      const m1Flights = [];
+      window.__agPrismThoughtBridge = {
+        call: async () => ({ ok: true, stylePreset: 'technical', viewMode: 'bilingual', entries: {} }),
+        translateStream: (req, onPartial) => {
+          if (String(req?.mode || '').startsWith('tool-batch')) return Promise.resolve({ ok: true, items: [] });
+          return new Promise((resolve) => m1Flights.push({ req, onPartial, resolve }));
+        },
+      };
+
+      const pM1 = makeCustomPanel([
+        { k: 'p', x: 'M1_ALPHA Keep user selection stable across streaming partials.' },
+        { k: 'p', x: 'M1_BETA Second paragraph awaiting translation.' },
+        { k: 'p', x: 'M1_GAMMA Third paragraph stays pending.' },
+      ]);
+      api.scanImmediate();
+      await waitFor(() => m1Flights.length > 0, 2000);
+      const flight1 = m1Flights[m1Flights.length - 1];
+      const m1Ov = pM1.panel.querySelector('.ag-prism-thought-overlay');
+      const m1Body = m1Ov.querySelector('.ag-prism-thought-body');
+      const m1Grid = m1Ov.querySelector('.ag-prism-thought-grid');
+
+      // Watch hidden body mutations during bilingual partial streaming
+      let hiddenBodyMutations = 0;
+      const bodyObs = new MutationObserver((muts) => { hiddenBodyMutations += muts.length; });
+      bodyObs.observe(m1Body, { childList: true, subtree: true, characterData: true });
+
+      flight1.onPartial('第一段已到达译文。');
+      await waitFor(() => (m1Grid.querySelectorAll('.ag-prism-thought-cell-dst')[0]?.textContent || '').includes('第一段已到达'), 3000);
+
+      const srcP0 = m1Grid.querySelector('.ag-prism-thought-cell-src p');
+      const srcTextNode0 = srcP0.firstChild;
+      const pendingNodeRow2 = m1Grid.querySelectorAll('.ag-prism-thought-cell-dst')[2].querySelector('.ag-prism-thought-cell-pending');
+
+      // User selects "Keep user selection" in left original column
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.setStart(srcTextNode0, 9);
+      range.setEnd(srcTextNode0, 28);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      const selectedBefore = sel.toString();
+
+      // Emit partial #2 (row 1 updates, row 0 and row 2 unchanged)
+      flight1.onPartial('第一段已到达译文。\\n\\n第二段流式译文更新。');
+      await waitFor(() => (m1Grid.querySelectorAll('.ag-prism-thought-cell-dst')[1]?.textContent || '').includes('第二段流式'), 3000);
+
+      const m1AfterPartial2 = {
+        selectedBefore,
+        selectedAfter: window.getSelection().toString(),
+        sameAnchorNode: window.getSelection().anchorNode === srcTextNode0,
+        sameSrcP0: m1Grid.querySelector('.ag-prism-thought-cell-src p') === srcP0,
+        samePendingRow2: m1Grid.querySelectorAll('.ag-prism-thought-cell-dst')[2].querySelector('.ag-prism-thought-cell-pending') === pendingNodeRow2,
+        hiddenBodyMutations,
+      };
+
+      // Switch to raw view and verify hidden dst cells do not mutate on partial #3
+      m1Ov.querySelector('[data-thought-seg="raw"]').click();
+      await wait(20);
+      let hiddenDstMutations = 0;
+      const dstObs = new MutationObserver((muts) => { hiddenDstMutations += muts.length; });
+      for (const c of m1Grid.querySelectorAll('.ag-prism-thought-cell-dst')) {
+        dstObs.observe(c, { childList: true, subtree: true, characterData: true });
+      }
+      flight1.onPartial('第一段已到达译文。\\n\\n第二段流式译文更新。\\n\\n第三段译文在原文模式下不刷新隐藏列。');
+      await wait(120);
+      m1AfterPartial2.hiddenDstMutationsInRaw = hiddenDstMutations;
+      bodyObs.disconnect();
+      dstObs.disconnect();
+
+      // Switch back to bilingual and resolve final so we can test M2 cancel-on-retranslate next
+      m1Ov.querySelector('[data-thought-seg="bilingual"]').click();
+      flight1.resolve({ ok: true, text: '第一段终版旧译文。\\n\\n第二段终版旧译文。\\n\\n第三段终版旧译文。', engine: 'ai' });
+      await waitFor(() => !m1Ov.hasAttribute('data-streaming') && (m1Grid.querySelectorAll('.ag-prism-thought-cell-dst')[2]?.textContent || '').includes('第三段终版旧译文'), 3000);
+
+      // --- M2a: Cancel during Retranslate on already-ready panel preserves old translation, clears dot, re-enables button ---
+      const rb = m1Ov.querySelector('.ag-prism-thought-retranslate-btn');
+      const dot1 = m1Ov.querySelector('.ag-prism-thought-stream-dot');
+      const prevFlightLen = m1Flights.length;
+      rb.click();
+      await waitFor(() => m1Flights.length > prevFlightLen, 2000);
+      const retryFlight = m1Flights[m1Flights.length - 1];
+      const duringRetry = { dotHidden: dot1.hidden, rbDisabled: rb.disabled };
+      retryFlight.onPartial('半截被取消的新译文');
+      await wait(60);
+      retryFlight.resolve({ ok: false, cancelled: true });
+      await wait(80);
+      const m2RetranslateCancel = {
+        duringRetry,
+        dotHiddenAfter: dot1.hidden,
+        dataStreamingAfter: m1Ov.hasAttribute('data-streaming'),
+        rbDisabledAfter: rb.disabled,
+        preservedOldDst0: m1Grid.querySelectorAll('.ag-prism-thought-cell-dst')[0]?.textContent || '',
+        preservedOldDst2: m1Grid.querySelectorAll('.ag-prism-thought-cell-dst')[2]?.textContent || '',
+      };
+
+      // --- M2b: Cancel on fresh panel after partial already marked data-op-zh-ready="1" ---
+      const pM2 = makeCustomPanel([
+        { k: 'p', x: 'M2_FRESH_A First paragraph streamed before cancel.' },
+        { k: 'p', x: 'M2_FRESH_B Second paragraph never finished.' },
+      ]);
+      const prevLen2 = m1Flights.length;
+      api.scanImmediate();
+      await waitFor(() => m1Flights.length > prevLen2, 2000);
+      const freshCancelFlight = m1Flights[m1Flights.length - 1];
+      const ov2 = pM2.panel.querySelector('.ag-prism-thought-overlay');
+      const dot2 = ov2.querySelector('.ag-prism-thought-stream-dot');
+      const rb2 = ov2.querySelector('.ag-prism-thought-retranslate-btn');
+      freshCancelFlight.onPartial('首段流式已到。');
+      await waitFor(
+        () =>
+          pM2.panel.getAttribute('data-op-zh-ready') === '1' &&
+          (ov2.querySelectorAll('.ag-prism-thought-cell-dst')[0]?.textContent || '').includes('首段流式已到'),
+        3000
+      );
+      freshCancelFlight.resolve({ ok: false, cancelled: true });
+      await wait(80);
+      const m2PartialCancel = {
+        dotHiddenAfter: dot2.hidden,
+        dataStreamingAfter: ov2.hasAttribute('data-streaming'),
+        rbDisabledAfter: rb2.disabled,
+        rbHiddenAfter: rb2.hidden,
+        pendingAfter: ov2.querySelectorAll('.ag-prism-thought-cell-pending').length,
+        keptPartialDst0: ov2.querySelectorAll('.ag-prism-thought-cell-dst')[0]?.textContent || '',
+      };
+
+      return { m5AfterInject, m5AfterRemove, b1Res, b2Res, m1AfterPartial2, m2RetranslateCancel, m2PartialCancel };
+    })()`;
+
+    const res = await runInHeadlessChromium(evalSrc, CHROMIUM_BIN, { requestTimeoutMs: 20000 });
+
+    // M5 assertions
+    assert.equal(res.m5AfterInject.hostKept, true, 'M5: inject cleanup must preserve unmarked host .ag-cs-thinking-spark');
+    assert.equal(res.m5AfterInject.ownedRemoved, true, 'M5: inject cleanup must remove .ag-cs-thinking-spark[data-ag-owned="1"]');
+    assert.equal(res.m5AfterRemove.hostKept, true, 'M5: REMOVE_EXPRESSION must preserve unmarked host .ag-cs-thinking-spark');
+    assert.equal(res.m5AfterRemove.ownedRemoved, true, 'M5: REMOVE_EXPRESSION must remove .ag-cs-thinking-spark[data-ag-owned="1"]');
+
+    // B1 assertions (hardcoded main@191aba2 exact outputs)
+    const EXPECTED_MAIN_REQ_B =
+      'Inspect buildInjectExpression() first.\nRead cache key.\nCheck ordering.\nKeep signatures stable.\nconst beta = 99;\nreturn beta * 3;\nDone checking.';
+    assert.equal(res.b1Res.reqCount, 1, 'B1: pre-seeded main@191aba2 cache entry must hit with 0 translateStream calls');
+    assert.equal(res.b1Res.freshReqText, EXPECTED_MAIN_REQ_B, 'B1: translateStream request text must match main@191aba2 byte-for-byte');
+    assert.equal(res.b1Res.cachedSig, 'ai_technical:sig_v3_mrc3cq_113', 'B1: cached source signature must match main@191aba2');
+    assert.equal(res.b1Res.freshSig, 'ai_technical:sig_v3_1hglstq_112', 'B1: fresh source signature must match main@191aba2');
+    assert.notEqual(res.b1Res.cachedSig, res.b1Res.freshSig, 'B1: identical prose with different <pre> code must not share cache key');
+    assert.equal(res.b1Res.cachedHasOl, true, 'B1: presentation layer must still read <ol> from host DOM');
+    assert.equal(res.b1Res.cachedHasBq, true, 'B1: presentation layer must still read <blockquote> from host DOM');
+    assert.equal(res.b1Res.cachedPreText, '  const alpha = 1;\n\n  return alpha + 2;', 'B1: presentation layer must preserve indented <pre> & blank lines verbatim');
+
+    // B2 assertions
+    assert.equal(res.b2Res.omit.length, 3, 'B2 omitted fence: expected 3 aligned rows');
+    assert.ok(res.b2Res.omit[0].dst.includes('译文A'), 'B2 omitted fence: row 0 aligns P_A with Tr_A');
+    assert.equal(res.b2Res.omit[1].dstHasPre, true, 'B2 omitted fence: row 1 preserves verbatim code block');
+    assert.equal(res.b2Res.omit[1].dst, 'const keepVerbatim = 123;', 'B2 omitted fence: code block verbatim');
+    assert.ok(res.b2Res.omit[2].dst.includes('译文B'), 'B2 omitted fence: row 2 preserves Tr_B without being overwritten by code block');
+
+    const extraAllDst = res.b2Res.extra.map((r) => r.dst).join('\n');
+    assert.ok(extraAllDst.includes('译文一'), 'B2 extra fence: Tr_A preserved');
+    assert.ok(extraAllDst.includes('const extraFromAi = 777;'), 'B2 extra fence: extra AI code block preserved');
+    assert.ok(extraAllDst.includes('译文二'), 'B2 extra fence: Tr_B preserved');
+
+    assert.equal(res.b2Res.unequal.length, 4, 'B2 unequal counts: all 4 translated paragraphs rendered');
+    assert.equal(res.b2Res.unequal[2].src, '', 'B2 unequal counts: extra dst row 2 has empty left cell');
+    assert.equal(res.b2Res.unequal[2].dst, '段3补充译文');
+    assert.equal(res.b2Res.unequal[3].dst, '段4尾声译文');
+
+    // M1 assertions
+    assert.equal(res.m1AfterPartial2.selectedBefore, 'Keep user selection');
+    assert.equal(res.m1AfterPartial2.selectedAfter, 'Keep user selection', 'M1: partial update must preserve user selection in original column');
+    assert.equal(res.m1AfterPartial2.sameAnchorNode, true, 'M1: original column TextNode must not be recreated on partial');
+    assert.equal(res.m1AfterPartial2.sameSrcP0, true, 'M1: stable original paragraph DOM node must be reused');
+    assert.equal(res.m1AfterPartial2.samePendingRow2, true, 'M1: unchanged pending cell DOM node must be reused');
+    assert.equal(res.m1AfterPartial2.hiddenBodyMutations, 0, 'M1: hidden immersive body must not mutate during bilingual partials');
+    assert.equal(res.m1AfterPartial2.hiddenDstMutationsInRaw, 0, 'M1: hidden dst column must not mutate during raw-view partials');
+
+    // M2 assertions
+    assert.equal(res.m2RetranslateCancel.duringRetry.dotHidden, false);
+    assert.equal(res.m2RetranslateCancel.duringRetry.rbDisabled, true);
+    assert.equal(res.m2RetranslateCancel.dotHiddenAfter, true, 'M2: cancel on retranslate must hide breathing dot');
+    assert.equal(res.m2RetranslateCancel.dataStreamingAfter, false, 'M2: cancel on retranslate must clear data-streaming');
+    assert.equal(res.m2RetranslateCancel.rbDisabledAfter, false, 'M2: cancel on retranslate must re-enable retranslate button');
+    assert.ok(res.m2RetranslateCancel.preservedOldDst0.includes('第一段终版旧译文'), 'M2: cancel on retranslate must preserve previous translation row 0');
+    assert.ok(res.m2RetranslateCancel.preservedOldDst2.includes('第三段终版旧译文'), 'M2: cancel on retranslate must preserve previous translation row 2');
+
+    assert.equal(res.m2PartialCancel.dotHiddenAfter, true, 'M2: cancel after partial-ready must hide breathing dot');
+    assert.equal(res.m2PartialCancel.dataStreamingAfter, false, 'M2: cancel after partial-ready must clear data-streaming');
+    assert.equal(res.m2PartialCancel.rbDisabledAfter, false, 'M2: cancel after partial-ready must re-enable retranslate button');
+    assert.equal(res.m2PartialCancel.rbHiddenAfter, false, 'M2: cancel after partial-ready must expose retranslate button');
+    assert.equal(res.m2PartialCancel.pendingAfter, 0, 'M2: cancel after partial-ready must clear pending placeholders');
+    assert.ok(res.m2PartialCancel.keptPartialDst0.includes('首段流式已到'), 'M2: cancel after partial-ready must retain partial text');
   }
 );

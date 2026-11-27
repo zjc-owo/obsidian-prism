@@ -169,6 +169,7 @@
   const panelStreamStates = new WeakMap();
   const panelSettleTimers = new WeakMap();
   const panelRenderState = new WeakMap();
+  const gridCellCache = new WeakMap();
 
   const K_TC = 'textContent';
   const K_NV = 'nodeValue';
@@ -624,37 +625,15 @@
   }
 
   function normalizeTextKey(str) {
-    const raw = String(str || '').replace(/\r\n/g, '\n');
-    if (!raw.includes('```')) {
-      return raw
-        .replace(/[ \t]+/g, ' ')
-        .replace(/\n\s*\n+/g, '\n')
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .join('\n')
-        .trim();
-    }
-    const lines = raw.split('\n');
-    const out = [];
-    let inFence = false;
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      const trimmed = line.trim();
-      if (!inFence && trimmed.startsWith('```')) {
-        inFence = true;
-        out.push(trimmed);
-      } else if (inFence && /^`{3,}\s*$/.test(trimmed)) {
-        inFence = false;
-        out.push('```');
-      } else if (inFence) {
-        out.push(line);
-      } else {
-        const clean = trimmed.replace(/[ \t]+/g, ' ');
-        if (clean) out.push(clean);
-      }
-    }
-    return out.join('\n').trim();
+    return String(str || '')
+      .replace(/\r\n/g, '\n')
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\n\s*\n+/g, '\n')
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join('\n')
+      .trim();
   }
 
   function canonicalizeSkeleton(str) {
@@ -1422,14 +1401,28 @@
     if (ov) {
       sa(ov, 'data-thought-card-view', isFailed ? 'failed' : cardView);
       syncOverlayHeaderUi(ov, panel, isFailed ? 'failed' : cardView);
-      if (!isFailed && (cardView === 'bilingual' || cardView === 'raw')) {
+      if (!isFailed) {
         const st = panelRenderState.get(panel) || {
           text: '',
+          lastFinalText: '',
           isStreaming: ga(panel, A_PND) === '1',
           isPending: ga(panel, A_PND) === '1',
           isFailed: false,
         };
-        renderComparisonGrid(panel, ov, st.text, Boolean(st.isStreaming || st.isPending));
+        if (cardView === 'bilingual' || cardView === 'raw') {
+          renderComparisonGrid(panel, ov, st.text, Boolean(st.isStreaming || st.isPending), cardView);
+        } else if (cardView === 'immersive' && st.text && !panelSettleTimers.has(panel) && !panelStreamStates.has(panel)) {
+          const body = findChildByClass(ov, C_BD);
+          const wantSig = `${st.isStreaming ? 's' : 'f'}:${resolveActiveLang()}:${st.text}`;
+          if (body && ga(body, 'data-body-sig') !== wantSig) {
+            if (st.isStreaming) {
+              renderIncrementalStreamDom(panel, body, st.text, nowMs(), false);
+            } else {
+              renderSafeMarkdownDom(body, st.text, ensurePanelFileMap(panel), panel, null);
+            }
+            sa(body, 'data-body-sig', wantSig);
+          }
+        }
       }
     }
   }
@@ -1730,7 +1723,7 @@
     return out.join('').replace(/\r\n/g, '\n').replace(/^\n+|\n+$/g, '');
   }
 
-  function collectCleanText(node, chunks, fm, listCtx = null) {
+  function collectCleanText(node, chunks, fm) {
     if (!node) return;
     const nt = node.nodeType;
     if (nt === 3) {
@@ -1746,85 +1739,244 @@
       return;
     }
     if (fm) registerFileNodeInMap(node, fm);
-    if (tag === 'PRE') {
-      const rawCode = collectRawPreText(node);
-      if (rawCode) {
-        if (/^```/.test(rawCode.trim())) chunks.push(`\n${rawCode}\n`);
-        else chunks.push(`\n\`\`\`\n${rawCode}\n\`\`\`\n`);
-      }
+    const isBlock = BLOCK_TAGS.has(tag);
+    if (isBlock) chunks.push('\n');
+    const chs = node[K_CN];
+    if (chs && chs.length) {
+      for (let i = 0; i < chs.length; i++) collectCleanText(chs[i], chunks, fm);
+    } else if (typeof tc(node) === 'string' && (!node.children || !node.children.length)) {
+      chunks.push(tc(node));
+    }
+    if (isBlock) chunks.push('\n');
+  }
+
+  function collectPresentationInlineMd(node, out) {
+    if (!node) return;
+    const nt = node.nodeType;
+    if (nt === 3) {
+      if (node[K_NV] !== undefined && node[K_NV] !== null) out.push(String(node[K_NV]));
+      else if (tc(node)) out.push(String(tc(node)));
+      return;
+    }
+    if (nt !== 1 || isOverlayOrIgnoredElement(node)) return;
+    const tag = node.tagName ? String(node.tagName).toUpperCase() : '';
+    if (SKIP_TAGS.has(tag)) return;
+    if (tag === 'BR') {
+      out.push('\n');
       return;
     }
     if (tag === 'CODE') {
       const inner = String(tc(node) || '').replace(/\r\n/g, '\n');
       if (inner) {
-        if (inner.includes('\n')) chunks.push(`\n\`\`\`\n${inner.replace(/^\n+|\n+$/g, '')}\n\`\`\`\n`);
-        else if (/^`.*`$/.test(inner.trim())) chunks.push(inner);
-        else chunks.push(`\`${inner}\``);
+        if (/^`.*`$/.test(inner.trim())) out.push(inner);
+        else out.push(`\`${inner}\``);
       }
       return;
     }
-    if (tag === 'BLOCKQUOTE') {
-      const bqChunks = [];
+    if (tag === 'STRONG' || tag === 'B') {
+      const sub = [];
       const chs = node[K_CN];
       if (chs && chs.length) {
-        for (let i = 0; i < chs.length; i++) collectCleanText(chs[i], bqChunks, fm, null);
+        for (let i = 0; i < chs.length; i++) collectPresentationInlineMd(chs[i], sub);
       } else if (typeof tc(node) === 'string') {
-        bqChunks.push(tc(node));
+        sub.push(tc(node));
       }
-      const bqLines = bqChunks
-        .join('')
-        .replace(/\r\n/g, '\n')
-        .split('\n')
-        .map((l) => l.trim())
-        .filter(Boolean);
-      if (bqLines.length) {
-        chunks.push('\n' + bqLines.map((l) => (/^>\s*/.test(l) ? l : `> ${l}`)).join('\n') + '\n');
-      }
+      const txt = sub.join('').trim();
+      if (txt) out.push(`**${txt}**`);
       return;
     }
+    const chs = node[K_CN];
+    if (chs && chs.length) {
+      for (let i = 0; i < chs.length; i++) collectPresentationInlineMd(chs[i], out);
+    } else if (typeof tc(node) === 'string' && (!node.children || !node.children.length)) {
+      out.push(tc(node));
+    }
+  }
+
+  function hasStructuralBlockDescendant(node) {
+    const chs = node && node[K_CN];
+    if (!chs || !chs.length) return false;
+    for (let i = 0; i < chs.length; i++) {
+      const ch = chs[i];
+      if (!ch || ch.nodeType !== 1 || isOverlayOrIgnoredElement(ch)) continue;
+      const tag = ch.tagName ? String(ch.tagName).toUpperCase() : '';
+      if (SKIP_TAGS.has(tag)) continue;
+      if (
+        tag === 'P' ||
+        tag === 'PRE' ||
+        tag === 'UL' ||
+        tag === 'OL' ||
+        tag === 'BLOCKQUOTE' ||
+        tag === 'DIV' ||
+        tag === 'SECTION' ||
+        tag === 'ARTICLE' ||
+        /^H[1-6]$/.test(tag)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function pushInlineTextAsBlocks(rawText, out) {
+    const cleaned = String(rawText || '').replace(/\r\n/g, '\n').trim();
+    if (!cleaned) return;
+    const parsed = groupMarkdownBlocks(splitMarkdownBlocks(cleaned, false));
+    for (let i = 0; i < parsed.length; i++) out.push(parsed[i]);
+  }
+
+  function collectPresentationBlocks(node, out) {
+    if (!node) return;
+    const nt = node.nodeType;
+    if (nt === 3) {
+      const s = node[K_NV] !== undefined && node[K_NV] !== null ? String(node[K_NV]) : String(tc(node) || '');
+      if (s.trim()) pushInlineTextAsBlocks(s, out);
+      return;
+    }
+    if (nt !== 1 || isOverlayOrIgnoredElement(node)) return;
+    const tag = node.tagName ? String(node.tagName).toUpperCase() : '';
+    if (SKIP_TAGS.has(tag)) return;
+    if (tag === 'PRE') {
+      const rawCode = collectRawPreText(node);
+      if (rawCode) out.push({ k: 'pre', x: rawCode });
+      return;
+    }
+    if (tag === 'CODE') {
+      const inner = String(tc(node) || '').replace(/\r\n/g, '\n');
+      if (inner.includes('\n')) {
+        const trimmed = inner.replace(/^\n+|\n+$/g, '');
+        if (trimmed) out.push({ k: 'pre', x: trimmed });
+        return;
+      }
+    }
     if (tag === 'UL' || tag === 'OL') {
-      chunks.push('\n');
+      const items = [];
       const chs = node[K_CN];
-      let idx = 0;
       if (chs && chs.length) {
         for (let i = 0; i < chs.length; i++) {
           const ch = chs[i];
-          const cTag = ch && ch.nodeType === 1 && ch.tagName ? String(ch.tagName).toUpperCase() : '';
+          if (!ch || ch.nodeType !== 1 || isOverlayOrIgnoredElement(ch)) continue;
+          const cTag = ch.tagName ? String(ch.tagName).toUpperCase() : '';
           if (cTag === 'LI') {
-            idx++;
-            collectCleanText(ch, chunks, fm, { k: tag === 'OL' ? 'ol' : 'ul', i: idx });
+            const buf = [];
+            collectPresentationInlineMd(ch, buf);
+            const line = buf.join('').replace(/[ \t]+/g, ' ').replace(/\n+/g, ' ').trim();
+            if (line) items.push(line);
           } else {
-            collectCleanText(ch, chunks, fm, null);
+            collectPresentationBlocks(ch, out);
           }
         }
       }
-      chunks.push('\n');
+      if (items.length) out.push({ k: tag === 'OL' ? 'ol' : 'ul', items });
       return;
     }
-    if (tag === 'LI' && listCtx) {
-      const liChunks = [];
+    if (tag === 'BLOCKQUOTE') {
+      const lines = [];
       const chs = node[K_CN];
       if (chs && chs.length) {
-        for (let i = 0; i < chs.length; i++) collectCleanText(chs[i], liChunks, fm, null);
+        for (let i = 0; i < chs.length; i++) {
+          const ch = chs[i];
+          if (!ch || (ch.nodeType === 1 && isOverlayOrIgnoredElement(ch))) continue;
+          const buf = [];
+          collectPresentationInlineMd(ch, buf);
+          const parts = buf.join('').replace(/\r\n/g, '\n').split('\n');
+          for (let j = 0; j < parts.length; j++) {
+            const line = parts[j].replace(/[ \t]+/g, ' ').trim();
+            if (line) lines.push(line.replace(/^>\s+/, ''));
+          }
+        }
       } else if (typeof tc(node) === 'string') {
-        liChunks.push(tc(node));
+        const line = tc(node).replace(/[ \t]+/g, ' ').trim();
+        if (line) lines.push(line.replace(/^>\s+/, ''));
       }
-      const line = liChunks.join('').replace(/\s+/g, ' ').trim();
-      if (line) {
-        const hasMarker = listCtx.k === 'ol' ? /^\d+[.)]\s+/.test(line) : /^[-*•]\s+/.test(line);
-        chunks.push('\n' + (hasMarker ? line : listCtx.k === 'ol' ? `${listCtx.i}. ${line}` : `- ${line}`) + '\n');
+      if (lines.length) out.push({ k: 'bq', lines });
+      return;
+    }
+    if (tag === 'P' || /^H[1-6]$/.test(tag) || !hasStructuralBlockDescendant(node)) {
+      const buf = [];
+      collectPresentationInlineMd(node, buf);
+      const txt = buf.join('').replace(/\r\n/g, '\n');
+      if (txt.trim()) {
+        if (tag === 'P' && !txt.includes('```') && !/^\s*(?:[-*•>]|(?:\d+[.)]))\s+/m.test(txt)) {
+          const cleanLines = txt
+            .split('\n')
+            .map((l) => l.replace(/[ \t]+/g, ' ').trim())
+            .filter(Boolean);
+          for (let i = 0; i < cleanLines.length; i++) out.push({ k: 'p', x: cleanLines[i] });
+        } else {
+          pushInlineTextAsBlocks(txt, out);
+        }
       }
       return;
     }
-    const isBlock = BLOCK_TAGS.has(tag);
-    if (isBlock) chunks.push('\n');
     const chs = node[K_CN];
+    let inlineRun = [];
+    const flushRun = () => {
+      if (!inlineRun.length) return;
+      pushInlineTextAsBlocks(inlineRun.join(''), out);
+      inlineRun = [];
+    };
     if (chs && chs.length) {
-      for (let i = 0; i < chs.length; i++) collectCleanText(chs[i], chunks, fm, null);
-    } else if (typeof tc(node) === 'string' && (!node.children || !node.children.length)) {
-      chunks.push(tc(node));
+      for (let i = 0; i < chs.length; i++) {
+        const ch = chs[i];
+        if (!ch || (ch.nodeType === 1 && isOverlayOrIgnoredElement(ch))) continue;
+        const cTag = ch.nodeType === 1 && ch.tagName ? String(ch.tagName).toUpperCase() : '';
+        if (
+          ch.nodeType === 1 &&
+          (cTag === 'P' ||
+            cTag === 'PRE' ||
+            cTag === 'UL' ||
+            cTag === 'OL' ||
+            cTag === 'BLOCKQUOTE' ||
+            cTag === 'DIV' ||
+            cTag === 'SECTION' ||
+            cTag === 'ARTICLE' ||
+            /^H[1-6]$/.test(cTag))
+        ) {
+          flushRun();
+          collectPresentationBlocks(ch, out);
+        } else {
+          collectPresentationInlineMd(ch, inlineRun);
+        }
+      }
+      flushRun();
     }
-    if (isBlock) chunks.push('\n');
+  }
+
+  function extractPresentationSourceBlocks(panel) {
+    const chs = panel && panel[K_CN];
+    if (!chs || !chs.length) return [];
+    const out = [];
+    let inlineRun = [];
+    const flushRun = () => {
+      if (!inlineRun.length) return;
+      pushInlineTextAsBlocks(inlineRun.join(''), out);
+      inlineRun = [];
+    };
+    for (let i = 0; i < chs.length; i++) {
+      const ch = chs[i];
+      if (!ch || (ch.nodeType === 1 && isOverlayOrIgnoredElement(ch))) continue;
+      const cTag = ch.nodeType === 1 && ch.tagName ? String(ch.tagName).toUpperCase() : '';
+      if (
+        ch.nodeType === 1 &&
+        (cTag === 'P' ||
+          cTag === 'PRE' ||
+          cTag === 'UL' ||
+          cTag === 'OL' ||
+          cTag === 'BLOCKQUOTE' ||
+          cTag === 'DIV' ||
+          cTag === 'SECTION' ||
+          cTag === 'ARTICLE' ||
+          /^H[1-6]$/.test(cTag))
+      ) {
+        flushRun();
+        collectPresentationBlocks(ch, out);
+      } else {
+        collectPresentationInlineMd(ch, inlineRun);
+      }
+    }
+    flushRun();
+    return out;
   }
 
   function extractPanelInfo(panel) {
@@ -2276,18 +2428,12 @@
     return out;
   }
 
-  function alignBlockSegment(srcSeg, dstSeg, isStreamingOrPending, outPairs) {
+  function alignProseSegment(srcSeg, dstSeg, isStreamingOrPending, outPairs) {
     const maxLen = Math.max(srcSeg.length, dstSeg.length);
     for (let i = 0; i < maxLen; i++) {
       const s = i < srcSeg.length ? srcSeg[i] : null;
       const d = i < dstSeg.length ? dstSeg[i] : null;
-      if (s && s.k === 'pre') {
-        if (d || !isStreamingOrPending) {
-          outPairs.push({ src: s, dst: { k: 'pre', x: s.x }, pending: false });
-        } else {
-          outPairs.push({ src: s, dst: null, pending: true });
-        }
-      } else if (s && !d && isStreamingOrPending) {
+      if (s && !d && isStreamingOrPending) {
         outPairs.push({ src: s, dst: null, pending: true });
       } else {
         outPairs.push({ src: s, dst: d, pending: false });
@@ -2295,8 +2441,41 @@
     }
   }
 
-  function alignThoughtBlocks(srcBlocks, dstBlocks, isStreamingOrPending) {
+  function normalizeDstForCodeAlignment(srcBlocks, dstBlocks) {
+    if (!srcBlocks.length || !dstBlocks.length) return dstBlocks;
+    let srcPreCount = 0;
+    let dstPreCount = 0;
+    const srcPreNorms = new Set();
+    for (let i = 0; i < srcBlocks.length; i++) {
+      if (srcBlocks[i].k === 'pre') {
+        srcPreCount++;
+        const norm = normalizeTextKey(srcBlocks[i].x);
+        if (norm) srcPreNorms.add(norm);
+      }
+    }
+    for (let i = 0; i < dstBlocks.length; i++) {
+      if (dstBlocks[i].k === 'pre') dstPreCount++;
+    }
+    if (srcPreCount === 0 || dstPreCount >= srcPreCount) return dstBlocks;
+    const promoted = [];
+    for (let i = 0; i < dstBlocks.length; i++) {
+      const blk = dstBlocks[i];
+      if (blk && blk.k === 'p' && dstPreCount < srcPreCount) {
+        const norm = normalizeTextKey(blk.x);
+        if (norm && srcPreNorms.has(norm)) {
+          promoted.push({ k: 'pre', x: blk.x });
+          dstPreCount++;
+          continue;
+        }
+      }
+      promoted.push(blk);
+    }
+    return promoted;
+  }
+
+  function alignThoughtBlocks(srcBlocks, rawDstBlocks, isStreamingOrPending) {
     const pairs = [];
+    const dstBlocks = normalizeDstForCodeAlignment(srcBlocks, rawDstBlocks);
     if (!srcBlocks.length) {
       for (let i = 0; i < dstBlocks.length; i++) pairs.push({ src: null, dst: dstBlocks[i], pending: false });
       return pairs;
@@ -2306,23 +2485,90 @@
     for (let i = 0; i < srcBlocks.length; i++) if (srcBlocks[i].k === 'pre') srcPreIdx.push(i);
     for (let i = 0; i < dstBlocks.length; i++) if (dstBlocks[i].k === 'pre') dstPreIdx.push(i);
 
+    // Exact fence-count match: anchor code blocks verbatim and align non-code segments cleanly
     if (srcPreIdx.length > 0 && srcPreIdx.length === dstPreIdx.length) {
       let sCur = 0;
       let dCur = 0;
       for (let k = 0; k < srcPreIdx.length; k++) {
         const sp = srcPreIdx[k];
         const dp = dstPreIdx[k];
-        alignBlockSegment(srcBlocks.slice(sCur, sp), dstBlocks.slice(dCur, dp), isStreamingOrPending, pairs);
+        alignProseSegment(srcBlocks.slice(sCur, sp), dstBlocks.slice(dCur, dp), isStreamingOrPending, pairs);
         const sPre = srcBlocks[sp];
         pairs.push({ src: sPre, dst: { k: 'pre', x: sPre.x }, pending: false });
         sCur = sp + 1;
         dCur = dp + 1;
       }
-      alignBlockSegment(srcBlocks.slice(sCur), dstBlocks.slice(dCur), isStreamingOrPending, pairs);
+      alignProseSegment(srcBlocks.slice(sCur), dstBlocks.slice(dCur), isStreamingOrPending, pairs);
       return pairs;
     }
 
-    alignBlockSegment(srcBlocks, dstBlocks, isStreamingOrPending, pairs);
+    // Mismatched fence counts (omitted fences, extra fences, or streaming):
+    // Match up to srcPreIdx.length code blocks in dst to avoid duplicating already-represented source code,
+    // keep ALL non-code prose and any extra unmatched dst code blocks so ZERO translation text is ever lost.
+    const matchedDstPreSet = new Set();
+    if (srcPreIdx.length > 0 && dstPreIdx.length > 0) {
+      const srcPreNormList = srcPreIdx.map((idx) => normalizeTextKey(srcBlocks[idx].x));
+      const usedSrcSlot = new Set();
+      for (let j = 0; j < dstPreIdx.length; j++) {
+        const dIdx = dstPreIdx[j];
+        const dNorm = normalizeTextKey(dstBlocks[dIdx].x);
+        const matchSlot = srcPreNormList.findIndex((sn, slot) => !usedSrcSlot.has(slot) && sn && sn === dNorm);
+        if (matchSlot >= 0) {
+          usedSrcSlot.add(matchSlot);
+          matchedDstPreSet.add(dIdx);
+        }
+      }
+      for (let j = 0; j < dstPreIdx.length && matchedDstPreSet.size < srcPreIdx.length; j++) {
+        const dIdx = dstPreIdx[j];
+        if (!matchedDstPreSet.has(dIdx)) matchedDstPreSet.add(dIdx);
+      }
+    }
+
+    const dstQueue = [];
+    for (let i = 0; i < dstBlocks.length; i++) {
+      if (!matchedDstPreSet.has(i)) dstQueue.push(dstBlocks[i]);
+    }
+
+    let remainingSrcProse = 0;
+    for (let i = 0; i < srcBlocks.length; i++) {
+      if (srcBlocks[i].k !== 'pre') remainingSrcProse++;
+    }
+    let remainingDstProse = 0;
+    for (let i = 0; i < dstQueue.length; i++) {
+      if (dstQueue[i].k !== 'pre') remainingDstProse++;
+    }
+
+    let di = 0;
+    for (let i = 0; i < srcBlocks.length; i++) {
+      const s = srcBlocks[i];
+      if (s.k === 'pre') {
+        if (isStreamingOrPending && di >= dstQueue.length && matchedDstPreSet.size === 0) {
+          pairs.push({ src: s, dst: null, pending: true });
+        } else {
+          pairs.push({ src: s, dst: { k: 'pre', x: s.x }, pending: false });
+        }
+        continue;
+      }
+      // If dst has an extra unmatched fenced code block before prose while prose remains, preserve it in-band
+      while (di < dstQueue.length && dstQueue[di].k === 'pre' && remainingDstProse >= remainingSrcProse) {
+        pairs.push({ src: null, dst: dstQueue[di++], pending: false });
+      }
+      remainingSrcProse--;
+      if (di < dstQueue.length) {
+        const d = dstQueue[di++];
+        if (d.k !== 'pre') remainingDstProse--;
+        pairs.push({ src: s, dst: d, pending: false });
+      } else if (isStreamingOrPending) {
+        pairs.push({ src: s, dst: null, pending: true });
+      } else {
+        pairs.push({ src: s, dst: null, pending: false });
+      }
+    }
+
+    // Never drop any trailing translated prose or extra code blocks
+    while (di < dstQueue.length) {
+      pairs.push({ src: null, dst: dstQueue[di++], pending: false });
+    }
     return pairs;
   }
 
@@ -2361,45 +2607,96 @@
     ap(cell, p);
   }
 
-  function renderComparisonGrid(panel, ov, translatedText, isStreamingOrPending) {
+  function groupedBlockSig(blk) {
+    if (!blk) return '';
+    if (blk.items) return `${blk.k}:${blk.items.join('\x1f')}`;
+    if (blk.lines) return `${blk.k}:${blk.lines.join('\x1f')}`;
+    return `${blk.k}:${blk.x || ''}`;
+  }
+
+  function renderComparisonGrid(panel, ov, translatedText, isStreamingOrPending, cardView = 'bilingual') {
     if (!panel || !ov) return;
     const grid = findChildByClass(ov, C_GD);
     if (!grid) return;
     const inf = extractPanelInfo(panel);
     const activeLang = resolveActiveLang();
+    const isRawView = cardView === 'raw';
     const trStr = typeof translatedText === 'string' ? translatedText : '';
-    const gridSig = `${inf.s}|${isStreamingOrPending ? '1' : '0'}|${activeLang}|${trStr}`;
+    const gridSig = `${inf.s}|${isStreamingOrPending ? '1' : '0'}|${activeLang}|${cardView}|${isRawView ? '' : trStr}`;
     if (ga(grid, 'data-grid-sig') === gridSig) return;
     sa(grid, 'data-grid-sig', gridSig);
 
     const doc = docOf(panel);
     const fm = ensurePanelFileMap(panel);
     const t = getClientPack();
-    const srcBlocks = groupMarkdownBlocks(splitMarkdownBlocks(inf.t, false));
-    const dstBlocks = trStr ? groupMarkdownBlocks(splitMarkdownBlocks(trStr, Boolean(isStreamingOrPending))) : [];
-    const pairs = alignThoughtBlocks(srcBlocks, dstBlocks, Boolean(isStreamingOrPending));
+    const srcBlocks = extractPresentationSourceBlocks(panel);
+    const dstBlocks = !isRawView && trStr ? groupMarkdownBlocks(splitMarkdownBlocks(trStr, Boolean(isStreamingOrPending))) : [];
+    const pairs = isRawView
+      ? srcBlocks.map((s) => ({ src: s, dst: null, pending: false }))
+      : alignThoughtBlocks(srcBlocks, dstBlocks, Boolean(isStreamingOrPending));
 
-    clearEl(grid);
+    let cache = gridCellCache.get(grid);
+    const childLen = grid.children ? grid.children.length : (grid[K_CN] ? grid[K_CN].length : 0);
+    if (!cache || childLen !== cache.rows.length * 2) {
+      clearEl(grid);
+      cache = { rows: [] };
+      gridCellCache.set(grid, cache);
+    }
+
+    const rows = cache.rows;
     for (let i = 0; i < pairs.length; i++) {
       const pair = pairs[i];
-      const srcCell = ce(doc, 'div', `${C_CL} ${C_CS}`);
-      sa(srcCell, 'data-col', 'src');
-      sa(srcCell, 'data-pair-idx', String(i));
-      if (pair.src) renderGroupedBlockIntoCell(srcCell, pair.src, doc, fm, panel);
-      ap(grid, srcCell);
+      const srcKey = `${inf.s}|${groupedBlockSig(pair.src)}`;
+      const dstKey = isRawView
+        ? null
+        : pair.dst
+        ? `d|${groupedBlockSig(pair.dst)}`
+        : pair.pending
+        ? `p|${activeLang}|${t[27]}`
+        : 'e';
 
-      const dstCell = ce(doc, 'div', `${C_CL} ${C_CD}`);
-      sa(dstCell, 'data-col', 'dst');
-      sa(dstCell, 'data-pair-idx', String(i));
-      if (pair.dst) {
-        renderGroupedBlockIntoCell(dstCell, pair.dst, doc, fm, panel);
-      } else if (pair.pending) {
-        const pendingEl = ce(doc, 'span', C_CP);
-        sa(pendingEl, 'data-testid', 'thought-cell-translating');
-        stc(pendingEl, t[27]);
-        ap(dstCell, pendingEl);
+      let row = i < rows.length ? rows[i] : null;
+      if (!row) {
+        const srcCell = ce(doc, 'div', `${C_CL} ${C_CS}`);
+        sa(srcCell, 'data-col', 'src');
+        sa(srcCell, 'data-pair-idx', String(i));
+        ap(grid, srcCell);
+
+        const dstCell = ce(doc, 'div', `${C_CL} ${C_CD}`);
+        sa(dstCell, 'data-col', 'dst');
+        sa(dstCell, 'data-pair-idx', String(i));
+        ap(grid, dstCell);
+
+        row = { srcEl: srcCell, dstEl: dstCell, srcKey: '', dstKey: '' };
+        rows.push(row);
       }
-      ap(grid, dstCell);
+
+      if (row.srcKey !== srcKey) {
+        clearEl(row.srcEl);
+        if (pair.src) renderGroupedBlockIntoCell(row.srcEl, pair.src, doc, fm, panel);
+        row.srcKey = srcKey;
+      }
+
+      if (!isRawView && row.dstKey !== dstKey) {
+        clearEl(row.dstEl);
+        if (pair.dst) {
+          renderGroupedBlockIntoCell(row.dstEl, pair.dst, doc, fm, panel);
+        } else if (pair.pending) {
+          const pendingEl = ce(doc, 'span', C_CP);
+          sa(pendingEl, 'data-testid', 'thought-cell-translating');
+          stc(pendingEl, t[27]);
+          ap(row.dstEl, pendingEl);
+        }
+        row.dstKey = dstKey;
+      }
+    }
+
+    while (rows.length > pairs.length) {
+      const extra = rows.pop();
+      if (extra) {
+        try { extra.srcEl.remove(); } catch (_) {}
+        try { extra.dstEl.remove(); } catch (_) {}
+      }
     }
   }
 
@@ -2924,10 +3221,54 @@
     ra(panel, A_PND);
     panelRenderState.delete(panel);
     const ov = findDirectOverlay(panel);
+    if (ov) setOverlayStreamingDot(ov, false);
     if (ov && ga(ov, 'data-pending') === '1') {
       ov.remove();
       if (ga(panel, A_FLD) !== '1') ra(panel, A_PNL);
     }
+  }
+
+  function cleanupCancelledPanel(panel, entry) {
+    if (!panel) return;
+    const owner = panelActiveEntry.get(panel);
+    if (owner && owner !== entry) return;
+    if (owner === entry) panelActiveEntry.delete(panel);
+    if (!isConn(panel)) return;
+    clearPanelStreamState(panel);
+    unlockHeight(panel);
+    ra(panel, A_PND);
+    const ov = findDirectOverlay(panel);
+    const st = panelRenderState.get(panel);
+    const prevFinal = st && st.lastFinalText ? st.lastFinalText : '';
+    const keepText = prevFinal || (st && st.text ? st.text : '');
+    if (ov && (ga(panel, A_RDY) === '1' || prevFinal)) {
+      setOverlayStreamingDot(ov, false);
+      ra(ov, 'data-pending');
+      const rb = findOverlayPart(ov, C_RB);
+      if (rb) {
+        rb.disabled = false;
+        rb.hidden = false;
+        if (rb[K_ST]) rb[K_ST].display = '';
+      }
+      panelRenderState.set(panel, {
+        text: keepText,
+        lastFinalText: prevFinal,
+        isStreaming: false,
+        isPending: false,
+        isFailed: false,
+      });
+      if (keepText) {
+        sa(panel, A_RDY, '1');
+        const body = findChildByClass(ov, C_BD);
+        if (body) {
+          renderSafeMarkdownDom(body, keepText, ensurePanelFileMap(panel), panel, null);
+          sa(body, 'data-body-sig', `f:${resolveActiveLang()}:${keepText}`);
+        }
+      }
+      applyPanelViewMode(panel);
+      return;
+    }
+    clearPendingKeepRaw(panel);
   }
 
   function renderFailedState(panel, rawText, mode, sig, errInfo = null) {
@@ -2946,6 +3287,12 @@
       const rb = findOverlayPart(existingOv, C_RB);
       if (rb) rb.disabled = false;
       setOverlayStreamingDot(existingOv, false);
+      const st = panelRenderState.get(panel);
+      if (st) {
+        const keep = st.lastFinalText || st.text || '';
+        panelRenderState.set(panel, { text: keep, lastFinalText: st.lastFinalText || '', isStreaming: false, isPending: false, isFailed: false });
+        applyPanelViewMode(panel);
+      }
       return;
     }
 
@@ -3004,23 +3351,41 @@
       !hasAttr(panel, A_PND) &&
       (ga(panel, A_FBK) === '1') === isFallback;
 
-    panelRenderState.set(panel, { text, isStreaming: Boolean(isPartial), isPending: false, isFailed: false });
+    const prevState = panelRenderState.get(panel);
+    const prevFinalText = prevState && prevState.lastFinalText ? prevState.lastFinalText : '';
+    const cv = resolveCardView(panel);
+    const activeLang = resolveActiveLang();
 
     if (isPartial) {
+      panelRenderState.set(panel, {
+        text,
+        lastFinalText: prevFinalText,
+        isStreaming: true,
+        isPending: false,
+        isFailed: false,
+      });
       setOverlayStreamingDot(ov, true);
       if (!lockedHeights.has(panel)) {
         const curH = panel.offsetHeight || 0;
         lockedHeights.set(panel, curH);
         if (curH > 0 && panel[K_ST]) panel[K_ST].minHeight = `${curH}px`;
       }
-      renderIncrementalStreamDom(panel, body, text, streamOpts?.now || nowMs(), Boolean(streamOpts?.anim && !isMotionOff()));
-      const cv = resolveCardView(panel);
-      if (cv === 'bilingual' || cv === 'raw') {
-        renderComparisonGrid(panel, ov, text, true);
+      if (cv === 'immersive') {
+        renderIncrementalStreamDom(panel, body, text, streamOpts?.now || nowMs(), Boolean(streamOpts?.anim && !isMotionOff()));
+        sa(body, 'data-body-sig', `s:${activeLang}:${text}`);
+      } else {
+        renderComparisonGrid(panel, ov, text, true, cv);
       }
       if (steadyPartial) return;
       syncOverlayBadges(ov, panel, isFallback, false);
     } else {
+      panelRenderState.set(panel, {
+        text,
+        lastFinalText: text,
+        isStreaming: false,
+        isPending: false,
+        isFailed: false,
+      });
       setOverlayStreamingDot(ov, false);
       const commitFinalDom = () => {
         panelSettleTimers.delete(panel);
@@ -3030,6 +3395,7 @@
         if (!isConn(panel) || currentMode === 'off') return;
         const prevScrollTop = typeof panel.scrollTop === 'number' ? panel.scrollTop : 0;
         renderSafeMarkdownDom(body, text, ensurePanelFileMap(panel), panel, prevSt);
+        sa(body, 'data-body-sig', `f:${resolveActiveLang()}:${text}`);
         unlockHeight(panel);
         if (prevScrollTop > 0 && typeof panel.scrollTop === 'number') panel.scrollTop = prevScrollTop;
       };
@@ -3383,7 +3749,7 @@
           cancelFlushHandle(entry);
           if (inflightBySig.get(sig) === entry) inflightBySig.delete(sig);
           for (const p of entry.ps) {
-            if (isConn(p) && ga(p, A_RDY) !== '1') clearPendingKeepRaw(p);
+            cleanupCancelledPanel(p, entry);
           }
           return;
         }
