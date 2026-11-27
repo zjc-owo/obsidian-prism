@@ -695,8 +695,8 @@ test('settings-panel (Ch9): lazy <details> drawer, 3-way mutually exclusive conf
   assert.ok(ch1Bytes < 450000, `Default Ch1 bundle must stay < 450,000 B after retiring vial-core.js in Batch 3, got ${ch1Bytes} B`);
   const pvbSize = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
   assert.ok(
-    pvbSize <= 48000,
-    `pulse-vial-bridge.js must stay <= 48,000 B (Direction A card redesign & top-row action buttons while Ch1 stays < 450,000 B), got ${pvbSize} B`
+    pvbSize <= 50000,
+    `pulse-vial-bridge.js must stay <= 50,000 B (Direction A card redesign, top-row buttons, standalone external speed-card takeover CSS, and split-pane trigger scoping while Ch1 stays < 450,000 B), got ${pvbSize} B`
   );
   for (const rel of [
     'sidecars/daemon/conversation-archive.mjs',

@@ -38,16 +38,16 @@
   // Standalone Direction A Card CSS fallback (external hosts reuse inline-fallback.js CSS when loaded).
   const CSS = `:host{--s2:var(--ag-ui-surface-2,#1C1C21);--bd:var(--ag-ui-border,rgba(255,255,255,.08));--hv:var(--ag-ui-hover,rgba(255,255,255,.06));--fg:var(--ag-ui-fg,#EDEDEF);--f2:var(--ag-ui-fg-secondary,#A1A1AA);--fm:var(--ag-ui-fg-muted,#8E8E97);--ac:var(--ag-ui-accent,#6EA0F7);--wn:var(--ag-ui-warn,#E2A336);--dg:var(--ag-ui-danger,#E06C65);--mc:var(--ac);--gk:var(--ag-ui-glow-k,1);--tr:color-mix(in srgb,var(--fg) 8%,transparent);--fb:var(--ag-ui-fs-body,12px);--fx:var(--ag-ui-fs-meta,11px);font-family:var(--ag-ui-font-sans,'Google Sans Flex',system-ui,sans-serif)!important;font-variant-numeric:tabular-nums;color:var(--fg)}
 :host([data-pv-warn="1"]){--mc:var(--wn)}:host([data-pv-crit="1"]){--mc:var(--dg)}
-[hidden],:host([data-layout="blocked"])>.bar,.bar>:is([data-card="cache"],[data-card="five"],[data-card="week"],.dot),.chip>:is(.rounds,.context-label,.sub-badge,.cat-badge),.chip~.chip::before,.context-ring::after,#context-card:not([data-ag-ui-ctx-card="1"])>:not([data-ag-cs-pulse-injected="1"]):not(#context-track),#speed-card:not([data-ag-ui-spd-card="1"])>.heading,#speed-card:not([data-ag-ui-spd-card="1"]) dl>:is([data-fb-i18n="speedTpsLabel"],#latest-rate,[data-fb-i18n="speedModelLabel"],#speed-model){display:none!important;content:none!important}
+[hidden],:host([data-layout="blocked"])>.bar,.bar>:is([data-card="cache"],[data-card="five"],[data-card="week"],.dot),.chip>:is(.rounds,.context-label,.sub-badge,.cat-badge),.chip~.chip::before,.context-ring::after,#context-card:not([data-ag-ui-ctx-card="1"])>:not([data-ag-cs-pulse-injected="1"]):not(#context-track),#speed-card:not([data-ag-ui-spd-card="1"])>:not([data-ag-cs-pulse-injected="1"]){display:none!important;content:none!important}
 .bar{display:inline-flex;align-items:center;gap:8px}.chip{border:0!important;box-shadow:none!important}
 .chip[data-card="speed"]{gap:4px!important;color:var(--fm)!important;background:0 0!important;font-size:var(--fx)!important}
 .chip[data-card="context"]{height:26px!important;padding:0 8px 0 6px!important;border-radius:13px!important;background:var(--hv)!important;color:var(--fg)!important;font-size:var(--fb)!important;font-weight:500!important;gap:6px}
-.context-ring{width:13px!important;height:13px!important;display:inline-flex!important;background:none!important}.context-ring>svg{width:13px;height:13px;display:block;overflow:visible}
+.context-ring{width:13px!important;height:13px!important;display:inline-flex!important;background:none!important;mask:none!important}.context-ring>svg{width:13px;height:13px;display:block;overflow:visible}
 .ag-ring-track,.ag-ring-fill{fill:none;stroke-width:1.6}.ag-ring-track{stroke:var(--bd)}.ag-ring-fill{stroke:var(--mc);stroke-linecap:round;transform:rotate(-90deg);transform-origin:6.5px 6.5px}
 :host([data-ag-ui-tier~="1"]) .bar>[data-card="speed"],:host([data-ag-ui-tier~="2"]) .bar>[data-card="context"]>:not(.context-ring){display:none!important}
 :host([data-ag-ui-tier~="2"]) .bar>[data-card="context"]{width:26px!important;min-width:26px!important;padding:0!important;gap:0!important}
 #context-card,#speed-card{width:min(248px,calc(100vw - 24px))!important;padding:8px 10px 10px!important;border:1px solid var(--bd)!important;border-radius:var(--ag-ui-r-xl,16px)!important;background:var(--s2)!important;backdrop-filter:none!important;box-shadow:var(--ag-ui-shadow-card,0 16px 40px rgba(0,0,0,.5))!important;color:var(--fg)!important;transform:translateX(var(--pv-cx,0px))!important}
-#context-card:not([hidden]),#speed-card:not([hidden]),.q-sec,.q-l,.q-i{display:flex!important;flex-direction:column!important;gap:8px!important}.q-i{gap:4px!important}
+#context-card:not([hidden]),#speed-card:not([hidden]),.q-sec:not([hidden]),.q-l:not([hidden]),.q-i{display:flex!important;flex-direction:column!important;gap:8px!important}.q-i{gap:4px!important}
 .ctx-h,.spd-h{display:grid;grid-template-columns:24px 1fr 24px;align-items:center}
 .c-ico{appearance:none;width:24px;height:24px;padding:0;border:0;border-radius:7px;background:0 0;color:var(--fm);display:grid;place-items:center;cursor:pointer}
 .c-ico:hover{background:var(--hv);color:var(--fg)}.c-ico>svg{width:14px;height:14px;display:block;pointer-events:none}
@@ -55,13 +55,17 @@
 .ctx-tg,.spd-tg{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}
 .ctx-p,.spd-big{font-size:14px;font-weight:var(--ag-ui-fw-strong,550);line-height:18px;color:var(--mc)}.spd-big{color:var(--ac)}
 .spd-u{font-size:var(--fx);font-weight:450;color:var(--f2);margin-left:2px}
-.ctx-subline,.spd-sub,.q-rh,#speed-card dl{font-size:var(--fb);line-height:16px}
-.ctx-subline,.spd-sub,.q-m{color:var(--f2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.q-h,.q-rh{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.q-h,.q-i,#speed-card dl{padding:0 2px}
+.ctx-subline,.spd-sub,.q-rh,#speed-card dl.spd-dl{font-size:var(--fb);line-height:16px}
+.ctx-subline,.spd-sub{color:var(--f2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.q-h,.q-rh{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.q-rh{flex-wrap:wrap;gap:2px 8px}.q-h,.q-i,#speed-card dl.spd-dl{padding:0 2px}
+.q-m{flex:0 0 auto;max-width:100%;margin-left:auto;text-align:right;color:var(--f2);white-space:normal;overflow-wrap:break-word;overflow:visible;text-overflow:clip}
 .q-t,.q-c,.q-w,.ctx-sub{font-size:var(--fx);font-weight:400;line-height:14px;color:var(--fm)}.ctx-sub{text-align:center;margin-top:-2px}
-#speed-card dt{color:var(--f2)}.q-n{font-weight:500;color:var(--fg);white-space:nowrap}
+#speed-card dl.spd-dl{display:grid!important;grid-template-columns:auto 1fr!important;gap:6px 12px!important;margin:0!important}
+#speed-card dl.spd-dl dt{margin:0!important;color:var(--f2)!important;font-weight:400!important}
+#speed-card dl.spd-dl dd{margin:0!important;text-align:right!important;color:var(--fg)!important;font-weight:500!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+.q-n{font-weight:500;color:var(--fg);white-space:nowrap}
 #context-track{position:relative!important;width:100%!important;height:8px!important;border-radius:999px!important;background:var(--tr)!important;overflow:visible!important}
-#context-fill{position:absolute!important;inset:0 auto 0 0!important;max-width:100%!important;border-radius:999px!important;background:var(--mc) linear-gradient(90deg,color-mix(in srgb,var(--mc) 78%,transparent),var(--mc))!important;box-shadow:0 0 10px color-mix(in srgb,var(--mc) calc(35% * var(--gk)),transparent)!important}
+#context-fill{position:absolute!important;inset:0 auto 0 0!important;max-width:100%!important;border-radius:999px!important;background-color:transparent!important;background-image:linear-gradient(90deg,color-mix(in srgb,var(--mc) 78%,transparent),var(--mc))!important;box-shadow:0 0 10px color-mix(in srgb,var(--mc) calc(35% * var(--gk)),transparent)!important}
 .ctx-s{height:1px;background:var(--bd);margin:0 2px}.q-b{width:100%;height:3px;border-radius:999px;background:var(--tr);overflow:hidden}.q-f{display:block;height:100%;border-radius:inherit;background:var(--f2)}
 :host(:is([data-pv-warn="1"],[data-pv-crit="1"])) #context-percent{color:var(--mc)!important}.q-i[data-quota-low="1"] .q-m{color:var(--wn)!important}.q-i[data-quota-low="1"] .q-f{background:var(--wn)!important}
 .pv-cmp{appearance:none;width:100%;height:26px;border:0;border-radius:8px;background:color-mix(in srgb,var(--mc) 12%,transparent);color:var(--mc);font:500 var(--fb)/16px inherit;cursor:pointer}.pv-cmp:hover{background:color-mix(in srgb,var(--mc) 18%,transparent)}`;
@@ -268,8 +272,12 @@
 
     const domSig = () => (sr ? WATCH_IDS.map((id) => bid(id)?.textContent || '').join('|') : '');
 
-    function readEffort(scope) {
-      const tr = q1(scope || doc, TRIG_SEL) || q1(doc, TRIG_SEL);
+    function readEffort(hostEl) {
+      if (!hostEl) return '';
+      const conv = convOf(hostEl);
+      const owner = hostEl.closest?.('[data-testid="agent-input-box"]') || hostEl.closest?.('.surface-composer-card') || hostEl.closest?.('.agy-composer-footer,[data-testid="input-box-bottom-toolbar"]');
+      const tr = conv ? ((owner && conv.contains?.(owner) ? q1(owner, TRIG_SEL) : null) || q1(conv, TRIG_SEL)) : (owner ? q1(owner, TRIG_SEL) : null);
+      if (!tr) return '';
       const n = ga(tr, 'data-ces-eff-label') || ga(tr, 'data-ces-orch-eff-label') ? tr : q1(tr, '[data-ces-eff-label],[data-ces-orch-eff-label]');
       return String(ga(n, 'data-ces-eff-label') || ga(n, 'data-ces-orch-eff-label') || '').trim();
     }
@@ -366,13 +374,13 @@
           } else { refs.ctxSub.hidden = true; setText(refs.ctxSub, ''); }
         }
 
-        const hasQ = renderQuotas(strs), showCmp = frac >= 0.8;
+        const hasQ = renderQuotas(strs), warnOn = Boolean(st.warn || st.critical);
         if (refs.cmpIcoBtn) {
-          setFlag(refs.cmpIcoBtn, 'data-hot', st.warn || st.critical || showCmp);
+          setFlag(refs.cmpIcoBtn, 'data-hot', warnOn);
           if (!cmpTm) setAttrs(refs.cmpIcoBtn, { title: strs.compactBtn, 'aria-label': strs.compactBtn });
         }
         setAttrs(refs.refBtn, { title: strs.refreshBtn, 'aria-label': strs.refreshBtn });
-        if (refs.cmpBtn) { refs.cmpBtn.hidden = !showCmp; setAttrs(refs.cmpBtn, { title: COMPACT_CMD }); if (!cmpTm) setText(refs.cmpBtn, strs.compactBtn); }
+        if (refs.cmpBtn) { refs.cmpBtn.hidden = !warnOn; setAttrs(refs.cmpBtn, { title: COMPACT_CMD }); if (!cmpTm) setText(refs.cmpBtn, strs.compactBtn); }
         if (refs.ctxSep) refs.ctxSep.hidden = !hasQ;
         clampCard(refs.ctxCard);
       }
@@ -387,8 +395,8 @@
         setText(refs.spdAvgLbl, strs.speedAvgLabel);
         setText(refs.spdAvgVal, isFin(avgTps, 1e-6) ? `${avgTps.toFixed(1)} tok/s` : DASH);
         setText(refs.spdTtftLbl, strs.speedTtftLabel);
-        setText(bid('ttft'), isFin(st.ttftSeconds, 0) ? `${st.ttftSeconds.toFixed(st.ttftSeconds < 10 ? 2 : 1)}s` : DASH);
-        const eff = readEffort(convOf(host) || doc);
+        setText(refs.spdTtftVal, isFin(st.ttftSeconds, 0) ? `${st.ttftSeconds.toFixed(st.ttftSeconds < 10 ? 2 : 1)}s` : DASH);
+        const eff = readEffort(host);
         if (refs.spdEffLbl && refs.spdEffVal) {
           refs.spdEffLbl.hidden = refs.spdEffVal.hidden = !eff;
           setText(refs.spdEffLbl, strs.speedEffortLabel);
@@ -495,34 +503,33 @@
       if (spdCard) {
         const qs = (s) => q1(spdCard, s), isNatSpd = ga(spdCard, 'data-ag-ui-spd-card') === '1';
         if (!isNatSpd) {
-          spdCard.insertBefore(inj('div', 'spd-h', null, [
+          const head = inj('div', 'spd-h', null, [
             el('span', '', AH),
             el('div', 'spd-tg', null, [
               el('span', 'spd-big', null, [el('span', 'spd-rate', { text: DASH }), el('small', 'spd-u', { 'data-ag-pulse-spd-unit': '1', hidden: true, text: 'tok/s' })]),
               el('span', 'spd-sub', null, [el('span', 'spd-lat'), el('span', 'spd-dot', { ...AH, text: ' \u00b7 ' }), el('span', 'spd-mdl', bid('speed-model') ? { text: DASH } : { id: 'speed-model', text: DASH })]),
             ]),
             el('span', '', AH),
-          ]), spdCard.firstChild || null);
-          const dl = qs('dl');
-          if (dl) {
-            if (!bid('avg-rate')) {
-              const ddA = inj('dd', '', { id: 'avg-rate', text: DASH });
-              dl.insertBefore(ddA, dl.firstChild || null);
-              dl.insertBefore(inj('dt', '', { 'data-fb-i18n': 'speedAvgLabel' }), ddA);
-            }
-            if (!bid('speed-effort')) {
-              dl.appendChild(inj('dt', '', { 'data-ag-pulse-effort-lbl': '1', hidden: true }));
-              dl.appendChild(inj('dd', '', { id: 'speed-effort', 'data-ag-pulse-effort-val': '1', hidden: true }));
-            }
-          }
+          ]);
+          const dl = inj('dl', 'spd-dl', { 'data-ag-pulse-spd-dl': '1' }, [
+            el('dt', '', { 'data-fb-i18n': 'speedAvgLabel' }),
+            el('dd', 'spd-avg', bid('avg-rate') ? { text: DASH } : { id: 'avg-rate', text: DASH }),
+            el('dt', '', { 'data-fb-i18n': 'speedTtftLabel' }),
+            el('dd', 'spd-ttft', { text: DASH }),
+            el('dt', '', { 'data-ag-pulse-effort-lbl': '1', hidden: true }),
+            el('dd', 'spd-eff', bid('speed-effort') ? { 'data-ag-pulse-effort-val': '1', hidden: true } : { id: 'speed-effort', 'data-ag-pulse-effort-val': '1', hidden: true }),
+          ]);
+          spdCard.insertBefore(head, spdCard.firstChild || null);
+          spdCard.insertBefore(dl, head.nextSibling || null);
         }
+        const dlScope = isNatSpd ? spdCard : (qs('dl.spd-dl') || spdCard);
         Object.assign(refs, {
           spdRate: isNatSpd ? bid('latest-rate') : (qs('.spd-rate') || bid('latest-rate')),
           spdUnit: qs('[data-ag-pulse-spd-unit="1"]'), spdLatLbl: qs('.spd-lat,[data-fb-i18n="speedLatestLabel"]'),
-          spdAvgLbl: qs('[data-fb-i18n="speedAvgLabel"]'), spdAvgVal: bid('avg-rate') || bid('latest-rate'),
-          spdTtftLbl: qs('[data-fb-i18n="speedTtftLabel"]'),
+          spdAvgLbl: q1(dlScope, '[data-fb-i18n="speedAvgLabel"]'), spdAvgVal: isNatSpd ? (bid('avg-rate') || bid('latest-rate')) : (q1(dlScope, '.spd-avg') || bid('avg-rate')),
+          spdTtftLbl: q1(dlScope, '[data-fb-i18n="speedTtftLabel"]'), spdTtftVal: isNatSpd ? bid('ttft') : (q1(dlScope, '.spd-ttft') || bid('ttft')),
           spdModelVal: isNatSpd ? bid('speed-model') : (qs('.spd-mdl') || bid('speed-model')),
-          spdEffLbl: qs('[data-ag-pulse-effort-lbl="1"]'), spdEffVal: bid('speed-effort'),
+          spdEffLbl: q1(dlScope, '[data-ag-pulse-effort-lbl="1"]'), spdEffVal: isNatSpd ? bid('speed-effort') : (q1(dlScope, '.spd-eff') || bid('speed-effort')),
         });
       }
 

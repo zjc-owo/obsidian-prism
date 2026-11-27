@@ -754,8 +754,8 @@ test('settings-panel & 5-language i18n render autoUpdate(off default), update co
   assert.equal(ghApiRe.test(expr), false, 'Renderer bundle must NEVER reference api.github.com');
   const pvbSize = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
   assert.ok(
-    pvbSize <= 48000,
-    `pulse-vial-bridge.js must stay <= 48,000 B (Direction A card redesign & top-row action buttons while Ch1 stays < 450,000 B), got ${pvbSize} B`
+    pvbSize <= 50000,
+    `pulse-vial-bridge.js must stay <= 50,000 B (Direction A card redesign, top-row buttons, standalone external speed-card takeover CSS, and split-pane trigger scoping while Ch1 stays < 450,000 B), got ${pvbSize} B`
   );
 
   // Mock DOM mount test for Windows hot-reload flow and macOS manual link flow

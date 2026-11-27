@@ -122,7 +122,7 @@
 .bar .chip:focus-visible { outline: 1.5px solid var(--bs); outline-offset: -1.5px; }
 .context-ring {
   width: 13px; height: 13px; display: inline-flex; align-items: center; justify-content: center;
-  flex: 0 0 auto; background-color: transparent; background-image: none; border-radius: 0;
+  flex: 0 0 auto; background-color: transparent; background-image: none; mask: none; border-radius: 0;
 }
 .context-ring::after { content: none; display: none; }
 .context-ring > svg { width: 13px; height: 13px; display: block; overflow: visible; }
@@ -173,7 +173,7 @@
 }
 .track > i {
   position: absolute; left: 0; top: 0; bottom: 0; width: 0%; max-width: 100%; border-radius: 999px;
-  background-color: var(--mc);
+  background-color: transparent;
   background-image: linear-gradient(90deg, color-mix(in srgb, var(--mc) 78%, transparent), var(--mc));
   box-shadow: 0 0 10px color-mix(in srgb, var(--mc) calc(35% * var(--gk)), transparent);
   transition: width 160ms ease;
@@ -185,9 +185,9 @@
 .q-t, .q-c, .q-w { font-size: var(--fx); font-weight: 400; line-height: 14px; color: var(--fm); font-variant-numeric: tabular-nums; }
 .q-c { white-space: nowrap; }
 .q-i { display: flex; flex-direction: column; gap: 4px; padding: 0 2px; }
-.q-rh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: var(--fb); line-height: 16px; }
+.q-rh { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; font-size: var(--fb); line-height: 16px; }
 .q-n { font-weight: 500; color: var(--fg); white-space: nowrap; }
-.q-m { color: var(--f2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-m { flex: 0 0 auto; max-width: 100%; margin-left: auto; text-align: right; color: var(--f2); font-variant-numeric: tabular-nums; white-space: normal; overflow-wrap: break-word; overflow: visible; text-overflow: clip; }
 .q-b { position: relative; width: 100%; height: 3px; border-radius: 999px; background-color: var(--tr); overflow: hidden; }
 .q-f { display: block; height: 100%; border-radius: inherit; background-color: var(--f2); }
 :host([data-pv-warn="1"]) .bar .chip[data-card="context"] #context-percent,
@@ -215,14 +215,17 @@ ${TIER_CSS}
   // (e.g. inline-widget.cjs) so native context-hero / quota-details yield without duplicating UI.
   const EXTERNAL_OVERRIDE_CSS = `
 #context-card:not([data-ag-ui-ctx-card="1"]) > :not([data-ag-cs-pulse-injected="1"]):not(#context-track) { display: none !important; }
-#speed-card:not([data-ag-ui-spd-card="1"]) > .heading, #speed-card:not([data-ag-ui-spd-card="1"]) dl > :is([data-fb-i18n="speedTpsLabel"], #latest-rate, [data-fb-i18n="speedModelLabel"], #speed-model) { display: none !important; }
+#speed-card:not([data-ag-ui-spd-card="1"]) > :not([data-ag-cs-pulse-injected="1"]) { display: none !important; }
+#speed-card dl.spd-dl { display: grid !important; grid-template-columns: auto 1fr !important; gap: 6px 12px !important; margin: 0 !important; padding: 0 2px !important; font-size: var(--fb) !important; line-height: 16px !important; font-variant-numeric: tabular-nums !important; }
+#speed-card dl.spd-dl dt { margin: 0 !important; color: var(--f2) !important; font-weight: 400 !important; font-size: inherit !important; }
+#speed-card dl.spd-dl dd { margin: 0 !important; text-align: right !important; color: var(--fg) !important; font-weight: 500 !important; font-size: inherit !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; font-variant-numeric: tabular-nums !important; }
 .bar .chip[data-card="speed"] { gap: 4px !important; height: 26px !important; padding: 0 6px !important; border: 0 !important; background-color: transparent !important; color: var(--fm) !important; font-size: var(--fx) !important; box-shadow: none !important; }
 .bar .chip[data-card="context"] { gap: 6px !important; height: 26px !important; min-height: 26px !important; padding: 0 8px 0 6px !important; border: 0 !important; border-radius: 13px !important; background-color: var(--hv) !important; color: var(--fg) !important; font-size: var(--fb) !important; font-weight: 500 !important; box-shadow: none !important; }
-.context-ring { width: 13px !important; height: 13px !important; }
+.context-ring { width: 13px !important; height: 13px !important; background: none !important; mask: none !important; }
 #context-card, #speed-card { width: min(248px, calc(100vw - 24px)) !important; padding: 8px 10px 10px !important; border: 1px solid var(--bd) !important; border-radius: var(--ag-ui-r-xl, 16px) !important; background-color: var(--s2) !important; background-image: none !important; backdrop-filter: none !important; box-shadow: var(--ag-ui-shadow-card, 0 16px 40px rgba(0, 0, 0, .5)) !important; color: var(--fg) !important; transform: translateX(var(--pv-cx, 0px)) !important; }
 #context-card:not([hidden]), #speed-card:not([hidden]) { display: flex !important; flex-direction: column !important; gap: 8px !important; }
 #context-track { width: 100% !important; height: 8px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 999px !important; background-color: var(--tr) !important; background-image: none !important; box-shadow: none !important; overflow: visible !important; position: relative !important; }
-#context-fill { position: absolute !important; left: 0 !important; top: 0 !important; bottom: 0 !important; max-width: 100% !important; border-radius: 999px !important; background-color: var(--mc) !important; background-image: linear-gradient(90deg, color-mix(in srgb, var(--mc) 78%, transparent), var(--mc)) !important; box-shadow: 0 0 10px color-mix(in srgb, var(--mc) calc(35% * var(--gk)), transparent) !important; }
+#context-fill { position: absolute !important; left: 0 !important; top: 0 !important; bottom: 0 !important; max-width: 100% !important; border-radius: 999px !important; background-color: transparent !important; background-image: linear-gradient(90deg, color-mix(in srgb, var(--mc) 78%, transparent), var(--mc)) !important; box-shadow: 0 0 10px color-mix(in srgb, var(--mc) calc(35% * var(--gk)), transparent) !important; }
 :host([data-pv-warn="1"]) .context-ring .ag-ring-fill, :host([data-pv-crit="1"]) .context-ring .ag-ring-fill { stroke: var(--mc) !important; }
 :host([data-pv-warn="1"]) .bar .chip[data-card="context"] #context-percent, :host([data-pv-crit="1"]) .bar .chip[data-card="context"] #context-percent, :host([data-pv-warn="1"]) .ctx-p, :host([data-pv-crit="1"]) .ctx-p { color: var(--mc) !important; }
 .q-i[data-quota-low="1"] .q-m { color: var(--wn) !important; }
@@ -279,11 +282,12 @@ ${TIER_CSS}
   }
 
   function resolveFbStrings(lang, win) {
-    const row = FB_ROWS[lang] || FB_ROWS.en;
+    const norm = normFbLang(lang, win);
+    const row = FB_ROWS[norm] || FB_ROWS.en;
     const loc = (win && win.__agCsLocales) || globalRoot.__agCsLocales || null;
     let ui = null;
     if (isFn(loc?.getUiStrings)) {
-      try { ui = loc.getUiStrings(lang); } catch {}
+      try { ui = loc.getUiStrings(norm); } catch {}
     }
     const out = {};
     for (let i = 0; i < FB_KEYS.length; i++) {
@@ -960,9 +964,18 @@ ${TIER_CSS}
     };
 
     const readTrigEffort = (hostEl) => {
-      const doc = gD();
-      const scope = hostEl?.closest?.('[data-testid="conversation-view"],[data-cascade-id]') || doc;
-      const tr = scope?.querySelector?.('[data-testid="model-selector-trigger"]') || doc?.querySelector?.('[data-testid="model-selector-trigger"]');
+      if (!hostEl) return '';
+      const TRIG_SEL = '[data-testid="model-selector-trigger"]';
+      const conv = hostEl.closest?.('[data-testid="conversation-view"]') || hostEl.closest?.('[data-cascade-id]');
+      const owner = hostEl.closest?.('[data-testid="agent-input-box"]')
+        || hostEl.closest?.('.surface-composer-card')
+        || hostEl.closest?.('.agy-composer-footer,[data-testid="input-box-bottom-toolbar"]');
+      let tr = null;
+      if (conv) {
+        tr = (owner && conv.contains?.(owner) ? owner.querySelector?.(TRIG_SEL) : null) || conv.querySelector?.(TRIG_SEL) || null;
+      } else if (owner) {
+        tr = owner.querySelector?.(TRIG_SEL) || null;
+      }
       if (!tr) return '';
       const d = tr.getAttribute?.('data-ces-eff-label') || tr.getAttribute?.('data-ces-orch-eff-label');
       if (d && String(d).trim()) return String(d).trim();

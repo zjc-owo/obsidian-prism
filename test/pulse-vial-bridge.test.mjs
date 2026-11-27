@@ -127,6 +127,10 @@ function createPulseMockEnv({
         return String(sel).split(',').map((p) => p.trim()).filter(Boolean).some((p) => {
           if (p.startsWith('#')) return el.id === p.slice(1);
           if (p.startsWith('.')) return el.classList.contains(p.slice(1));
+          const dotM = p.match(/^([a-z0-9_-]+)\.([a-z0-9_.-]+)$/i);
+          if (dotM) {
+            return el.tagName === dotM[1].toUpperCase() && dotM[2].split('.').every((c) => el.classList.contains(c));
+          }
           const notM = p.match(/^([a-z0-9_-]*):not\(\.([a-z0-9_-]+)\)$/i);
           if (notM) {
             if (notM[1] && el.tagName !== notM[1].toUpperCase()) return false;
@@ -324,26 +328,71 @@ function createPulseMockEnv({
     spdCard.id = 'speed-card';
     spdCard.className = 'card';
     spdCard.hidden = !speedOpen;
-    const sh = makeEl('div');
-    sh.className = 'heading';
-    const shT = makeEl('span');
-    shT.setAttribute('data-fb-i18n', 'speedTitle');
-    sh.appendChild(shT);
-    const dl = makeEl('dl');
-    const dt1 = makeEl('dt');
-    dt1.setAttribute('data-fb-i18n', 'speedTpsLabel');
-    const dd1 = makeEl('dd');
-    dd1.id = 'latest-rate';
-    const dt2 = makeEl('dt');
-    dt2.setAttribute('data-fb-i18n', 'speedTtftLabel');
-    const dd2 = makeEl('dd');
-    dd2.id = 'ttft';
-    dl.appendChild(dt1);
-    dl.appendChild(dd1);
-    dl.appendChild(dt2);
-    dl.appendChild(dd2);
-    spdCard.appendChild(sh);
-    spdCard.appendChild(dl);
+    if (inlineWidgetDom) {
+      const sh = makeEl('div');
+      sh.className = 'heading speed-hero';
+      const lr = makeEl('strong');
+      lr.id = 'latest-rate';
+      lr.textContent = '71.9';
+      const lu = makeEl('span');
+      lu.id = 'latest-unit';
+      lu.className = 'speed-unit';
+      lu.textContent = 'tok/s';
+      sh.appendChild(lr);
+      sh.appendChild(lu);
+      const stDl = makeEl('dl');
+      stDl.className = 'stats-grid speed-stats';
+      const cell1 = makeEl('div');
+      const srVal = makeEl('strong');
+      srVal.id = 'session-rate';
+      srVal.textContent = '74.0';
+      cell1.appendChild(srVal);
+      const cell2 = makeEl('div');
+      cell2.id = 'ttft-cell';
+      const ttVal = makeEl('strong');
+      ttVal.id = 'ttft';
+      ttVal.textContent = '0.45s';
+      cell2.appendChild(ttVal);
+      const cell3 = makeEl('div');
+      const pkVal = makeEl('strong');
+      pkVal.id = 'peak-rate';
+      pkVal.textContent = '99.0';
+      cell3.appendChild(pkVal);
+      stDl.appendChild(cell1);
+      stDl.appendChild(cell2);
+      stDl.appendChild(cell3);
+      const meta = makeEl('div');
+      meta.id = 'speed-meta';
+      meta.className = 'speed-meta';
+      const foot = makeEl('div');
+      foot.id = 'speed-foot';
+      foot.className = 'speed-foot';
+      spdCard.appendChild(sh);
+      spdCard.appendChild(stDl);
+      spdCard.appendChild(meta);
+      spdCard.appendChild(foot);
+    } else {
+      const sh = makeEl('div');
+      sh.className = 'heading';
+      const shT = makeEl('span');
+      shT.setAttribute('data-fb-i18n', 'speedTitle');
+      sh.appendChild(shT);
+      const dl = makeEl('dl');
+      const dt1 = makeEl('dt');
+      dt1.setAttribute('data-fb-i18n', 'speedTpsLabel');
+      const dd1 = makeEl('dd');
+      dd1.id = 'latest-rate';
+      const dt2 = makeEl('dt');
+      dt2.setAttribute('data-fb-i18n', 'speedTtftLabel');
+      const dd2 = makeEl('dd');
+      dd2.id = 'ttft';
+      dl.appendChild(dt1);
+      dl.appendChild(dd1);
+      dl.appendChild(dt2);
+      dl.appendChild(dd2);
+      spdCard.appendChild(sh);
+      spdCard.appendChild(dl);
+    }
     sr.appendChild(spdCard);
     return h;
   };
@@ -391,12 +440,12 @@ function createPulseMockEnv({
   };
 }
 
-test('pulse-vial-bridge stays <= 48,000 B (Direction A card redesign & top-row action buttons; Ch1 < 450,000 B), avoids innerHTML, and supports UMD + CJS', () => {
+test('pulse-vial-bridge stays <= 50,000 B (Direction A card redesign, top-row buttons, standalone external speed-card takeover CSS, and split-pane trigger scoping; Ch1 < 450,000 B), avoids innerHTML, and supports UMD + CJS', () => {
   const src = fs.readFileSync(BRIDGE_PATH, 'utf8');
   const byteSize = Buffer.byteLength(src, 'utf8');
   assert.ok(
-    byteSize <= 48_000,
-    `pulse-vial-bridge.js must stay <= 48,000 B (Direction A card redesign & top-row action buttons while Ch1 stays < 450,000 B), got ${byteSize} B`
+    byteSize <= 50_000,
+    `pulse-vial-bridge.js must stay <= 50,000 B (Direction A card redesign, standalone external speed-card takeover CSS, and split-pane trigger scoping while Ch1 stays < 450,000 B), got ${byteSize} B`
   );
   const ch1Bytes = Buffer.byteLength(cdp.buildInjectExpression(cdp.DEFAULT_CONFIG), 'utf8');
   assert.ok(ch1Bytes < 450_000, `Ch1 default bundle must stay < 450,000 B after retiring vial-core.js, got ${ch1Bytes} B`);
@@ -770,9 +819,13 @@ test('external [data-ag-pulse-bar="true"][data-scope="main"] host selection, inl
       styleEl.textContent.includes('#context-card:not([data-ag-ui-ctx-card="1"]) > :not([data-ag-cs-pulse-injected="1"]):not(#context-track) { display: none !important; }'),
       'External host style must include non-native yield rule even when window.__agPrismTelemetry.DIRECTION_A_CSS is loaded'
     );
+    assert.ok(
+      styleEl.textContent.includes('#speed-card:not([data-ag-ui-spd-card="1"]) > :not([data-ag-cs-pulse-injected="1"]) { display: none !important; }'),
+      'External host style must include non-native speed-card yield rule so legacy stats/meta/foot hide cleanly'
+    );
     assert.ok(styleEl.textContent.includes('#context-card, #speed-card { width: min(248px'), 'External host style must include 248px card sizing overrides');
 
-    // Verify NO_TR_ATTRS on injected .ctx-h, .ctx-sub, .ctx-s, .q-sec, .pv-cmp
+    // Verify NO_TR_ATTRS on injected .ctx-h, .ctx-sub, .ctx-s, .q-sec, .pv-cmp and speed .spd-h / dl.spd-dl
     const card = sr.getElementById('context-card');
     for (const sel of ['.ctx-h', '.ctx-sub', '.ctx-s', '.q-sec', '.pv-cmp']) {
       const node = card.querySelector(sel);
@@ -781,6 +834,25 @@ test('external [data-ag-pulse-bar="true"][data-scope="main"] host selection, inl
       assert.equal(node.getAttribute('data-ag-i18n-skip'), '1', `${sel} must carry data-ag-i18n-skip="1"`);
       assert.equal(node.getAttribute('data-ag-owned'), '1', `${sel} must carry data-ag-owned="1"`);
     }
+
+    const spdCard = sr.getElementById('speed-card');
+    spdCard.hidden = false;
+    await bridge.sync();
+    for (const sel of ['.spd-h', 'dl.spd-dl']) {
+      const node = spdCard.querySelector(sel);
+      assert.ok(node, `Injected speed ${sel} must exist`);
+      assert.equal(node.getAttribute('translate'), 'no', `${sel} must carry translate="no"`);
+      assert.equal(node.getAttribute('data-ag-i18n-skip'), '1', `${sel} must carry data-ag-i18n-skip="1"`);
+      assert.equal(node.getAttribute('data-ag-owned'), '1', `${sel} must carry data-ag-owned="1"`);
+    }
+    assert.equal(spdCard.querySelector('.spd-rate')?.textContent, '66.4');
+    assert.equal(spdCard.querySelector('dl.spd-dl .spd-avg')?.textContent, '66.4 tok/s');
+    assert.equal(spdCard.querySelector('dl.spd-dl .spd-ttft')?.textContent, '0.45s');
+    // Host-owned speed nodes remain intact in DOM (hidden via CSS, never deleted)
+    for (const hostId of ['latest-rate', 'session-rate', 'ttft', 'peak-rate', 'speed-meta', 'speed-foot']) {
+      assert.ok(sr.getElementById(hostId), `External host #${hostId} must remain intact in DOM`);
+    }
+    assert.equal(spdCard.querySelector('dl.stats-grid.speed-stats') != null, true, 'Host stats-grid must stay intact in DOM');
 
     // Native inline-widget.cjs elements remain in DOM (never deleted) while Direction A injected nodes are present
     assert.ok(card.querySelector('.context-hero'));
@@ -913,9 +985,9 @@ test('#219 inline-fallback mounts isolated #ag-prism-pulse-bar invisible to exte
   }
 });
 
-test('WO-MAIN-001B: data-pv-warn hysteresis (80% in / 78% out), data-pv-crit (>=85%), and data-ag-cs-win-blur pause', async () => {
+test('WO-MAIN-001B + M1: data-pv-warn hysteresis (80% in / 78% out) drives BOTH compact icon highlight AND full-width /compact button, plus data-pv-crit (>=85%) and blur pause', async () => {
   const env = createPulseMockEnv({ lang: 'zh-CN', cardOpen: true });
-  let frac = 0.82;
+  let frac = 0.79;
   env.win.agPulseHost = {
     getMetrics: async () => ({
       connection: 'live',
@@ -930,25 +1002,45 @@ test('WO-MAIN-001B: data-pv-warn hysteresis (80% in / 78% out), data-pv-crit (>=
 
   const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
   try {
-    await bridge.sync();
-    assert.equal(env.host.getAttribute('data-pv-warn'), '1', 'fraction >= 0.80 stamps data-pv-warn="1"');
-    assert.equal(env.host.getAttribute('data-pv-crit'), '0', 'fraction 0.82 < 0.85 keeps data-pv-crit="0"');
+    const card = env.host.shadowRoot.getElementById('context-card');
+    const getCmpIco = () => card.querySelector('.ctx-cmp-ico');
+    const getCmpBtn = () => card.querySelector('.pv-cmp');
 
-    // Inside hysteresis band (0.79) keeps warn active
+    // Initial 79% (< 80% entry): warn off, icon unhighlighted, full-width button hidden
+    await bridge.sync();
+    assert.equal(env.host.hasAttribute('data-pv-warn'), false, 'initial 0.79 must not enter warn');
+    assert.equal(getCmpIco().hasAttribute('data-hot'), false, 'initial 0.79 must not highlight compact icon');
+    assert.equal(getCmpBtn().hidden, true, 'initial 0.79 must keep full-width /compact hidden');
+
+    // Enter 81% (>= 80%): warn on, BOTH icon highlighted AND full-width button visible
+    frac = 0.81;
+    await bridge.sync();
+    assert.equal(env.host.getAttribute('data-pv-warn'), '1', '0.81 (>= 0.80) stamps data-pv-warn="1"');
+    assert.equal(env.host.getAttribute('data-pv-crit'), '0', '0.81 (< 0.85) keeps data-pv-crit="0"');
+    assert.equal(getCmpIco().getAttribute('data-hot'), '1', '0.81 must highlight compact icon');
+    assert.equal(getCmpBtn().hidden, false, '0.81 must show full-width /compact button');
+
+    // Hysteresis band (0.79, between 78% and 80%): BOTH stay active in lockstep
     frac = 0.79;
     await bridge.sync();
     assert.equal(env.host.getAttribute('data-pv-warn'), '1', '0.79 inside hysteresis band preserves data-pv-warn="1"');
+    assert.equal(getCmpIco().getAttribute('data-hot'), '1', '0.79 inside hysteresis band keeps compact icon highlighted');
+    assert.equal(getCmpBtn().hidden, false, '0.79 inside hysteresis band MUST keep full-width /compact button visible');
 
-    // <= 0.78 clears warn
+    // Exit <= 0.78: BOTH clear in lockstep
     frac = 0.78;
     await bridge.sync();
     assert.equal(env.host.hasAttribute('data-pv-warn'), false, '0.78 clears data-pv-warn');
+    assert.equal(getCmpIco().hasAttribute('data-hot'), false, '0.78 clears compact icon highlight');
+    assert.equal(getCmpBtn().hidden, true, '0.78 hides full-width /compact button');
 
-    // >= 0.85 sets both warn and crit
+    // >= 0.85 sets both warn and crit, icon highlighted and full-width button visible
     frac = 0.88;
     await bridge.sync();
     assert.equal(env.host.getAttribute('data-pv-warn'), '1');
     assert.equal(env.host.getAttribute('data-pv-crit'), '1', '0.88 stamps data-pv-crit="1"');
+    assert.equal(getCmpIco().getAttribute('data-hot'), '1');
+    assert.equal(getCmpBtn().hidden, false);
 
     // Window blur gate suspends polling & keeps 0fps
     env.html.setAttribute('data-ag-cs-win-blur', '1');
@@ -1076,5 +1168,88 @@ test('quota group labeling keeps general Gemini pool as Gemini (even with argon 
     } finally {
       bridge.destroy();
     }
+  }
+});
+
+test('M2 split-pane effort isolation: bridge never leaks another pane trigger effort and hides row when ownership is ambiguous', async () => {
+  const env = createPulseMockEnv({ lang: 'zh-CN', cardOpen: false, speedOpen: true, inlineWidgetDom: true });
+  // Pane A (env.conv) gets a model trigger with effort "超高"
+  const trigA = env.makeEl('button');
+  trigA.setAttribute('data-testid', 'model-selector-trigger');
+  trigA.setAttribute('data-ces-eff-label', '超高');
+  env.footer.appendChild(trigA);
+  // Remove host from Pane A and create Pane B WITHOUT a model trigger
+  env.host.remove();
+  const convB = env.makeEl('div');
+  convB.setAttribute('data-testid', 'conversation-view');
+  convB.setAttribute('data-cascade-id', '22222222-3333-4444-8555-666666666666');
+  const boxB = env.makeEl('div');
+  boxB.setAttribute('data-testid', 'agent-input-box');
+  const footerB = env.makeEl('div');
+  footerB.className = 'agy-composer-footer';
+  const hostB = env.buildHost('ag-pulse-status-bar', { 'data-ag-pulse-bar': 'true', 'data-scope': 'main' });
+  hostB.shadowRoot.getElementById('speed-card').hidden = false;
+  footerB.appendChild(hostB);
+  boxB.appendChild(footerB);
+  convB.appendChild(boxB);
+  env.body.appendChild(convB);
+
+  env.win.agPulseHost = {
+    getMetrics: async () => ({
+      connection: 'live',
+      speed: { tps: 74.0, latestTps: 61.1, ttftSeconds: 0.42, context: { usedTokens: 100000, maxTokens: 512000, usedFraction: 0.2, model: 'Gemini 4 Neon' } },
+    }),
+  };
+
+  const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+  try {
+    await bridge.sync();
+    const sCardB = hostB.shadowRoot.getElementById('speed-card');
+    const effLbl = sCardB.querySelector('[data-ag-pulse-effort-lbl="1"]');
+    const effVal = sCardB.querySelector('[data-ag-pulse-effort-val="1"]');
+    assert.equal(effLbl.hidden, true, 'Pane B without model trigger must hide reasoning effort label (never leak Pane A)');
+    assert.equal(effVal.hidden, true, 'Pane B without model trigger must hide reasoning effort value');
+    assert.equal(effVal.textContent, '', 'Pane B must NOT display Pane A effort "超高"');
+
+    // Adding a trigger inside Pane B shows Pane B's own effort ("低"), NOT Pane A's ("超高")
+    const trigB = env.makeEl('button');
+    trigB.setAttribute('data-testid', 'model-selector-trigger');
+    trigB.setAttribute('data-ces-eff-label', '低');
+    footerB.appendChild(trigB);
+    await bridge.sync();
+    assert.equal(effLbl.hidden, false);
+    assert.equal(effVal.hidden, false);
+    assert.equal(effVal.textContent, '低');
+
+    // Unowned host mounted directly under body (no conversation-view and no composer ancestor) must hide effort
+    sCardB.hidden = true;
+    const unownedHost = env.buildHost('', { 'data-ag-pulse-bar': 'true', 'data-scope': 'main' });
+    unownedHost.shadowRoot.getElementById('speed-card').hidden = false;
+    env.body.appendChild(unownedHost);
+    bridge.setActiveHost(unownedHost);
+    await bridge.sync();
+    const sCardU = unownedHost.shadowRoot.getElementById('speed-card');
+    assert.equal(sCardU.querySelector('[data-ag-pulse-effort-lbl="1"]').hidden, true, 'Unowned host must hide effort row');
+    assert.equal(sCardU.querySelector('[data-ag-pulse-effort-val="1"]').hidden, true, 'Unowned host must hide effort value');
+
+    // Standalone composer box (no conversation-view) resolves strictly its own composer trigger ("中")
+    sCardU.hidden = true;
+    const soloBox = env.makeEl('div');
+    soloBox.setAttribute('data-testid', 'agent-input-box');
+    const soloTrig = env.makeEl('button');
+    soloTrig.setAttribute('data-testid', 'model-selector-trigger');
+    soloTrig.setAttribute('data-ces-eff-label', '中');
+    const soloHost = env.buildHost('', { 'data-ag-pulse-bar': 'true', 'data-scope': 'main' });
+    soloHost.shadowRoot.getElementById('speed-card').hidden = false;
+    soloBox.appendChild(soloTrig);
+    soloBox.appendChild(soloHost);
+    env.body.appendChild(soloBox);
+    bridge.setActiveHost(soloHost);
+    await bridge.sync();
+    const sCardS = soloHost.shadowRoot.getElementById('speed-card');
+    assert.equal(sCardS.querySelector('[data-ag-pulse-effort-val="1"]').hidden, false);
+    assert.equal(sCardS.querySelector('[data-ag-pulse-effort-val="1"]').textContent, '中');
+  } finally {
+    bridge.destroy();
   }
 });

@@ -1022,8 +1022,8 @@ test('perf guard 20: Host Turbo alert.css dedup+restore, async img, hidden sidec
   assert.ok(bundleBytes < 450000, `Default Ch1 bundle must stay < 450,000 B after retiring vial-core.js in Batch 3, got ${bundleBytes} B`);
   const pvBytes = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
   assert.ok(
-    pvBytes <= 48000,
-    `pulse-vial-bridge.js must stay <= 48,000 B (Direction A card redesign & top-row action buttons while Ch1 stays < 450,000 B), got ${pvBytes} B`
+    pvBytes <= 50000,
+    `pulse-vial-bridge.js must stay <= 50,000 B (Direction A card redesign, top-row buttons, standalone external speed-card takeover CSS, and split-pane trigger scoping while Ch1 stays < 450,000 B), got ${pvBytes} B`
   );
 
   // 2) CSS guards (T2/T3/T4/T5): hidden dot animation:none, valid blur pause (no pseudo-elements inside :is()), iframe contain:strict, safe pre/table contain

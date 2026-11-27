@@ -9,6 +9,7 @@ import {
   findChromiumBinary,
   runInHeadlessChromium,
   shouldRequireBrowser,
+  toAlpha,
   toRgb,
 } from './helpers/chromium.mjs';
 
@@ -163,6 +164,10 @@ function createMiniDom({ lang = 'zh-CN', footerWidth = 720, manualRaf = false } 
         return String(sel).split(',').map((s) => s.trim()).filter(Boolean).some((p) => {
           if (p.startsWith('#')) return node.id === p.slice(1);
           if (p.startsWith('.')) return node.classList.contains(p.slice(1));
+          const dotM = p.match(/^([a-z0-9_-]+)\.([a-z0-9_.-]+)$/i);
+          if (dotM) {
+            return node.tagName === dotM[1].toUpperCase() && dotM[2].split('.').every((c) => node.classList.contains(c));
+          }
           const notM = p.match(/^([a-z0-9_-]*):not\(\.([a-z0-9_-]+)\)$/i);
           if (notM) {
             if (notM[1] && node.tagName !== notM[1].toUpperCase()) return false;
@@ -327,8 +332,8 @@ test('Direction A Batch 3 budgets, redlines, retired vial-core.js, and 8-languag
   const pvbSrc = fs.readFileSync(pvbPath, 'utf8');
   const fbSrc = fs.readFileSync(fbPath, 'utf8');
   assert.ok(
-    Buffer.byteLength(pvbSrc, 'utf8') <= 48_000,
-    `pulse-vial-bridge.js must stay <= 48,000 B (Direction A card redesign & top-row action buttons while Ch1 stays < 450,000 B), got ${Buffer.byteLength(pvbSrc, 'utf8')}`
+    Buffer.byteLength(pvbSrc, 'utf8') <= 50_000,
+    `pulse-vial-bridge.js must stay <= 50,000 B (Direction A card redesign, standalone external speed-card takeover CSS, and split-pane trigger scoping while Ch1 stays < 450,000 B), got ${Buffer.byteLength(pvbSrc, 'utf8')}`
   );
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(pvbSrc), false, 'pulse-vial-bridge.js must have 0 innerHTML');
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(fbSrc), false, 'inline-fallback.js must have 0 innerHTML');
@@ -369,7 +374,182 @@ test('Direction A Batch 3 budgets, redlines, retired vial-core.js, and 8-languag
     }
   }
   for (const alias of ['yue', 'zh', 'zh-Hans']) {
-    assert.equal(locales.getUiStrings(alias).composerCtxTitle, locales.getUiStrings('zh-CN').composerCtxTitle, `${alias} must normalize to zh-CN`);
+    for (const [, uiKey] of COMPOSER_UI_KEYS) {
+      assert.equal(locales.getUiStrings(alias)[uiKey], locales.getUiStrings('zh-CN')[uiKey], `${alias}.${uiKey} must normalize to zh-CN`);
+    }
+  }
+});
+
+test('M4 yue anti-drift: actual bridge & inline-fallback rendering entrypoints match zh-CN on all 4 new strings with central table AND fallback-only', async () => {
+  const sampleSnap = {
+    connection: 'live',
+    speed: {
+      tps: 74.0,
+      latestTps: 61.1,
+      ttftSeconds: 0.42,
+      context: { usedTokens: 435200, maxTokens: 512000, usedFraction: 0.85, model: 'Gemini 4 Neon' },
+    },
+    groups: [
+      { id: 'gemini', name: 'Gemini', windows: { '5h': { available: true, remaining: 0.8, resetAt: Date.now() + 3600e3 } } },
+    ],
+  };
+
+  const renderInlineFallback = async (lang, withCentralTable) => {
+    const env = createMiniDom({ lang, footerWidth: 720 });
+    env.win.__agCsLocales = withCentralTable ? locales : null;
+    env.win.__agCsI18nCore = withCentralTable ? i18nCore : null;
+    const trig = env.doc.createElement('button');
+    trig.setAttribute('data-testid', 'model-selector-trigger');
+    trig.setAttribute('data-ces-eff-label', '高');
+    env.footer.appendChild(trig);
+    env.win.__agPrismMetricsCall = (raw) => {
+      const { id } = JSON.parse(raw);
+      env.win.__agPrismMetricsResolve?.(id, sampleSnap);
+    };
+    const tel = inlineFallbackMod.createTelemetryController({ window: env.win, document: env.doc });
+    try {
+      tel.sync({ telemetryModule: 'on', language: lang });
+      await tel.refresh();
+      const sr = tel.getPrimaryBar().shadowRoot;
+      const xCard = sr.getElementById('context-card');
+      const sCard = sr.getElementById('speed-card');
+      return {
+        refreshBtnTitle: xCard.querySelector('.ctx-ref-ico')?.getAttribute('title'),
+        refreshBtnAria: xCard.querySelector('.ctx-ref-ico')?.getAttribute('aria-label'),
+        speedLatestLabel: sCard.querySelector('.spd-lat')?.textContent,
+        speedAvgLabel: sCard.querySelector('[data-fb-i18n="speedAvgLabel"]')?.textContent,
+        speedEffortLabel: sCard.querySelector('[data-ag-pulse-effort-lbl="1"]')?.textContent,
+        compactBtnTitle: xCard.querySelector('.ctx-cmp-ico')?.getAttribute('title'),
+      };
+    } finally {
+      tel.destroy();
+    }
+  };
+
+  const renderBridgeExternal = async (lang, withCentralTable) => {
+    const env = createMiniDom({ lang, footerWidth: 720 });
+    env.win.__agCsLocales = withCentralTable ? locales : null;
+    env.win.__agCsI18nCore = withCentralTable ? i18nCore : null;
+    const trig = env.doc.createElement('button');
+    trig.setAttribute('data-testid', 'model-selector-trigger');
+    trig.setAttribute('data-ces-eff-label', '高');
+    env.footer.appendChild(trig);
+
+    // Mount an external host so bridge itself builds and renders all UI nodes
+    const ext = env.doc.createElement('div');
+    ext.setAttribute('data-ag-pulse-bar', 'true');
+    ext.setAttribute('data-scope', 'main');
+    const sr = ext.attachShadow({ mode: 'open' });
+    const bar = env.doc.createElement('div');
+    bar.className = 'bar';
+    const ctxCard = env.doc.createElement('section');
+    ctxCard.id = 'context-card';
+    const trk = env.doc.createElement('div');
+    trk.id = 'context-track';
+    const fl = env.doc.createElement('i');
+    fl.id = 'context-fill';
+    trk.appendChild(fl);
+    ctxCard.appendChild(trk);
+    const spdCard = env.doc.createElement('section');
+    spdCard.id = 'speed-card';
+    sr.appendChild(bar);
+    sr.appendChild(ctxCard);
+    sr.appendChild(spdCard);
+    env.footer.appendChild(ext);
+
+    env.win.agPulseHost = { getMetrics: async () => sampleSnap };
+    const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+    try {
+      await bridge.sync();
+      return {
+        refreshBtnTitle: ctxCard.querySelector('.ctx-ref-ico')?.getAttribute('title'),
+        refreshBtnAria: ctxCard.querySelector('.ctx-ref-ico')?.getAttribute('aria-label'),
+        speedLatestLabel: spdCard.querySelector('.spd-lat')?.textContent,
+        speedAvgLabel: spdCard.querySelector('dl.spd-dl [data-fb-i18n="speedAvgLabel"]')?.textContent,
+        speedEffortLabel: spdCard.querySelector('dl.spd-dl [data-ag-pulse-effort-lbl="1"]')?.textContent,
+        compactBtnTitle: ctxCard.querySelector('.ctx-cmp-ico')?.getAttribute('title'),
+        compactBtnText: ctxCard.querySelector('.pv-cmp')?.textContent,
+      };
+    } finally {
+      bridge.destroy();
+    }
+  };
+
+  for (const withCentralTable of [true, false]) {
+    const mode = withCentralTable ? 'central-table' : 'fallback-only';
+    const fbZh = await renderInlineFallback('zh-CN', withCentralTable);
+    const fbYue = await renderInlineFallback('yue', withCentralTable);
+    assert.deepEqual(fbYue, fbZh, `inline-fallback (${mode}): yue rendered strings must match zh-CN`);
+    assert.equal(fbYue.refreshBtnTitle, '刷新用量');
+    assert.equal(fbYue.speedLatestLabel, '最近一轮');
+    assert.equal(fbYue.speedAvgLabel, '平均速度');
+    assert.equal(fbYue.speedEffortLabel, '推理强度');
+
+    const brZh = await renderBridgeExternal('zh-CN', withCentralTable);
+    const brYue = await renderBridgeExternal('yue', withCentralTable);
+    assert.deepEqual(brYue, brZh, `pulse-vial-bridge (${mode}): yue rendered strings must match zh-CN`);
+    assert.equal(brYue.refreshBtnTitle, '刷新用量');
+    assert.equal(brYue.speedLatestLabel, '最近一轮');
+    assert.equal(brYue.speedAvgLabel, '平均速度');
+    assert.equal(brYue.speedEffortLabel, '推理强度');
+    assert.equal(brYue.compactBtnText, '压缩上下文（/compact）');
+  }
+});
+
+test('M2 split-pane effort isolation: inline-fallback never leaks model trigger effort across panes', async () => {
+  const env = createMiniDom({ lang: 'zh-CN', footerWidth: 720 });
+  // Pane A has a model trigger with "超高"
+  const trigA = env.doc.createElement('button');
+  trigA.setAttribute('data-testid', 'model-selector-trigger');
+  trigA.setAttribute('data-ces-eff-label', '超高');
+  env.footer.appendChild(trigA);
+
+  // Pane B is a second split pane with NO model trigger
+  const convB = env.doc.createElement('div');
+  convB.setAttribute('data-testid', 'conversation-view');
+  convB.setAttribute('data-cascade-id', '22222222-3333-4444-8555-666666666666');
+  const boxB = env.doc.createElement('div');
+  boxB.setAttribute('data-testid', 'agent-input-box');
+  const footerB = env.doc.createElement('div');
+  footerB.className = 'agy-composer-footer';
+  footerB.appendChild(env.doc.createElement('div'));
+  footerB.appendChild(env.doc.createElement('div'));
+  boxB.appendChild(footerB);
+  convB.appendChild(boxB);
+  env.body.appendChild(convB);
+
+  // Remove footer from Pane A so inline-fallback mounts into Pane B
+  env.footer.remove();
+  env.conv.appendChild(trigA);
+
+  const snap = {
+    connection: 'live',
+    speed: { tps: 74.0, latestTps: 61.1, ttftSeconds: 0.42, context: { usedTokens: 100000, maxTokens: 512000, usedFraction: 0.2, model: 'Gemini 4 Neon' } },
+  };
+  env.win.__agPrismMetricsCall = (raw) => {
+    const { id } = JSON.parse(raw);
+    env.win.__agPrismMetricsResolve?.(id, snap);
+  };
+
+  const tel = inlineFallbackMod.createTelemetryController({ window: env.win, document: env.doc });
+  try {
+    tel.sync({ telemetryModule: 'on', language: 'zh-CN' });
+    await tel.refresh();
+    const sr = tel.getPrimaryBar().shadowRoot;
+    assert.equal(sr.getElementById('speed-effort').hidden, true, 'Pane B without trigger must hide effort value (never leak Pane A "超高")');
+    assert.equal(sr.querySelector('[data-ag-pulse-effort-lbl="1"]').hidden, true, 'Pane B without trigger must hide effort label');
+    assert.equal(sr.getElementById('speed-effort').textContent, '');
+
+    // Adding Pane B's own trigger displays Pane B's own effort ("低")
+    const trigB = env.doc.createElement('button');
+    trigB.setAttribute('data-testid', 'model-selector-trigger');
+    trigB.setAttribute('data-ces-eff-label', '低');
+    footerB.appendChild(trigB);
+    await tel.refresh();
+    assert.equal(sr.getElementById('speed-effort').hidden, false);
+    assert.equal(sr.getElementById('speed-effort').textContent, '低');
+  } finally {
+    tel.destroy();
   }
 });
 
@@ -727,7 +907,7 @@ test('B3 + B8: LEGACY_RETIRED_CLEANUP scopes short .pv-* selectors to pulse shad
 });
 
 test(
-  'Chromium computed styles verify Direction A dark/light tokens, C2 warn/crit/low-quota colors, C3 subagent row, A3 narrow collapse, and A1 external inline-widget.cjs non-duplication',
+  'Chromium computed styles verify Direction A dark/light tokens, M3 transparent-base gradient, C1 248px quota wrap, C2 warn/crit colors, A3 narrow collapse, and B1 external inline-widget.cjs speed/context non-duplication on BOTH CSS paths',
   async (t) => {
     if (!CHROME_BIN) {
       if (REQUIRE_BROWSER) assert.fail('Chromium binary required when CI or PRISM_REQUIRE_BROWSER=1 is set');
@@ -741,6 +921,10 @@ test(
     const usageSrc = fs.readFileSync(path.join(ROOT, 'usage-core.js'), 'utf8');
     const localesSrc = fs.readFileSync(path.join(ROOT, 'i18n-locales.js'), 'utf8');
     const i18nCoreSrc = fs.readFileSync(path.join(ROOT, 'i18n-core.js'), 'utf8');
+    const inlineWidgetRaw = fs.readFileSync(path.join(ROOT, 'vendor', 'pulse-dashboard', 'compat', 'inline-widget.cjs'), 'utf8');
+    const iwCssMatch = inlineWidgetRaw.match(/setMarkup\(root,`<style>\$\{theme\.shadowCss\(\)\}([\s\S]*?)<\/style>/);
+    assert.ok(iwCssMatch, 'Must locate real inline-widget.cjs shadow stylesheet');
+    const realInlineWidgetCss = `:host{--pulse-scheme:dark;--pulse-card:#1a1a1f;--pulse-border:rgba(255,255,255,.1);--pulse-separator:rgba(255,255,255,.08);--pulse-foreground:#f0f0f0;--pulse-muted:#888;--pulse-accent:#6ea0f7;--pulse-emphasis:#6ea0f7;--pulse-track:rgba(255,255,255,.08);--pulse-control:rgba(255,255,255,.06);--pulse-hover:rgba(255,255,255,.08);--pulse-shadow:rgba(0,0,0,.4);--pulse-background:#111;--pulse-warning:#e2a336;--pulse-danger:#e06c65;--pulse-label:#ccc;}` + iwCssMatch[1];
 
     const evalScript = `(async () => {
       ${buildDisableTransitionsHelper('disableTransitions')}
@@ -910,6 +1094,14 @@ test(
           qNormMetaColor: cs(qRows[0].querySelector('.q-m')).color,
           qLowFillBg: cs(qRows[1].querySelector('.q-f')).backgroundColor,
           qLowMetaColor: cs(qRows[1].querySelector('.q-m')).color,
+          qLowRowScrollW: qRows[1].querySelector('.q-rh').scrollWidth,
+          qLowRowClientW: qRows[1].querySelector('.q-rh').clientWidth,
+          qLowMetaScrollW: qRows[1].querySelector('.q-m').scrollWidth,
+          qLowMetaClientW: qRows[1].querySelector('.q-m').clientWidth,
+          qLowMetaFontSize: cs(qRows[1].querySelector('.q-m')).fontSize,
+          qLowMetaOverflow: cs(qRows[1].querySelector('.q-m')).textOverflow,
+          qLowNameTop: Math.round(qRows[1].querySelector('.q-n').getBoundingClientRect().top),
+          qLowMetaTop: Math.round(qRows[1].querySelector('.q-m').getBoundingClientRect().top),
           qWeeklyFontSize: cs(qRows[0].querySelector('.q-w')).fontSize,
           cmpHeight: cs(cmpBtn).height,
           cmpRadius: cs(cmpBtn).borderRadius,
@@ -968,98 +1160,238 @@ test(
       const tier2PillHeight = getComputedStyle(xChip).height;
       const tier2PctDisplay = getComputedStyle(sr.getElementById('context-percent')).display;
 
-      // A1: External Pulse Dashboard (inline-widget.cjs DOM structure) non-duplication check with DIRECTION_A_CSS active
+      // B1 + M3 + C1: External Pulse Dashboard (REAL inline-widget.cjs CSS + DOM) non-duplication check on BOTH CSS paths
       bInst.destroy();
       window.__agPrismTelemetry.destroy();
       document.documentElement.setAttribute('data-ag-cs-theme', 'dark');
-      const extHost = document.createElement('div');
-      extHost.setAttribute('data-ag-pulse-bar', 'true');
-      extHost.setAttribute('data-scope', 'main');
-      const extSr = extHost.attachShadow({ mode: 'open' });
-      const extStyle = document.createElement('style');
-      extStyle.textContent = '.card{width:260px;background:#000;}.context-hero,.context-hero-row,.quota-bar-head,.quota-details{display:flex;}';
-      extSr.appendChild(extStyle);
-      const extBar = document.createElement('div');
-      extBar.className = 'bar';
-      const extSpd = document.createElement('button');
-      extSpd.className = 'chip';
-      extSpd.setAttribute('data-card', 'speed');
-      const catSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      catSvg.setAttribute('class', 'cat-badge');
-      const extTps = document.createElement('strong');
-      extTps.id = 'tps';
-      extTps.textContent = '71.9';
-      const extUnit = document.createElement('span');
-      extUnit.textContent = 'tok/s';
-      extSpd.append(catSvg, extTps, extUnit);
-      const extCtx = document.createElement('button');
-      extCtx.className = 'chip';
-      extCtx.setAttribute('data-card', 'context');
-      const extRing = document.createElement('span');
-      extRing.id = 'context-ring';
-      extRing.className = 'context-ring';
-      const extPct = document.createElement('strong');
-      extPct.id = 'context-percent';
-      extPct.textContent = '46%';
-      extCtx.append(extRing, extPct);
-      extBar.append(extSpd, extCtx);
-      extSr.appendChild(extBar);
+      const extTrig = document.createElement('button');
+      extTrig.setAttribute('data-testid', 'model-selector-trigger');
+      extTrig.setAttribute('data-ces-eff-label', '超高');
+      footer.appendChild(extTrig);
 
-      const extCard = document.createElement('section');
-      extCard.id = 'context-card';
-      extCard.className = 'card context-card';
-      const hero = document.createElement('div');
-      hero.className = 'heading context-hero';
-      const heroRow = document.createElement('div');
-      heroRow.className = 'context-hero-row';
-      const trk = document.createElement('div');
-      trk.id = 'context-track';
-      trk.className = 'track';
-      const fl = document.createElement('i');
-      fl.id = 'context-fill';
-      trk.appendChild(fl);
-      const qbh = document.createElement('div');
-      qbh.className = 'quota-bar-head';
-      const qd = document.createElement('div');
-      qd.className = 'quota-details';
-      const fSec = document.createElement('section');
-      fSec.id = 'five-quota-section';
-      const wSec = document.createElement('section');
-      wSec.id = 'week-quota-section';
-      qd.append(fSec, wSec);
-      const sib = document.createElement('div');
-      sib.id = 'quota-siblings';
-      extCard.append(hero, heroRow, trk, qbh, qd, sib);
-      extSr.appendChild(extCard);
-      footer.appendChild(extHost);
-
-      window.agPulseHost = { getMetrics: async () => snap };
-      const extBridge = window.__agCsPulseVialBridge.mountPulseVialBridge({ win: window, doc: document, autoPoll: false, allowMultiple: true });
-      await extBridge.sync();
-      disableTransitions(document, extSr);
-      const extVis = {
-        nativeHeroDisplay: getComputedStyle(hero).display,
-        nativeHeroRowDisplay: getComputedStyle(heroRow).display,
-        nativeQuotaHeadDisplay: getComputedStyle(qbh).display,
-        nativeQuotaDetailsDisplay: getComputedStyle(qd).display,
-        nativeCatBadgeDisplay: getComputedStyle(catSvg).display,
-        injectedHeadDisplay: getComputedStyle(extCard.querySelector('.ctx-h')).display,
-        trackDisplay: getComputedStyle(trk).display,
-        injectedSubDisplay: getComputedStyle(extCard.querySelector('.ctx-sub')).display,
-        injectedQuotaDisplay: getComputedStyle(extCard.querySelector('.q-sec')).display,
-        extCardWidth: getComputedStyle(extCard).width,
+      const extSnap = {
+        ...snap,
+        speed: {
+          ...snap.speed,
+          tps: 74.0,
+          latestTps: 61.1,
+          ttftSeconds: 0.42,
+          context: { usedTokens: 238100, maxTokens: 512000, usedFraction: 0.46, model: 'Gemini 4 Neon' },
+        },
       };
-      extBridge.destroy();
+      window.agPulseHost = { getMetrics: async () => extSnap };
 
-      return { dark, darkWarn, darkCrit, light, lightWarn, lightCrit, tier1SpeedDisplay, tier1PctDisplay, tier2PillWidth, tier2PillMinWidth, tier2PillHeight, tier2PctDisplay, extVis };
+      const runExternalHostPath = async (withFallbackCss) => {
+        const savedTel = window.__agPrismTelemetry;
+        if (!withFallbackCss) window.__agPrismTelemetry = undefined;
+        const extHost = document.createElement('div');
+        extHost.setAttribute('data-ag-pulse-bar', 'true');
+        extHost.setAttribute('data-scope', 'main');
+        const extSr = extHost.attachShadow({ mode: 'open' });
+        const extStyle = document.createElement('style');
+        extStyle.textContent = ${JSON.stringify(realInlineWidgetCss)};
+        extSr.appendChild(extStyle);
+
+        // Real inline-widget.cjs bar + context-card + speed-card DOM structure
+        const extBar = document.createElement('div');
+        extBar.className = 'bar';
+        const extSpd = document.createElement('button');
+        extSpd.className = 'chip';
+        extSpd.setAttribute('data-card', 'speed');
+        const catSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        catSvg.setAttribute('class', 'cat-badge');
+        const extTps = document.createElement('strong');
+        extTps.id = 'tps';
+        extTps.textContent = '74.0';
+        const extUnit = document.createElement('span');
+        extUnit.textContent = 'tok/s';
+        extSpd.append(catSvg, extTps, extUnit);
+        const extCtx = document.createElement('button');
+        extCtx.className = 'chip';
+        extCtx.setAttribute('data-card', 'context');
+        const extRing = document.createElement('span');
+        extRing.id = 'context-ring';
+        extRing.className = 'context-ring';
+        const extPct = document.createElement('strong');
+        extPct.id = 'context-percent';
+        extPct.textContent = '46%';
+        extCtx.append(extRing, extPct);
+        extBar.append(extSpd, extCtx);
+        extSr.appendChild(extBar);
+
+        const extSpdCard = document.createElement('section');
+        extSpdCard.id = 'speed-card';
+        extSpdCard.className = 'card';
+        const spdHero = document.createElement('div');
+        spdHero.className = 'heading speed-hero';
+        const spdHeroMain = document.createElement('div');
+        spdHeroMain.className = 'speed-hero-main';
+        const spdHeroRate = document.createElement('div');
+        spdHeroRate.className = 'speed-hero-rate';
+        const lr = document.createElement('strong');
+        lr.id = 'latest-rate';
+        lr.textContent = '61.1';
+        const lu = document.createElement('span');
+        lu.id = 'latest-unit';
+        lu.className = 'speed-unit';
+        lu.textContent = 'tok/s';
+        spdHeroRate.append(lr, lu);
+        spdHeroMain.append(spdHeroRate);
+        const trail = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        trail.id = 'speed-trail';
+        trail.setAttribute('class', 'dashboard-speed-trail');
+        const stToggle = document.createElement('div');
+        stToggle.className = 'style-toggle';
+        spdHero.append(spdHeroMain, trail, stToggle);
+        const scopeNote = document.createElement('div');
+        scopeNote.className = 'scope-note';
+        scopeNote.textContent = 'Subagent stats';
+        const statsDl = document.createElement('dl');
+        statsDl.className = 'stats-grid speed-stats';
+        const mkStat = (lbl, id, val, unitId, unitTxt) => {
+          const cell = document.createElement('div');
+          const dt = document.createElement('dt');
+          dt.textContent = lbl;
+          const dd = document.createElement('dd');
+          const st = document.createElement('strong');
+          st.id = id;
+          st.textContent = val;
+          const un = document.createElement('span');
+          un.className = 'speed-unit';
+          un.id = unitId;
+          un.textContent = unitTxt;
+          dd.append(st, un);
+          cell.append(dt, dd);
+          return cell;
+        };
+        const c1 = mkStat('Session avg', 'session-rate', '74.0', 'session-unit', ' tok/s');
+        const c2 = mkStat('TTFT', 'ttft', '0.42s', 'ttft-unit', '');
+        c2.id = 'ttft-cell';
+        const c3 = mkStat('Peak', 'peak-rate', '99.2', 'peak-unit', ' tok/s');
+        statsDl.append(c1, c2, c3);
+        const spdMeta = document.createElement('div');
+        spdMeta.className = 'speed-meta';
+        spdMeta.id = 'speed-meta';
+        spdMeta.textContent = '12.4s · 918 tok';
+        const spdFoot = document.createElement('div');
+        spdFoot.className = 'speed-foot';
+        spdFoot.id = 'speed-foot';
+        spdFoot.textContent = '4 samples';
+        extSpdCard.append(spdHero, scopeNote, statsDl, spdMeta, spdFoot);
+        extSr.appendChild(extSpdCard);
+
+        const extCard = document.createElement('section');
+        extCard.id = 'context-card';
+        extCard.className = 'card context-card';
+        const hero = document.createElement('div');
+        hero.className = 'heading context-hero';
+        const heroRow = document.createElement('div');
+        heroRow.className = 'context-hero-row';
+        const trk = document.createElement('div');
+        trk.id = 'context-track';
+        trk.className = 'track';
+        const fl = document.createElement('i');
+        fl.id = 'context-fill';
+        trk.appendChild(fl);
+        const qbh = document.createElement('div');
+        qbh.className = 'quota-bar-head';
+        const qd = document.createElement('div');
+        qd.className = 'quota-details';
+        const fSec = document.createElement('section');
+        fSec.id = 'five-quota-section';
+        const wSec = document.createElement('section');
+        wSec.id = 'week-quota-section';
+        qd.append(fSec, wSec);
+        const sib = document.createElement('div');
+        sib.id = 'quota-siblings';
+        extCard.append(hero, heroRow, trk, qbh, qd, sib);
+        extSr.appendChild(extCard);
+        footer.appendChild(extHost);
+
+        const extBridge = window.__agCsPulseVialBridge.mountPulseVialBridge({ win: window, doc: document, autoPoll: false, allowMultiple: true });
+        await extBridge.sync();
+        disableTransitions(document, extSr);
+
+        const injSpdH = extSpdCard.querySelector('.spd-h');
+        const injSpdDl = extSpdCard.querySelector('dl.spd-dl');
+        const qLowRow = extCard.querySelectorAll('[data-ag-pulse-qgroup]')[1];
+        const qLowM = qLowRow.querySelector('.q-m');
+        const qLowN = qLowRow.querySelector('.q-n');
+        const res = {
+          nativeHeroDisplay: getComputedStyle(hero).display,
+          nativeHeroRowDisplay: getComputedStyle(heroRow).display,
+          nativeQuotaHeadDisplay: getComputedStyle(qbh).display,
+          nativeQuotaDetailsDisplay: getComputedStyle(qd).display,
+          nativeCatBadgeDisplay: getComputedStyle(catSvg).display,
+          injectedHeadDisplay: getComputedStyle(extCard.querySelector('.ctx-h')).display,
+          trackDisplay: getComputedStyle(trk).display,
+          injectedSubDisplay: getComputedStyle(extCard.querySelector('.ctx-sub')).display,
+          injectedQuotaDisplay: getComputedStyle(extCard.querySelector('.q-sec')).display,
+          extCardWidth: getComputedStyle(extCard).width,
+          extFillBg: getComputedStyle(fl).backgroundColor,
+          extFillBgImage: getComputedStyle(fl).backgroundImage,
+          extFillShadow: getComputedStyle(fl).boxShadow,
+          extQLowMetaScrollW: qLowM.scrollWidth,
+          extQLowMetaClientW: qLowM.clientWidth,
+          extQLowMetaFontSize: getComputedStyle(qLowM).fontSize,
+          extQLowMetaOverflow: getComputedStyle(qLowM).textOverflow,
+          extQLowNameTop: Math.round(qLowN.getBoundingClientRect().top),
+          extQLowMetaTop: Math.round(qLowM.getBoundingClientRect().top),
+          // B1 speed card checks
+          extSpdCardWidth: getComputedStyle(extSpdCard).width,
+          legacySpdHeroDisplay: getComputedStyle(spdHero).display,
+          legacyScopeNoteDisplay: getComputedStyle(scopeNote).display,
+          legacyStatsGridDisplay: getComputedStyle(statsDl).display,
+          legacySpdMetaDisplay: getComputedStyle(spdMeta).display,
+          legacySpdFootDisplay: getComputedStyle(spdFoot).display,
+          legacySessionRateRectW: Math.round(extSr.getElementById('session-rate').getBoundingClientRect().width),
+          legacyPeakRateRectW: Math.round(extSr.getElementById('peak-rate').getBoundingClientRect().width),
+          hostNodesIntact: Boolean(
+            extSr.getElementById('session-rate') &&
+            extSr.getElementById('ttft') &&
+            extSr.getElementById('peak-rate') &&
+            extSr.getElementById('speed-meta') &&
+            extSr.getElementById('speed-foot')
+          ),
+          visibleSpeedChildren: [...extSpdCard.children].filter((c) => getComputedStyle(c).display !== 'none').map((c) => c.className),
+          injSpdHDisplay: getComputedStyle(injSpdH).display,
+          injSpdDlDisplay: getComputedStyle(injSpdDl).display,
+          injSpdDlCols: getComputedStyle(injSpdDl).gridTemplateColumns.split(' ').length,
+          injSpdRateText: extSpdCard.querySelector('.spd-rate')?.textContent,
+          injSpdAvgText: injSpdDl.querySelector('.spd-avg')?.textContent,
+          injSpdTtftText: injSpdDl.querySelector('.spd-ttft')?.textContent,
+          injSpdEffText: injSpdDl.querySelector('.spd-eff')?.textContent,
+        };
+        extBridge.destroy();
+        extHost.remove();
+        window.__agPrismTelemetry = savedTel;
+        return res;
+      };
+
+      const extVis = await runExternalHostPath(true);
+      const extVisBridgeOnly = await runExternalHostPath(false);
+
+      return { dark, darkWarn, darkCrit, light, lightWarn, lightCrit, tier1SpeedDisplay, tier1PctDisplay, tier2PillWidth, tier2PillMinWidth, tier2PillHeight, tier2PctDisplay, extVis, extVisBridgeOnly };
     })()`;
 
     const out = await runInHeadlessChromium(evalScript, CHROME_BIN);
 
+    // M3 helper: verify transparent backgroundColor (not flattening gradient) + state-colored linear-gradient + soft glow
+    const assertTransparentGradient = (th, expectedRgb, label) => {
+      assert.equal(toAlpha(th.fillBg), 0, `${label}: #context-fill background-color must be transparent (alpha 0), got ${th.fillBg}`);
+      assert.ok(th.fillBgImage.includes('linear-gradient('), `${label}: #context-fill must paint linear-gradient, got ${th.fillBgImage}`);
+      const rgbToken = `rgb(${expectedRgb.join(', ')})`;
+      assert.ok(
+        th.fillBgImage.includes(rgbToken),
+        `${label}: #context-fill gradient must carry state color ${rgbToken}, got ${th.fillBgImage}`
+      );
+      assert.notEqual(th.fillShadow, 'none', `${label}: #context-fill must preserve state-colored soft glow`);
+    };
+
     // Dark normal assertions
     assert.equal(out.dark.barButtons, 2);
     assert.deepEqual(toRgb(out.dark.cardBg), [28, 28, 33]);
-    assert.deepEqual(toRgb(out.dark.fillBg), [110, 160, 247]);
+    assertTransparentGradient(out.dark, [110, 160, 247], 'Dark normal');
     assert.deepEqual(toRgb(out.dark.ctxPctColor), [110, 160, 247]);
     assert.deepEqual(toRgb(out.dark.ringFillStroke), [110, 160, 247]);
     assert.deepEqual(toRgb(out.dark.qNormFillBg), [161, 161, 170], 'Normal quota bar stays neutral --ag-ui-fg-secondary');
@@ -1070,11 +1402,20 @@ test(
     assert.equal(out.dark.subFontSize, '11px');
     assert.deepEqual(toRgb(out.dark.subColor), [142, 142, 151]);
 
-    // C2: Dark warn (82%) & critical (88%)
+    // C1: Long quota row in 248px card wraps cleanly without ellipsis truncation or font shrinkage
+    for (const [label, th] of [['dark', out.dark], ['light', out.light]]) {
+      assert.ok(th.qLowMetaScrollW <= th.qLowMetaClientW, `${label}: long quota meta must not overflow horizontally (${th.qLowMetaScrollW} <= ${th.qLowMetaClientW})`);
+      assert.ok(th.qLowRowScrollW <= th.qLowRowClientW, `${label}: long quota row must not overflow horizontally (${th.qLowRowScrollW} <= ${th.qLowRowClientW})`);
+      assert.equal(th.qLowMetaFontSize, '12px', `${label}: long quota meta must keep 12px font size`);
+      assert.notEqual(th.qLowMetaOverflow, 'ellipsis', `${label}: long quota meta must NOT truncate with ellipsis`);
+      assert.ok(th.qLowMetaTop > th.qLowNameTop, `${label}: long quota meta must wrap onto line 2 below quota name (${th.qLowMetaTop} > ${th.qLowNameTop})`);
+    }
+
+    // C2 + M3: Dark warn (82%) & critical (88%)
     assert.deepEqual(toRgb(out.darkWarn.ringFillStroke), [226, 163, 54], 'Dark warn ring uses --ag-ui-warn (#E2A336)');
     assert.deepEqual(toRgb(out.darkWarn.pillPctColor), [226, 163, 54], 'Dark warn pill % uses --ag-ui-warn (#E2A336)');
     assert.deepEqual(toRgb(out.darkWarn.ctxPctColor), [226, 163, 54], 'Dark warn title % uses --ag-ui-warn (#E2A336)');
-    assert.deepEqual(toRgb(out.darkWarn.fillBg), [226, 163, 54], 'Dark warn bar fill uses --ag-ui-warn (#E2A336)');
+    assertTransparentGradient(out.darkWarn, [226, 163, 54], 'Dark warn');
     assert.deepEqual(toRgb(out.darkWarn.cmpIcoColor), [226, 163, 54], 'Dark warn compact icon uses --ag-ui-warn');
     assert.notEqual(out.darkWarn.cmpIcoBg, 'rgba(0, 0, 0, 0)', 'Dark warn compact icon gains 14% state tint bg');
     assert.deepEqual(toRgb(out.darkWarn.cmpColor), [226, 163, 54], 'Dark warn full-width compact button uses --ag-ui-warn');
@@ -1082,13 +1423,13 @@ test(
     assert.deepEqual(toRgb(out.darkCrit.ringFillStroke), [224, 108, 101], 'Dark crit ring uses --ag-ui-danger (#E06C65)');
     assert.deepEqual(toRgb(out.darkCrit.pillPctColor), [224, 108, 101], 'Dark crit pill % uses --ag-ui-danger (#E06C65)');
     assert.deepEqual(toRgb(out.darkCrit.ctxPctColor), [224, 108, 101], 'Dark crit title % uses --ag-ui-danger (#E06C65)');
-    assert.deepEqual(toRgb(out.darkCrit.fillBg), [224, 108, 101], 'Dark crit bar fill uses --ag-ui-danger (#E06C65)');
+    assertTransparentGradient(out.darkCrit, [224, 108, 101], 'Dark crit');
     assert.deepEqual(toRgb(out.darkCrit.cmpIcoColor), [224, 108, 101], 'Dark crit compact icon uses --ag-ui-danger');
     assert.deepEqual(toRgb(out.darkCrit.cmpColor), [224, 108, 101], 'Dark crit full-width compact button uses --ag-ui-danger');
 
     // Light normal, warn & critical
     assert.deepEqual(toRgb(out.light.cardBg), [255, 255, 255]);
-    assert.deepEqual(toRgb(out.light.fillBg), [47, 107, 216]);
+    assertTransparentGradient(out.light, [47, 107, 216], 'Light normal');
     assert.deepEqual(toRgb(out.light.ringFillStroke), [47, 107, 216]);
     assert.deepEqual(toRgb(out.light.qNormFillBg), [82, 82, 91]);
     assert.deepEqual(toRgb(out.light.qLowFillBg), [168, 98, 0], 'Light low quota (<=15%) bar uses --ag-ui-warn (#A86200)');
@@ -1099,12 +1440,12 @@ test(
     assert.deepEqual(toRgb(out.lightWarn.ringFillStroke), [168, 98, 0], 'Light warn ring uses --ag-ui-warn (#A86200)');
     assert.deepEqual(toRgb(out.lightWarn.pillPctColor), [168, 98, 0], 'Light warn pill % uses --ag-ui-warn (#A86200)');
     assert.deepEqual(toRgb(out.lightWarn.ctxPctColor), [168, 98, 0], 'Light warn title % uses --ag-ui-warn (#A86200)');
-    assert.deepEqual(toRgb(out.lightWarn.fillBg), [168, 98, 0], 'Light warn bar fill uses --ag-ui-warn (#A86200)');
+    assertTransparentGradient(out.lightWarn, [168, 98, 0], 'Light warn');
 
     assert.deepEqual(toRgb(out.lightCrit.ringFillStroke), [201, 59, 59], 'Light crit ring uses --ag-ui-danger (#C93B3B)');
     assert.deepEqual(toRgb(out.lightCrit.pillPctColor), [201, 59, 59], 'Light crit pill % uses --ag-ui-danger (#C93B3B)');
     assert.deepEqual(toRgb(out.lightCrit.ctxPctColor), [201, 59, 59], 'Light crit title % uses --ag-ui-danger (#C93B3B)');
-    assert.deepEqual(toRgb(out.lightCrit.fillBg), [201, 59, 59], 'Light crit bar fill uses --ag-ui-danger (#C93B3B)');
+    assertTransparentGradient(out.lightCrit, [201, 59, 59], 'Light crit');
 
     // Geometry, typography & zero-gradient/zero-monospace invariants
     for (const [label, th] of [['dark', out.dark], ['light', out.light]]) {
@@ -1179,17 +1520,44 @@ test(
     assert.equal(out.tier2PillHeight, '26px', 'Bar Tier 2 collapsed pill must stay 26x26');
     assert.equal(out.tier2PctDisplay, 'none', 'Bar Tier 2 must hide context percentage label');
 
-    // A1: External inline-widget.cjs non-duplication computed styles
-    assert.equal(out.extVis.nativeHeroDisplay, 'none', 'External .context-hero must be hidden');
-    assert.equal(out.extVis.nativeHeroRowDisplay, 'none', 'External .context-hero-row must be hidden');
-    assert.equal(out.extVis.nativeQuotaHeadDisplay, 'none', 'External .quota-bar-head must be hidden');
-    assert.equal(out.extVis.nativeQuotaDetailsDisplay, 'none', 'External .quota-details must be hidden');
-    assert.equal(out.extVis.nativeCatBadgeDisplay, 'none', 'External speed chip .cat-badge must be hidden');
-    assert.notEqual(out.extVis.injectedHeadDisplay, 'none', 'Injected .ctx-h must be visible');
-    assert.notEqual(out.extVis.trackDisplay, 'none', 'Shared #context-track must be visible');
-    assert.notEqual(out.extVis.injectedSubDisplay, 'none', 'Injected .ctx-sub must be visible');
-    assert.notEqual(out.extVis.injectedQuotaDisplay, 'none', 'Injected .q-sec must be visible');
-    assert.equal(out.extVis.extCardWidth, '248px', 'External #context-card must adopt Direction A 248px card width');
+    // B1 + M3 + C1: External inline-widget.cjs non-duplication computed styles on BOTH CSS paths (with inline-fallback AND bridge-only)
+    for (const [mode, ev] of [['with-inline-fallback', out.extVis], ['bridge-only', out.extVisBridgeOnly]]) {
+      assert.equal(ev.nativeHeroDisplay, 'none', `${mode}: External .context-hero must be hidden`);
+      assert.equal(ev.nativeHeroRowDisplay, 'none', `${mode}: External .context-hero-row must be hidden`);
+      assert.equal(ev.nativeQuotaHeadDisplay, 'none', `${mode}: External .quota-bar-head must be hidden`);
+      assert.equal(ev.nativeQuotaDetailsDisplay, 'none', `${mode}: External .quota-details must be hidden`);
+      assert.equal(ev.nativeCatBadgeDisplay, 'none', `${mode}: External speed chip .cat-badge must be hidden`);
+      assert.notEqual(ev.injectedHeadDisplay, 'none', `${mode}: Injected .ctx-h must be visible`);
+      assert.notEqual(ev.trackDisplay, 'none', `${mode}: Shared #context-track must be visible`);
+      assert.notEqual(ev.injectedSubDisplay, 'none', `${mode}: Injected .ctx-sub must be visible`);
+      assert.notEqual(ev.injectedQuotaDisplay, 'none', `${mode}: Injected .q-sec must be visible`);
+      assert.equal(ev.extCardWidth, '248px', `${mode}: External #context-card must adopt Direction A 248px card width`);
+      assert.equal(toAlpha(ev.extFillBg), 0, `${mode}: External #context-fill background-color must be transparent`);
+      assert.ok(ev.extFillBgImage.includes('linear-gradient('), `${mode}: External #context-fill must paint linear-gradient`);
+      assert.notEqual(ev.extFillShadow, 'none', `${mode}: External #context-fill must preserve glow`);
+      assert.ok(ev.extQLowMetaScrollW <= ev.extQLowMetaClientW, `${mode}: External long quota row must not overflow (${ev.extQLowMetaScrollW} <= ${ev.extQLowMetaClientW})`);
+      assert.equal(ev.extQLowMetaFontSize, '12px', `${mode}: External long quota meta must keep 12px`);
+      assert.notEqual(ev.extQLowMetaOverflow, 'ellipsis', `${mode}: External long quota meta must not truncate`);
+      assert.ok(ev.extQLowMetaTop > ev.extQLowNameTop, `${mode}: External long quota meta must wrap to line 2`);
+      // B1 speed card: legacy 3-col stats-grid / hero / meta / foot / scope-note ALL hidden while kept in DOM; ONLY .spd-h & 2-col dl.spd-dl visible!
+      assert.equal(ev.extSpdCardWidth, '248px', `${mode}: External #speed-card must adopt 248px width`);
+      assert.equal(ev.hostNodesIntact, true, `${mode}: External host speed nodes (#session-rate/#ttft/#peak-rate/#speed-meta/#speed-foot) must remain in DOM`);
+      assert.equal(ev.legacySpdHeroDisplay, 'none', `${mode}: Legacy .heading.speed-hero must be hidden`);
+      assert.equal(ev.legacyScopeNoteDisplay, 'none', `${mode}: Legacy .scope-note must be hidden`);
+      assert.equal(ev.legacyStatsGridDisplay, 'none', `${mode}: Legacy 3-col dl.stats-grid.speed-stats must be hidden`);
+      assert.equal(ev.legacySpdMetaDisplay, 'none', `${mode}: Legacy #speed-meta must be hidden`);
+      assert.equal(ev.legacySpdFootDisplay, 'none', `${mode}: Legacy #speed-foot must be hidden`);
+      assert.equal(ev.legacySessionRateRectW, 0, `${mode}: Legacy #session-rate must have 0 rendered width`);
+      assert.equal(ev.legacyPeakRateRectW, 0, `${mode}: Legacy #peak-rate must have 0 rendered width`);
+      assert.deepEqual(ev.visibleSpeedChildren, ['spd-h notranslate', 'spd-dl notranslate'], `${mode}: ONLY .spd-h and dl.spd-dl may be visible inside external #speed-card`);
+      assert.equal(ev.injSpdHDisplay, 'grid', `${mode}: Injected .spd-h must be display:grid`);
+      assert.equal(ev.injSpdDlDisplay, 'grid', `${mode}: Injected dl.spd-dl must be display:grid`);
+      assert.equal(ev.injSpdDlCols, 2, `${mode}: Injected dl.spd-dl must have strictly 2 columns`);
+      assert.equal(ev.injSpdRateText, '61.1', `${mode}: External speed big rate must show 61.1`);
+      assert.equal(ev.injSpdAvgText, '74.0 tok/s', `${mode}: External speed dl must show 74.0 tok/s`);
+      assert.equal(ev.injSpdTtftText, '0.42s', `${mode}: External speed dl must show 0.42s`);
+      assert.equal(ev.injSpdEffText, '超高', `${mode}: External speed dl must show local pane effort 超高`);
+    }
   }
 );
 

@@ -420,8 +420,8 @@ test('Battle 2 Channel 1 Slimming (< 550 KB across all 9 language modes), SYNC_R
   // pulse-vial-bridge.js readable rewrite <= 40,000 B (Ch1 total dropped < 450,000 B after retiring vial-core.js)
   const pvbSize = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
   assert.ok(
-    pvbSize <= 48_000,
-    `pulse-vial-bridge.js exceeded 48,000 B budget (Direction A card redesign & top-row action buttons while Ch1 stays < 450,000 B): ${pvbSize} B`
+    pvbSize <= 50_000,
+    `pulse-vial-bridge.js exceeded 50,000 B budget (Direction A card redesign, top-row buttons, standalone external speed-card takeover CSS, and split-pane trigger scoping while Ch1 stays < 450,000 B): ${pvbSize} B`
   );
 
   // Mascot Channel 10: 0 B when off, non-empty when on
