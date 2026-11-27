@@ -409,6 +409,81 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
     const lightP1 = { accent: getComputedStyle(p1Probe).color, soft: getComputedStyle(p1Probe).backgroundColor };
     const lightP2 = { accent: getComputedStyle(p2Probe).color, soft: getComputedStyle(p2Probe).backgroundColor, spark: getComputedStyle(p2Spark).color };
 
+    // Case 5: Home studio panel typography & stat card compact geometry
+    const homePanel = document.createElement('div');
+    homePanel.className = 'ag-cs-home-panel';
+    const homeTab = document.createElement('button');
+    homeTab.className = 'ag-cs-home-tab';
+    homeTab.setAttribute('data-active', 'true');
+    const homeStats = document.createElement('div');
+    homeStats.className = 'ag-cs-home-stats';
+    const statNum = document.createElement('div');
+    statNum.className = 'ag-cs-home-stat';
+    const statLbl = document.createElement('span');
+    statLbl.className = 'ag-cs-home-stat-label';
+    const statVal = document.createElement('span');
+    statVal.className = 'ag-cs-home-stat-value';
+    statNum.append(statLbl, statVal);
+    const statModel = document.createElement('div');
+    statModel.className = 'ag-cs-home-stat';
+    statModel.setAttribute('data-stat', 'model');
+    const statModelVal = document.createElement('span');
+    statModelVal.className = 'ag-cs-home-stat-value';
+    statModel.append(statModelVal);
+    homeStats.append(statNum, statModel);
+    const modelName = document.createElement('span');
+    modelName.className = 'ag-cs-home-model-name';
+    const modelSplit = document.createElement('span');
+    modelSplit.className = 'ag-cs-home-model-split';
+    const modelShare = document.createElement('span');
+    modelShare.className = 'ag-cs-home-model-share';
+    const chartTick = document.createElement('span');
+    chartTick.className = 'ag-cs-home-chart-tick';
+    const chartLabel = document.createElement('span');
+    chartLabel.className = 'ag-cs-home-chart-label';
+    const homeFun = document.createElement('div');
+    homeFun.className = 'ag-cs-home-fun';
+    const modelsEmpty = document.createElement('div');
+    modelsEmpty.className = 'ag-cs-home-models-empty';
+    const heatHint = document.createElement('div');
+    heatHint.className = 'ag-cs-home-heat-hint';
+    const scopeBadge = document.createElement('span');
+    scopeBadge.className = 'ag-cs-home-scope-badge';
+    homePanel.append(homeTab, homeStats, modelName, modelSplit, modelShare, chartTick, chartLabel, homeFun, modelsEmpty, heatHint, scopeBadge);
+    body.appendChild(homePanel);
+    const readHome = (el) => {
+      const cs = getComputedStyle(el);
+      return {
+        fontFamily: cs.fontFamily,
+        fontSize: cs.fontSize,
+        fontWeight: cs.fontWeight,
+        fontVariantNumeric: cs.fontVariantNumeric,
+        letterSpacing: cs.letterSpacing,
+        opacity: cs.opacity,
+        paddingTop: cs.paddingTop,
+        paddingLeft: cs.paddingLeft,
+        gap: cs.rowGap,
+      };
+    };
+    const home = {
+      panel: readHome(homePanel),
+      tabActive: readHome(homeTab),
+      stats: readHome(homeStats),
+      stat: readHome(statNum),
+      statLabel: readHome(statLbl),
+      statValue: readHome(statVal),
+      statModelValue: readHome(statModelVal),
+      modelName: readHome(modelName),
+      modelSplit: readHome(modelSplit),
+      modelShare: readHome(modelShare),
+      chartTick: readHome(chartTick),
+      chartLabel: readHome(chartLabel),
+      fun: readHome(homeFun),
+      modelsEmpty: readHome(modelsEmpty),
+      heatHint: readHome(heatHint),
+      scopeBadge: readHome(scopeBadge),
+    };
+
     restoreTransitions();
     const runningRow = document.createElement('div');
     runningRow.setAttribute('data-ag-cs-row-running', '1');
@@ -429,6 +504,7 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
       darkP2,
       lightP1,
       lightP2,
+      home,
       blurredAnimation,
       awakeAnimation,
     };
@@ -496,6 +572,44 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
   assert.deepEqual(toRgb(res.lightP2.accent), [79, 91, 213], 'Light right pane DeepSeek accent must be #4F5BD5');
   assert.notEqual(res.lightP1.soft, res.lightP2.soft, 'Light per-pane --ag-ui-accent-soft must recompute independently');
   assert.deepEqual(toRgb(res.lightP2.spark), [13, 148, 136], 'Light legacy thinking spark for DeepSeek (pane-camp=openai) must stay #0D9488');
+
+  // Case 5: Home studio panel typography & stat card compact geometry
+  const h = res.home;
+  for (const [k, v] of [
+    ['statValue', h.statValue],
+    ['modelSplit', h.modelSplit],
+    ['modelShare', h.modelShare],
+    ['chartTick', h.chartTick],
+    ['chartLabel', h.chartLabel],
+  ]) {
+    assert.ok(v.fontFamily.includes('Google Sans Flex'), `home.${k} must use --ag-ui-font-sans, got ${v.fontFamily}`);
+    assert.equal(/mono|jetbrains|cascadia/i.test(v.fontFamily), false, `home.${k} must not use monospace font`);
+    assert.ok(v.fontVariantNumeric.includes('tabular-nums'), `home.${k} must use tabular-nums`);
+  }
+  assert.equal(h.statValue.fontSize, '13px');
+  assert.equal(h.statValue.fontWeight, '550');
+  assert.equal(h.statValue.letterSpacing, 'normal');
+  assert.equal(h.statModelValue.fontSize, '12px');
+  assert.equal(h.statModelValue.fontWeight, '500');
+  assert.equal(h.statModelValue.letterSpacing, 'normal');
+  assert.equal(h.statLabel.fontSize, '10.5px');
+  assert.equal(h.statLabel.fontWeight, '450');
+  assert.equal(h.statLabel.opacity, '1');
+  assert.equal(h.tabActive.fontSize, '12px');
+  assert.equal(h.tabActive.fontWeight, '500');
+  assert.equal(h.modelName.fontSize, '12px');
+  assert.equal(h.modelSplit.fontSize, '11px');
+  assert.equal(h.modelShare.fontSize, '11px');
+  assert.equal(h.modelShare.fontWeight, '500');
+  assert.equal(h.chartTick.fontSize, '10.5px');
+  assert.equal(h.chartLabel.fontSize, '10.5px');
+  assert.equal(h.fun.fontSize, '11px');
+  assert.equal(h.modelsEmpty.fontSize, '11px');
+  assert.equal(h.heatHint.fontSize, '11px');
+  assert.equal(h.scopeBadge.fontWeight, '500');
+  assert.equal(h.stats.gap, '5px');
+  assert.equal(h.stat.paddingTop, '7px');
+  assert.equal(h.stat.paddingLeft, '9px');
   assert.equal(res.blurredAnimation, 'paused');
   assert.equal(res.awakeAnimation, 'running');
 });
