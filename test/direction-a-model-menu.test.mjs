@@ -241,6 +241,7 @@ function createMiniDom({ lang = 'zh-CN', storage = new Map() } = {}) {
       let cur = this;
       while (cur) { pathNodes.push(cur); cur = cur.parentElement; }
       pathNodes.push(doc);
+      pathNodes.push(win);
       ev.target = ev.target || this;
       let stopped = false;
       let immStopped = false;
@@ -323,6 +324,19 @@ function createMiniDom({ lang = 'zh-CN', storage = new Map() } = {}) {
     MutationObserver: FakeMO,
     navigator: { language: lang },
     __agCsLocales: locales,
+    _listeners: new Map(),
+    _captureListeners: new Map(),
+    addEventListener(type, fn, opts) {
+      const cap = opts === true || Boolean(opts && opts.capture);
+      const map = cap ? this._captureListeners : this._listeners;
+      if (!map.has(type)) map.set(type, new Set());
+      map.get(type).add(fn);
+    },
+    removeEventListener(type, fn, opts) {
+      const cap = opts === true || Boolean(opts && opts.capture);
+      const map = cap ? this._captureListeners : this._listeners;
+      map.get(type)?.delete(fn);
+    },
   };
   doc.defaultView = win;
 
@@ -510,7 +524,14 @@ test('Segmented UI interaction: unsupported slots disabled, switching keeps menu
         modelOptions,
         get selectedModel() { return selectedModel; },
         open: true,
-        setIsOpen(next) { openState = next; },
+        setIsOpen(next) {
+          openState = Boolean(next);
+          if (openState) {
+            if (!panel.isConnected) env.body.appendChild(panel);
+          } else if (panel.isConnected) {
+            panel.remove();
+          }
+        },
         setSelectedModel(opt) { selectedModel = opt; },
       },
       return: {
@@ -699,6 +720,8 @@ test('Segmented UI interaction: unsupported slots disabled, switching keeps menu
   assert.equal(reopenedCard.querySelector('.ces-eff-lv').textContent, 'Extra high');
   assert.deepEqual(reopenedCard.querySelectorAll('.ces-seg-btn').map((b) => b.textContent), ['Low', 'Medium', 'High', 'Extra high']);
   assert.equal(reopenedCard.querySelector('[data-ces-part="card-auto"]').getAttribute('title'), 'Auto is not supported by this model');
+  reopenedCard.querySelector('.ces-eff-model-link').click();
+  obs2.rescan();
   assert.equal(panel.querySelector('.ces-menu-heading').textContent, 'Select model');
   obs2.stop();
 });
@@ -977,6 +1000,13 @@ test('i18n covers all 8 languages + yue alias across i18n-locales.js, effort-cor
       assert.equal(fb[f], loc[uiKey], `${lang}.${f} fallback in effort-core.js must match i18n-locales.js.${uiKey}`);
     }
     if (lang === 'yue') {
+      const yueLoc = locales.getUiStrings('yue');
+      const zhLoc = locales.getUiStrings('zh-CN');
+      for (const [uiKey, f] of cardKeys) {
+        assert.equal(yueLoc[uiKey], zhLoc[uiKey], `yue i18n-locales.${uiKey} must alias zh-CN completely`);
+        assert.equal(res[f], zhLoc[uiKey], `yue resolveEffortStrings.${f} must alias zh-CN completely`);
+        assert.equal(fb[f], zhLoc[uiKey], `yue effort-core fallback.${f} must alias zh-CN completely`);
+      }
       assert.equal(res.max, '极高');
       assert.equal(res.xhigh, '超高');
       assert.equal(res.cardTitle, '推理强度');

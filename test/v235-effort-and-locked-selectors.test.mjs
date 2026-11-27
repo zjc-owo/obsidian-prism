@@ -147,18 +147,28 @@ function createFakeDom() {
     dispatchEvent(ev) {
       ev.target = ev.target || this;
       ev.preventDefault = ev.preventDefault || (() => { ev.defaultPrevented = true; });
-      ev.stopPropagation = ev.stopPropagation || (() => {});
+      let stopped = false;
+      let immStopped = false;
+      ev.stopPropagation = ev.stopPropagation || (() => { stopped = true; });
+      ev.stopImmediatePropagation = ev.stopImmediatePropagation || (() => { stopped = true; immStopped = true; });
       const pathNodes = [];
       let cur = this;
       while (cur) { pathNodes.push(cur); cur = cur.parentNode; }
       pathNodes.push(doc);
-      for (let i = pathNodes.length - 1; i >= 0; i--) {
-        const arr = (pathNodes[i]._listeners.get(`${ev.type}:1`) || []).slice();
-        for (const fn of arr) fn.call(pathNodes[i], ev);
+      pathNodes.push(win);
+      for (let i = pathNodes.length - 1; i >= 0 && !stopped; i--) {
+        const arr = (pathNodes[i]._listeners?.get(`${ev.type}:1`) || []).slice();
+        for (const fn of arr) {
+          if (immStopped) break;
+          fn.call(pathNodes[i], ev);
+        }
       }
-      for (let i = 0; i < pathNodes.length; i++) {
-        const arr = (pathNodes[i]._listeners.get(`${ev.type}:0`) || []).slice();
-        for (const fn of arr) fn.call(pathNodes[i], ev);
+      for (let i = 0; i < pathNodes.length && !stopped; i++) {
+        const arr = (pathNodes[i]._listeners?.get(`${ev.type}:0`) || []).slice();
+        for (const fn of arr) {
+          if (immStopped) break;
+          fn.call(pathNodes[i], ev);
+        }
       }
       return !ev.defaultPrevented;
     }
@@ -288,13 +298,26 @@ function createFakeDom() {
     document: doc,
     innerWidth: 1200,
     innerHeight: 800,
+    _listeners: new Map(),
     localStorage: {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
       setItem: (k, v) => store.set(k, String(v)),
       removeItem: (k) => store.delete(k),
     },
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, fn, opts) {
+      const cap = opts === true || Boolean(opts && opts.capture);
+      const key = `${type}:${cap ? 1 : 0}`;
+      if (!this._listeners.has(key)) this._listeners.set(key, []);
+      this._listeners.get(key).push(fn);
+    },
+    removeEventListener(type, fn, opts) {
+      const cap = opts === true || Boolean(opts && opts.capture);
+      const key = `${type}:${cap ? 1 : 0}`;
+      const arr = this._listeners.get(key);
+      if (!arr) return;
+      const i = arr.indexOf(fn);
+      if (i >= 0) arr.splice(i, 1);
+    },
     AntigravityCodexEffortSlider: upstreamSlider,
   };
   doc.defaultView = win;
@@ -427,6 +450,7 @@ test('v2.35.0: locked model trigger during running turn locks effort slider, blo
     selectedModel: neonHigh,
     modelOptions: [neonLow, neonHigh],
     effortIndex,
+    setIsOpen() {},
     setModelConfigByLabelForConversation(lbl) {
       commits.push(lbl);
       const hit = [neonLow, neonHigh].find((o) => o.label === lbl);

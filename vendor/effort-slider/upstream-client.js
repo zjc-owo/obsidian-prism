@@ -851,16 +851,21 @@
     var _hiddenHostHeading = null;
     var activeCard = null;
     var cardTrigger = null;
+    var cardSetIsOpen = null;
     var cardConvId = undefined;
     var cardHref = "";
     var cardCtrl = null;
-    var _cardIgnorePanel = null;
-    var _bypassTrigger = null;
+    var _pendingReopen = null;
+    var _pendingBlurFocusTrig = null;
+    var _blurFocusListener = null;
     var _outsideFocusTrig = null;
     var _outsideFocusTimer = null;
     var _outsideFocusListener = null;
-    var _cardDocListenersBound = false;
-    var _boundTrigs = new Set();
+    var _trigPtrGesture = null;
+    var _trigKeyGesture = null;
+    var _pointerDownInsideCard = false;
+    var _winDelegBound = false;
+    var _winDelegTarget = null;
     var _cardLastManual = new Map();
     var _cardOrchLastManual = new Map();
     var _seatLs = new Set();
@@ -1635,10 +1640,13 @@
         });
         if (!act.isOrch && typeof act.ctx.setIsOpen === "function") {
           var reopenTrig = _resolveCurTrigger();
+          _armPendingReopen(reopenTrig, panel, act.ctx);
           var closedOk = false;
           try { act.ctx.setIsOpen(false); closedOk = true; } catch (e) {}
-          if (closedOk && reopenTrig && _canOpenEffortCard(reopenTrig)) {
-            _openEffortCard(reopenTrig, { ignorePanel: panel });
+          if (closedOk) {
+            _checkPendingReopen(false);
+          } else {
+            _cancelPendingReopen();
           }
         }
       }
@@ -1866,14 +1874,204 @@
     }
 
     function _matchMainTrigger(target) {
-      if (!target || typeof target.closest !== "function") return null;
-      var trig = target.closest(_AG_TRIG_SEL);
+      var el = target && target.nodeType === 3 ? target.parentElement : target;
+      if (!el || typeof el.closest !== "function") return null;
+      var trig = el.closest(_AG_TRIG_SEL);
       if (!trig || trig.isConnected === false || _isSubTrigger(trig)) return null;
       return trig;
     }
 
+    function _swallowEv(ev) {
+      if (!ev) return;
+      if (typeof ev.preventDefault === "function") ev.preventDefault();
+      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+      if (typeof ev.stopPropagation === "function") ev.stopPropagation();
+    }
+
+    function _panelOverlay(panel) {
+      if (!panel) return null;
+      var p = panel.parentElement && panel.parentElement !== doc.body ? panel.parentElement : null;
+      if (p && p.closest) {
+        var ov = p.closest('.agy-overlay,[data-radix-popper-content-wrapper],[data-side]');
+        if (ov && ov !== doc.body && ov !== doc.documentElement) return ov;
+      }
+      return p && p.classList && p.classList.contains("agy-overlay") ? p : null;
+    }
+
+    function _hasClosedAttrOrHidden(el) {
+      if (!el) return false;
+      if (el.hidden === true) return true;
+      if (el.hasAttribute) {
+        if (el.hasAttribute("hidden")) return true;
+        if (el.hasAttribute("data-closed") && el.getAttribute("data-closed") !== "false") return true;
+      }
+      if (el.getAttribute) {
+        if (el.getAttribute("data-state") === "closed") return true;
+        if (el.getAttribute("aria-hidden") === "true") return true;
+      }
+      if (el.style && (el.style.display === "none" || el.style.visibility === "hidden")) return true;
+      return false;
+    }
+
+    function _hasRunningAnim(el) {
+      if (!el || typeof el.getAnimations !== "function") return false;
+      try {
+        var anims = el.getAnimations();
+        for (var i = 0; i < anims.length; i += 1) {
+          if (anims[i] && anims[i].playState === "running") return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    function _hasClosingAnimation(el) {
+      if (!el) return false;
+      if (el.hasAttribute && el.hasAttribute("data-ending-style") && el.getAttribute("data-ending-style") !== "false") return true;
+      if (el.getAttribute) {
+        if (el.getAttribute("data-state") === "closing") return true;
+        if (el.getAttribute("data-closing") === "true") return true;
+      }
+      return _hasRunningAnim(el);
+    }
+
+    function _isPanelVisuallyOpen(panel) {
+      if (!panel || panel.isConnected === false) return false;
+      var ov = _panelOverlay(panel);
+      if (_hasClosedAttrOrHidden(panel) || _hasClosedAttrOrHidden(ov)) return false;
+      return true;
+    }
+
+    function _cancelPendingReopen() {
+      var req = _pendingReopen;
+      if (!req) return;
+      _pendingReopen = null;
+      if (req.timer) { clearTimeout(req.timer); req.timer = null; }
+      if (typeof req.cleanup === "function") {
+        try { req.cleanup(); } catch (e) {}
+      }
+    }
+
+    function _checkPendingReopen(fromAnimEnd) {
+      var req = _pendingReopen;
+      if (!req) return;
+      var liveHref = (win && win.location && win.location.href) || "";
+      var trigCtx = null;
+      try { trigCtx = req.trig && req.trig.isConnected !== false ? _rdAgFiber(req.trig) : null; } catch (e) { trigCtx = null; }
+      var convChanged = Boolean(req.convId !== undefined && trigCtx && trigCtx.conversationId !== undefined && trigCtx.conversationId !== req.convId);
+      var hrefChanged = Boolean(req.href && liveHref && liveHref !== req.href);
+      if (convChanged || hrefChanged || !req.trig || req.trig.isConnected === false) {
+        _cancelPendingReopen();
+        return;
+      }
+      var liveRawPanel = findAntigravityPanel(doc);
+      if (liveRawPanel && liveRawPanel !== req.panel && _isPanelVisuallyOpen(liveRawPanel)) {
+        _cancelPendingReopen();
+        return;
+      }
+
+      var panelDisconnected = !req.panel || req.panel.isConnected === false;
+      var panelClosedMarker = !panelDisconnected && (_hasClosedAttrOrHidden(req.panel) || _hasClosedAttrOrHidden(req.ov));
+      var panelAnimClosing = !panelDisconnected && (_hasClosingAnimation(req.panel) || _hasClosingAnimation(req.ov));
+      var panelRunningAnim = !panelDisconnected && (_hasRunningAnim(req.panel) || _hasRunningAnim(req.ov));
+
+      if (panelAnimClosing || panelClosedMarker) req.sawClosing = true;
+      if (trigCtx && trigCtx.isOpen === false) req.sawOpenFalse = true;
+      if (req.trig && req.trig.getAttribute && req.trig.getAttribute("aria-expanded") === "false") req.sawOpenFalse = true;
+
+      if (!panelDisconnected && !panelClosedMarker && !panelAnimClosing) {
+        var reopenedByHost = Boolean(
+          (req.sawClosing && _isPanelVisuallyOpen(req.panel))
+          || (req.sawOpenFalse && ((trigCtx && trigCtx.isOpen === true) || _isTrigExpanded(req.trig)))
+        );
+        if (reopenedByHost) {
+          _cancelPendingReopen();
+        }
+        return;
+      }
+
+      if (!panelDisconnected) {
+        if (fromAnimEnd) {
+          if (panelRunningAnim || !panelClosedMarker) return;
+        } else {
+          if (panelAnimClosing || !panelClosedMarker) return;
+        }
+      }
+
+      var reopenTrig = req.trig;
+      _cancelPendingReopen();
+      if (!activeCard && reopenTrig && _canOpenEffortCard(reopenTrig)) {
+        _openEffortCard(reopenTrig);
+      }
+    }
+
+    function _armPendingReopen(trig, panel, ctx) {
+      _cancelPendingReopen();
+      if (!trig || !panel) return;
+      var ov = _panelOverlay(panel);
+      var onAnimDone = function (ev) {
+        if (!ev || ev.target === panel || (ov && ev.target === ov)) {
+          _checkPendingReopen(true);
+        }
+      };
+      var onReopenNav = function () { _cancelPendingReopen(); };
+      var animEvs = ["animationend", "animationcancel", "transitionend", "transitioncancel"];
+      for (var i = 0; i < animEvs.length; i += 1) {
+        panel.addEventListener && panel.addEventListener(animEvs[i], onAnimDone);
+        if (ov && ov !== panel && ov.addEventListener) ov.addEventListener(animEvs[i], onAnimDone);
+      }
+      win && win.addEventListener && win.addEventListener("popstate", onReopenNav);
+      win && win.addEventListener && win.addEventListener("hashchange", onReopenNav);
+      var req = {
+        trig: trig,
+        panel: panel,
+        ov: ov,
+        convId: ctx && ctx.conversationId,
+        href: (win && win.location && win.location.href) || "",
+        sawClosing: false,
+        sawOpenFalse: false,
+        timer: setTimeout(function () { _cancelPendingReopen(); }, 1500),
+        cleanup: function () {
+          for (var u = 0; u < animEvs.length; u += 1) {
+            panel.removeEventListener && panel.removeEventListener(animEvs[u], onAnimDone);
+            if (ov && ov !== panel && ov.removeEventListener) ov.removeEventListener(animEvs[u], onAnimDone);
+          }
+          win && win.removeEventListener && win.removeEventListener("popstate", onReopenNav);
+          win && win.removeEventListener && win.removeEventListener("hashchange", onReopenNav);
+        }
+      };
+      _pendingReopen = req;
+    }
+
+    function _focusTriggerIfVisible(trig) {
+      if (!trig || trig.isConnected === false || !_isTrigVisible(trig) || typeof trig.focus !== "function") return false;
+      try { trig.focus({ preventScroll: true }); return true; }
+      catch (e) { try { trig.focus(); return true; } catch (e2) { return false; } }
+    }
+
+    function _clearBlurFocusRestore() {
+      _pendingBlurFocusTrig = null;
+      if (_blurFocusListener && win && typeof win.removeEventListener === "function") {
+        win.removeEventListener("focus", _blurFocusListener);
+      }
+      _blurFocusListener = null;
+    }
+
+    function _armBlurFocusRestore(trig) {
+      _clearBlurFocusRestore();
+      if (!trig || !win || typeof win.addEventListener !== "function") return;
+      _pendingBlurFocusTrig = trig;
+      _blurFocusListener = function () {
+        var t = _pendingBlurFocusTrig;
+        _clearBlurFocusRestore();
+        if (!activeCard && !_isPanelVisuallyOpen(findAntigravityPanel(doc))) {
+          _focusTriggerIfVisible(t);
+        }
+      };
+      win.addEventListener("focus", _blurFocusListener);
+    }
+
     function _resolveCardState(ctx, trig) {
-      if (!ctx || !_hasValidCtx(ctx) || !ctx.selectedModel) return null;
+      if (!ctx || !_hasValidCtx(ctx) || !ctx.selectedModel || typeof ctx.setIsOpen !== "function") return null;
       var prof = getActiveProfile(ctx);
       if (!prof || !prof.baseName || !Array.isArray(prof.levels) || !prof.levels.length || !prof.currentEffort) return null;
       var isOrch = Boolean(prof.isOrchestrator);
@@ -1889,6 +2087,9 @@
 
       var avail = new Map();
       var modelDisplay = prof.baseName;
+      var byEffort = null;
+      var modelOptions = ctx.modelOptions;
+      var hasOpts = Array.isArray(modelOptions) && modelOptions.length > 0;
       if (isOrch) {
         var pi = _resOrch(ctx, _orchPlanOvr);
         var pLabel = pi && pi.opt && typeof pi.opt.label === "string" ? pi.opt.label : "";
@@ -1909,9 +2110,7 @@
           }
         }
       } else {
-        var byEffort = _luEff(ctx.effortIndex, prof.baseName);
-        var modelOptions = ctx.modelOptions;
-        var hasOpts = Array.isArray(modelOptions) && modelOptions.length > 0;
+        byEffort = _luEff(ctx.effortIndex, prof.baseName);
         if (byEffort) {
           byEffort.forEach(function (opt, key) {
             if (!_EFF_V[key] || !_okOpt(opt)) return;
@@ -1932,12 +2131,30 @@
 
       var curEff = String(prof.currentEffort || "").trim().toLowerCase();
       if (curEff === "extra") curEff = "xhigh";
+      var isExplicitFixed = false;
+      if (!isOrch) {
+        var rawFixedOpt = byEffort && byEffort.get("fixed");
+        var selObj = _actOptOvr || ctx.selectedModel;
+        var selInOpts = Boolean(selObj && hasOpts && modelOptions.some(function (o) {
+          return _okOpt(o) && (o === selObj || (selObj.modelId && o.modelId === selObj.modelId) || o.label === selObj.label);
+        }));
+        var selParsed = selObj && typeof selObj.label === "string" ? parseModelLabel(selObj.label) : null;
+        isExplicitFixed = Boolean(
+          (rawFixedOpt && _okOpt(rawFixedOpt))
+          || (selObj && (selObj.effort === "fixed" || selObj.reasoningEffort === "fixed" || selObj.fixedEffort === true))
+          || (curEff === "fixed" && !selParsed && selInOpts && avail.size === 0)
+        );
+        if (!isExplicitFixed && (avail.size === 0 || (trackTiers.length === 0 && !supportsAuto))) {
+          return null;
+        }
+      }
+
       var trigLocked = _isTrigLocked(doc, trig);
       var isOrchNonTunable = Boolean(isOrch && (!prof.orchestratorTunable || (trackTiers.length === 0 && !supportsAuto)));
       var isOrchAutoOnly = Boolean(isOrchNonTunable && (curEff === "auto" || curEff === "fixed" || !curEff) && /\bauto\b|\u81ea\u52a8|\u81ea\u52d5/i.test(String(prof.baseName || "") + " " + String(prof.currentLabel || "")));
-      var isFixedOnly = Boolean(!isOrchNonTunable && (curEff === "fixed" || (trackTiers.length === 0 && !supportsAuto && curEff !== "off") || (prof.locked && trackTiers.length <= 1 && !supportsAuto && curEff !== "off")));
+      var isFixedOnly = Boolean(!isOrchNonTunable && isExplicitFixed);
       if (isFixedOnly || isOrchNonTunable) trackTiers = [];
-      var isLocked = Boolean(trigLocked || isFixedOnly || isOrchNonTunable || prof.locked);
+      var isLocked = Boolean(trigLocked || isFixedOnly || isOrchNonTunable);
       var isAuto = Boolean(!isFixedOnly && !isOrchNonTunable && curEff === "auto");
       var activeTrackIdx = (!isFixedOnly && !isOrchNonTunable && !isAuto) ? trackTiers.indexOf(curEff) : -1;
       var defaultEffort = (!isFixedOnly && !isOrchNonTunable) ? _resolveHostDefaultEffort(ctx, prof.baseName, avail, isOrch) : "";
@@ -1974,44 +2191,35 @@
       }
     }
 
-    function _dispatchBypassTriggerClick(trig) {
-      if (!trig) return false;
-      _bypassTrigger = trig;
-      try {
-        if (typeof trig.click === "function") {
-          trig.click();
-        } else if (typeof trig.dispatchEvent === "function") {
-          var ME = (win && win.MouseEvent) || (typeof MouseEvent !== "undefined" ? MouseEvent : null);
-          var ev = typeof ME === "function"
-            ? new ME("click", { bubbles: true, cancelable: true, button: 0 })
-            : { type: "click", bubbles: true, cancelable: true, button: 0 };
-          trig.dispatchEvent(ev);
-        }
-        return true;
-      } catch (e) {
-        return false;
-      } finally {
-        _bypassTrigger = null;
+    function _openHostModelMenu(trig, fallbackSetter) {
+      var t = trig || cardTrigger;
+      var setter = typeof fallbackSetter === "function" ? fallbackSetter : cardSetIsOpen;
+      try { if (!t) t = _resolveCurTrigger(); } catch (e) {}
+      var ctx = null;
+      try { ctx = (t && _rdAgFiber(t)) || null; } catch (e) { ctx = null; }
+      if (!ctx) {
+        try { ctx = getLiveContext(); } catch (e) { ctx = null; }
       }
-    }
-
-    function _openHostModelMenu(trig) {
-      var t = trig || cardTrigger || _resolveCurTrigger();
-      var ctx = (t && _rdAgFiber(t)) || getLiveContext();
-      _closeEffortCard({ restoreFocus: false });
-      if (ctx && typeof ctx.setIsOpen === "function") {
-        try {
-          ctx.setIsOpen(true);
-          return true;
-        } catch (e) {}
-      }
-      return _dispatchBypassTriggerClick(t);
-    }
-
-    function _fallbackCardToHostMenu(trig) {
-      var t = trig || cardTrigger || _resolveCurTrigger();
+      var liveSetter = (ctx && typeof ctx.setIsOpen === "function") ? ctx.setIsOpen : setter;
+      _cancelPendingReopen();
+      _clearBlurFocusRestore();
       try { _closeEffortCard({ restoreFocus: false }); } catch (e) {}
-      try { _openHostModelMenu(t); } catch (e2) {}
+      if (typeof liveSetter === "function") {
+        try {
+          liveSetter(true);
+          return true;
+        } catch (e) {
+          if (typeof setter === "function" && setter !== liveSetter) {
+            try { setter(true); return true; } catch (e2) {}
+          }
+        }
+      }
+      return false;
+    }
+
+    function _fallbackCardToHostMenu(trig, fallbackSetter) {
+      var setter = typeof fallbackSetter === "function" ? fallbackSetter : cardSetIsOpen;
+      try { _openHostModelMenu(trig, setter); } catch (e) {}
     }
 
     function _positionCard(card, trig) {
@@ -2050,6 +2258,8 @@
       } catch (e) {}
     }
 
+    var _cardDragActive = false;
+
     function _closeEffortCard(closeOpts) {
       var restoreFocus = Boolean(closeOpts && closeOpts.restoreFocus);
       var prevTrig = cardTrigger;
@@ -2058,10 +2268,11 @@
       cardCtrl = null;
       activeCard = null;
       cardTrigger = null;
+      cardSetIsOpen = null;
       cardConvId = undefined;
       cardHref = "";
-      _cardIgnorePanel = null;
-      _unbindCardDocListeners();
+      _cardDragActive = false;
+      _pointerDownInsideCard = false;
       if (ctrl && typeof ctrl.destroy === "function") {
         try { ctrl.destroy(); } catch (e) {}
       }
@@ -2073,32 +2284,39 @@
           try { card.parentNode.removeChild(card); } catch (e) {}
         }
       });
-      if (restoreFocus && prevTrig && prevTrig.isConnected !== false && typeof prevTrig.focus === "function") {
-        try { prevTrig.focus({ preventScroll: true }); } catch (e) { try { prevTrig.focus(); } catch (e2) {} }
+      if (restoreFocus) {
+        _focusTriggerIfVisible(prevTrig);
       }
     }
 
     function _commitCardTier(targetKey, wantSweep) {
       var trig = cardTrigger;
+      var fallbackSetter = cardSetIsOpen;
       if (!trig || !activeCard) return false;
       try {
         var ctx = _rdAgFiber(trig) || getLiveContext();
         var st = _resolveCardState(ctx, trig);
         if (!st) {
-          _fallbackCardToHostMenu(trig);
+          _fallbackCardToHostMenu(trig, fallbackSetter);
           return false;
+        }
+        if (typeof ctx.setIsOpen === "function") {
+          fallbackSetter = ctx.setIsOpen;
+          cardSetIsOpen = ctx.setIsOpen;
         }
         if (st.trigLocked || st.isFixedOnly || st.isOrchNonTunable) return false;
         var targetOpt = st.avail.get(targetKey);
         if (!targetOpt || targetKey === st.curEff) return false;
 
-        if (targetKey === "auto" && st.curEff && st.curEff !== "auto" && st.avail.has(st.curEff)) {
-          (st.isOrch ? _cardOrchLastManual : _cardLastManual).set(st.baseName, st.curEff);
-        }
-
-        var keepHostOpen = Boolean(findAntigravityPanel(doc));
+        var keepHostOpen = _isPanelVisuallyOpen(findAntigravityPanel(doc));
         if (st.isOrch) {
-          if (!_commitAgOpt(ctx, targetOpt, true, keepHostOpen, trig)) return false;
+          if (!_commitAgOpt(ctx, targetOpt, true, keepHostOpen, trig)) {
+            _fallbackCardToHostMenu(trig, fallbackSetter);
+            return false;
+          }
+          if (targetKey === "auto" && st.curEff && st.curEff !== "auto" && st.avail.has(st.curEff)) {
+            _cardOrchLastManual.set(st.baseName, st.curEff);
+          }
           var opP = parseModelLabel(targetOpt.label);
           if (opP) _recEff(_orchEffMap, opP.base, opP.effort);
           _orchPlanOvr = targetOpt;
@@ -2115,7 +2333,13 @@
             _syP();
           });
         } else {
-          if (!_commitAgOpt(ctx, targetOpt, false, keepHostOpen, trig)) return false;
+          if (!_commitAgOpt(ctx, targetOpt, false, keepHostOpen, trig)) {
+            _fallbackCardToHostMenu(trig, fallbackSetter);
+            return false;
+          }
+          if (targetKey === "auto" && st.curEff && st.curEff !== "auto" && st.avail.has(st.curEff)) {
+            _cardLastManual.set(st.baseName, st.curEff);
+          }
           var parsed = parseModelLabel(targetOpt.label);
           if (parsed) {
             _recEff(_effMap, parsed.base, parsed.effort);
@@ -2143,7 +2367,7 @@
         }
         return true;
       } catch (err) {
-        _fallbackCardToHostMenu(trig);
+        _fallbackCardToHostMenu(trig, fallbackSetter);
         return false;
       }
     }
@@ -2169,10 +2393,20 @@
 
     function _openEffortCard(trig, openOpts) {
       if (!trig || trig.isConnected === false || _isSubTrigger(trig)) return false;
+      var cachedSetIsOpen = (openOpts && typeof openOpts.fallbackSetter === "function") ? openOpts.fallbackSetter : null;
+      var allowFallback = !(openOpts && openOpts.noFallback);
       try {
         var ctx = _rdAgFiber(trig);
+        if (ctx && typeof ctx.setIsOpen === "function") cachedSetIsOpen = ctx.setIsOpen;
         var initSt = _resolveCardState(ctx, trig);
-        if (!initSt) return false;
+        if (!initSt) {
+          if (allowFallback && openOpts && openOpts.fallbackOnInvalid && cachedSetIsOpen) {
+            _fallbackCardToHostMenu(trig, cachedSetIsOpen);
+          }
+          return false;
+        }
+        _cancelPendingReopen();
+        _clearBlurFocusRestore();
         if (activeCard) _closeEffortCard({ restoreFocus: false });
 
         var _sa = function (el, k, v) {
@@ -2235,6 +2469,7 @@
         var lastRenderedEff = "";
         var lastRenderedModelKey = "";
         var drag = null;
+        var dragWinBound = false;
         var justDragged = false;
         var justDraggedTimer = null;
         var lastDragUpX = 0;
@@ -2348,14 +2583,19 @@
           }
         }
 
-        function renderCard(wantSweep, fromUserCommit) {
+        function renderCard(wantSweep, fromUserCommit, throwOnError) {
           if (destroyed) return;
           try {
             var liveCtx = _rdAgFiber(trig) || getLiveContext();
             var st = _resolveCardState(liveCtx, trig);
             if (!st) {
-              _fallbackCardToHostMenu(trig);
+              if (throwOnError) throw new Error("effort-card-invalid-state");
+              _fallbackCardToHostMenu(trig, cachedSetIsOpen);
               return;
+            }
+            if (typeof liveCtx.setIsOpen === "function") {
+              cachedSetIsOpen = liveCtx.setIsOpen;
+              cardSetIsOpen = liveCtx.setIsOpen;
             }
             latestState = st;
             var strings = resolveEffortStrings(doc, win);
@@ -2426,8 +2666,10 @@
                 _ra(thumbEl, "hidden");
                 _ra(thumbEl, "data-hidden");
                 var idxStr = String(st.activeTrackIdx);
-                var lvNum = st.trackTiers.length > 1 ? Number((st.activeTrackIdx / (st.trackTiers.length - 1)).toFixed(2)) : 1;
-                var lvStr = String(lvNum);
+                var singleTierLv = st.trackTiers.length === 1 ? (SLOT_LEVEL_V[st.trackTiers[0]] || "0.5") : "1";
+                var lvStr = st.trackTiers.length > 1
+                  ? String(Number((st.activeTrackIdx / (st.trackTiers.length - 1)).toFixed(2)))
+                  : singleTierLv;
                 if (trackEl.style && typeof trackEl.style.setProperty === "function") {
                   if (typeof trackEl.style.getPropertyValue !== "function" || trackEl.style.getPropertyValue("--ces-seg-i") !== idxStr) {
                     trackEl.style.setProperty("--ces-seg-i", idxStr);
@@ -2488,7 +2730,8 @@
 
             if (wantSweep && hasThumb) triggerSweep();
           } catch (err) {
-            _fallbackCardToHostMenu(trig);
+            if (throwOnError) throw err;
+            _fallbackCardToHostMenu(trig, cachedSetIsOpen);
           }
         }
 
@@ -2500,11 +2743,12 @@
             if (st.isAuto) {
               var backTier = _pickAutoExitTier(st);
               if (backTier) _commitCardTier(backTier, true);
+              else _fallbackCardToHostMenu(trig, cachedSetIsOpen);
             } else {
               _commitCardTier("auto", false);
             }
           } catch (err) {
-            _fallbackCardToHostMenu(trig);
+            _fallbackCardToHostMenu(trig, cachedSetIsOpen);
           }
         }
 
@@ -2515,13 +2759,13 @@
             if (!st || st.trigLocked || st.isFixedOnly || st.isOrchNonTunable || !st.defaultEffort || st.defaultEffort === st.curEff) return;
             _commitCardTier(st.defaultEffort, st.defaultEffort !== "auto");
           } catch (err) {
-            _fallbackCardToHostMenu(trig);
+            _fallbackCardToHostMenu(trig, cachedSetIsOpen);
           }
         }
 
         function onModelLinkClick(ev) {
           if (ev) { ev.stopPropagation(); ev.preventDefault(); }
-          _openHostModelMenu(trig);
+          _openHostModelMenu(trig, cachedSetIsOpen);
         }
 
         function onTrackClick(ev) {
@@ -2539,7 +2783,33 @@
             var tk = st.trackTiers[Math.max(0, Math.min(st.trackTiers.length - 1, idx))];
             if (tk) _commitCardTier(tk, true);
           } catch (err) {
-            _fallbackCardToHostMenu(trig);
+            _fallbackCardToHostMenu(trig, cachedSetIsOpen);
+          }
+        }
+
+        function _dragTarget() {
+          return (win && typeof win.addEventListener === "function") ? win : trackEl;
+        }
+
+        function _unbindDragListeners() {
+          if (!dragWinBound) return;
+          dragWinBound = false;
+          var dt = _dragTarget();
+          if (dt && typeof dt.removeEventListener === "function") {
+            dt.removeEventListener("pointermove", onTrackPointerMove, true);
+            dt.removeEventListener("pointerup", onTrackPointerUp, true);
+            dt.removeEventListener("pointercancel", onTrackPointerCancel, true);
+          }
+        }
+
+        function _bindDragListeners() {
+          if (dragWinBound) return;
+          var dt = _dragTarget();
+          if (dt && typeof dt.addEventListener === "function") {
+            dragWinBound = true;
+            dt.addEventListener("pointermove", onTrackPointerMove, true);
+            dt.addEventListener("pointerup", onTrackPointerUp, true);
+            dt.addEventListener("pointercancel", onTrackPointerCancel, true);
           }
         }
 
@@ -2552,7 +2822,13 @@
           var st = latestState;
           if (!st || st.isLocked || st.isFixedOnly || st.isOrchNonTunable || st.trackTiers.length < 2) return;
           var pid = ev.pointerId != null ? ev.pointerId : 1;
-          drag = { id: pid, x0: ev.clientX || 0, moved: false, captured: false };
+          var captured = false;
+          if (typeof trackEl.setPointerCapture === "function" && ev.pointerId != null) {
+            try { trackEl.setPointerCapture(ev.pointerId); captured = true; } catch (e) {}
+          }
+          drag = { id: pid, x0: ev.clientX || 0, y0: ev.clientY || 0, moved: false, captured: captured };
+          _cardDragActive = true;
+          _bindDragListeners();
         }
 
         function onTrackPointerMove(ev) {
@@ -2562,13 +2838,11 @@
           var st = latestState;
           if (!st || st.trackTiers.length < 2) return;
           var cx = ev.clientX || 0;
-          if (!drag.moved && Math.abs(cx - drag.x0) < 4) return;
+          var cy = ev.clientY || 0;
+          if (!drag.moved && Math.abs(cx - drag.x0) < 4 && Math.abs(cy - drag.y0) < 4) return;
           try {
             if (!drag.moved) {
               drag.moved = true;
-              if (!drag.captured && typeof trackEl.setPointerCapture === "function" && ev.pointerId != null) {
-                try { trackEl.setPointerCapture(ev.pointerId); drag.captured = true; } catch (e) {}
-              }
               if (trackEl.classList && trackEl.classList.add) trackEl.classList.add("is-dragging");
               thumbEl.hidden = false;
               _ra(thumbEl, "hidden");
@@ -2590,7 +2864,9 @@
             if (lvEl.textContent !== previewLbl) lvEl.textContent = previewLbl;
           } catch (err) {
             drag = null;
-            _fallbackCardToHostMenu(trig);
+            _cardDragActive = false;
+            _unbindDragListeners();
+            _fallbackCardToHostMenu(trig, cachedSetIsOpen);
           }
         }
 
@@ -2600,6 +2876,8 @@
           if (drag.id !== pid) return;
           var d = drag;
           drag = null;
+          _cardDragActive = false;
+          _unbindDragListeners();
           if (trackEl.classList && trackEl.classList.remove) trackEl.classList.remove("is-dragging");
           if (d.captured && typeof trackEl.releasePointerCapture === "function" && ev.pointerId != null) {
             try { trackEl.releasePointerCapture(ev.pointerId); } catch (e) {}
@@ -2614,21 +2892,28 @@
             justDragged = true;
             lastDragUpX = cx;
             if (justDraggedTimer) clearTimeout(justDraggedTimer);
-            justDraggedTimer = setTimeout(function () { justDragged = false; justDraggedTimer = null; }, 0);
+            justDraggedTimer = setTimeout(function () { justDragged = false; justDraggedTimer = null; }, 50);
             if (tk && tk !== st.curEff) {
               _commitCardTier(tk, true);
             } else {
               renderCard(false, false);
             }
           } catch (err) {
-            _fallbackCardToHostMenu(trig);
+            _fallbackCardToHostMenu(trig, cachedSetIsOpen);
           }
         }
 
-        function onTrackPointerCancel() {
+        function onTrackPointerCancel(ev) {
           if (!drag) return;
+          if (ev && ev.pointerId != null && drag.id !== ev.pointerId) return;
+          var d = drag;
           drag = null;
+          _cardDragActive = false;
+          _unbindDragListeners();
           if (trackEl.classList && trackEl.classList.remove) trackEl.classList.remove("is-dragging");
+          if (d.captured && typeof trackEl.releasePointerCapture === "function") {
+            try { trackEl.releasePointerCapture(d.id); } catch (e) {}
+          }
           renderCard(false, false);
         }
 
@@ -2668,9 +2953,20 @@
           }
         }
 
-        function onWinBlur() { _closeEffortCard({ restoreFocus: false }); }
+        function onWinBlur() {
+          var prevTrig = cardTrigger;
+          _closeEffortCard({ restoreFocus: false });
+          if (prevTrig) _armBlurFocusRestore(prevTrig);
+        }
         function onWinResize() { _positionCard(card, trig); }
-        function onNav() { _closeEffortCard({ restoreFocus: false }); }
+        function onNav() {
+          _cancelPendingReopen();
+          _clearBlurFocusRestore();
+          _closeEffortCard({ restoreFocus: false });
+          if (!_isPanelVisuallyOpen(findAntigravityPanel(doc))) {
+            _focusTriggerIfVisible(_resolveCurTrigger());
+          }
+        }
         function onVisChange() { if (doc && doc.hidden) _closeEffortCard({ restoreFocus: false }); }
 
         btnAuto.addEventListener("click", onAutoClick);
@@ -2678,9 +2974,6 @@
         modelBtn.addEventListener("click", onModelLinkClick);
         trackEl.addEventListener("click", onTrackClick);
         trackEl.addEventListener("pointerdown", onTrackPointerDown);
-        trackEl.addEventListener("pointermove", onTrackPointerMove);
-        trackEl.addEventListener("pointerup", onTrackPointerUp);
-        trackEl.addEventListener("pointercancel", onTrackPointerCancel);
         trackEl.addEventListener("keydown", onTrackKeyDown);
         win && win.addEventListener && win.addEventListener("blur", onWinBlur);
         win && win.addEventListener && win.addEventListener("resize", onWinResize, { passive: true });
@@ -2690,9 +2983,9 @@
 
         activeCard = card;
         cardTrigger = trig;
+        cardSetIsOpen = cachedSetIsOpen;
         cardConvId = ctx && ctx.conversationId;
         cardHref = (win && win.location && win.location.href) || "";
-        _cardIgnorePanel = (openOpts && openOpts.ignorePanel) || null;
         cardCtrl = {
           render: renderCard,
           position: function () { _positionCard(card, trig); },
@@ -2700,6 +2993,8 @@
           destroy: function () {
             destroyed = true;
             drag = null;
+            _cardDragActive = false;
+            _unbindDragListeners();
             if (justDraggedTimer) { clearTimeout(justDraggedTimer); justDraggedTimer = null; }
             delete lvEl.__cesLastLabel;
             delete lvEl.__cesLastKey;
@@ -2713,9 +3008,6 @@
             modelBtn.removeEventListener("click", onModelLinkClick);
             trackEl.removeEventListener("click", onTrackClick);
             trackEl.removeEventListener("pointerdown", onTrackPointerDown);
-            trackEl.removeEventListener("pointermove", onTrackPointerMove);
-            trackEl.removeEventListener("pointerup", onTrackPointerUp);
-            trackEl.removeEventListener("pointercancel", onTrackPointerCancel);
             trackEl.removeEventListener("keydown", onTrackKeyDown);
             win && win.removeEventListener && win.removeEventListener("blur", onWinBlur);
             win && win.removeEventListener && win.removeEventListener("resize", onWinResize, { passive: true });
@@ -2725,15 +3017,14 @@
           }
         };
 
-        // Pre-compute layout vars and labels before DOM insertion (frame-1 snap, 0 sweep)
-        renderCard(false, false);
+        // Pre-compute layout vars and labels before DOM insertion (frame-1 snap, 0 sweep; single fallback on throw)
+        renderCard(false, false, true);
         if (destroyed) return false;
         _withMut(function () {
           doc.body.appendChild(card);
           _sa(trig, "data-ces-card-open", "1");
           _positionCard(card, trig);
         });
-        _bindCardDocListeners();
         if (openOpts && openOpts.focusInitial) {
           var initFocus = null;
           for (var fi = 0; fi < segButtons.length; fi += 1) {
@@ -2749,7 +3040,11 @@
         }
         return true;
       } catch (err) {
-        _fallbackCardToHostMenu(trig);
+        if (allowFallback) {
+          _fallbackCardToHostMenu(trig, cachedSetIsOpen);
+        } else {
+          try { _closeEffortCard({ restoreFocus: false }); } catch (e2) {}
+        }
         return false;
       }
     }
@@ -2757,155 +3052,281 @@
     function _clearOutsideFocus() {
       _outsideFocusTrig = null;
       if (_outsideFocusTimer) { clearTimeout(_outsideFocusTimer); _outsideFocusTimer = null; }
-      if (_outsideFocusListener && doc.removeEventListener) {
-        doc.removeEventListener("click", _outsideFocusListener, true);
+      var target = _winDelegTarget || ((win && typeof win.removeEventListener === "function") ? win : doc);
+      if (_outsideFocusListener && target && target.removeEventListener) {
+        target.removeEventListener("click", _outsideFocusListener, true);
       }
       _outsideFocusListener = null;
     }
 
     function _isFocusableTarget(t) {
-      if (!t || typeof t.closest !== "function") return false;
-      return Boolean(t.closest('input,textarea,select,button,a[href],[contenteditable="true"],[contenteditable=""],[tabindex]:not([tabindex="-1"])'));
+      var el = t && t.nodeType === 3 ? t.parentElement : t;
+      if (!el || typeof el.closest !== "function") return false;
+      var hit = el.closest('input,textarea,select,button,a[href],[contenteditable="true"],[contenteditable=""],[tabindex]:not([tabindex="-1"])');
+      if (!hit) return false;
+      if (hit.disabled === true || (hit.hasAttribute && hit.hasAttribute("disabled")) || (hit.getAttribute && hit.getAttribute("aria-disabled") === "true")) return false;
+      return true;
     }
 
     function _armOutsideFocusRestore(prevTrig) {
       _clearOutsideFocus();
-      if (!prevTrig || !doc.addEventListener) return;
+      var target = _winDelegTarget || ((win && typeof win.addEventListener === "function") ? win : doc);
+      if (!prevTrig || !target || !target.addEventListener) return;
       _outsideFocusTrig = prevTrig;
       _outsideFocusListener = function (ev) {
         var restoreT = _outsideFocusTrig;
         _clearOutsideFocus();
         var t = ev && ev.target;
-        if (!activeCard && restoreT && restoreT.isConnected !== false && !_isFocusableTarget(t) && typeof restoreT.focus === "function") {
-          try { restoreT.focus({ preventScroll: true }); } catch (e) { try { restoreT.focus(); } catch (e2) {} }
+        var actEl = doc && doc.activeElement;
+        var focusedOther = Boolean(actEl && actEl !== doc.body && actEl !== doc.documentElement && actEl !== restoreT && _isFocusableTarget(actEl));
+        if (!activeCard && !_isPanelVisuallyOpen(findAntigravityPanel(doc)) && !focusedOther && !_isFocusableTarget(t)) {
+          _focusTriggerIfVisible(restoreT);
         }
       };
-      doc.addEventListener("click", _outsideFocusListener, true);
+      target.addEventListener("click", _outsideFocusListener, true);
       _outsideFocusTimer = setTimeout(_clearOutsideFocus, 400);
     }
 
-    function _onCardDocPointerDown(ev) {
-      if (!ev || !activeCard) return;
+    function _clearTrigPtrGesture() {
+      if (_trigPtrGesture && _trigPtrGesture.timer) clearTimeout(_trigPtrGesture.timer);
+      _trigPtrGesture = null;
+    }
+
+    function _clearTrigKeyGesture() {
+      if (_trigKeyGesture && _trigKeyGesture.timer) clearTimeout(_trigKeyGesture.timer);
+      _trigKeyGesture = null;
+    }
+
+    function _shouldInterceptTrigger(trig) {
+      if (!trig) return null;
+      if (activeCard && cardTrigger === trig) return { action: "close", setIsOpen: cardSetIsOpen };
+      if (_isPanelVisuallyOpen(findAntigravityPanel(doc))) return null;
+      if (trig.isConnected === false || _isSubTrigger(trig) || _isTrigLocked(doc, trig)) return null;
+      try {
+        var ctx = _rdAgFiber(trig);
+        var st = _resolveCardState(ctx, trig);
+        if (!st) return null;
+        return { action: "open", setIsOpen: ctx.setIsOpen };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function _onWinPointerDown(ev) {
+      if (!ev) return;
       var t = ev.target;
-      var inCard = Boolean(t && activeCard.contains && activeCard.contains(t));
-      var inTrig = Boolean(t && cardTrigger && cardTrigger.contains && cardTrigger.contains(t));
-      if (!inCard && !inTrig) {
-        var prevTrig = cardTrigger;
-        _closeEffortCard({ restoreFocus: true });
-        if (prevTrig && !_isFocusableTarget(t)) _armOutsideFocusRestore(prevTrig);
+      if (activeCard && t && activeCard.contains && activeCard.contains(t)) {
+        _pointerDownInsideCard = true;
+        _clearTrigPtrGesture();
+        return;
       }
-    }
-
-    function _onCardDocClick(ev) {
-      if (!ev || !activeCard) return;
-      var t = ev.target;
-      var inCard = Boolean(t && activeCard.contains && activeCard.contains(t));
-      var inTrig = Boolean(t && cardTrigger && cardTrigger.contains && cardTrigger.contains(t));
-      if (!inCard && !inTrig) {
-        _closeEffortCard({ restoreFocus: true });
-      }
-    }
-
-    function _onCardDocKeyDown(ev) {
-      if (!ev || !activeCard) return;
-      if (ev.key === "Escape") {
-        ev.preventDefault();
-        _stp(ev);
-        _closeEffortCard({ restoreFocus: true });
-      }
-    }
-
-    function _bindCardDocListeners() {
-      if (_cardDocListenersBound || !doc.addEventListener) return;
-      _cardDocListenersBound = true;
-      doc.addEventListener("pointerdown", _onCardDocPointerDown, true);
-      doc.addEventListener("click", _onCardDocClick, true);
-      doc.addEventListener("keydown", _onCardDocKeyDown, true);
-    }
-
-    function _unbindCardDocListeners() {
-      if (!_cardDocListenersBound || !doc.removeEventListener) return;
-      _cardDocListenersBound = false;
-      doc.removeEventListener("pointerdown", _onCardDocPointerDown, true);
-      doc.removeEventListener("click", _onCardDocClick, true);
-      doc.removeEventListener("keydown", _onCardDocKeyDown, true);
-    }
-
-    function _bindTrig(trig) {
-      if (!trig || trig.__cesTrigBound || !trig.addEventListener) return;
-      trig.__cesTrigBound = true;
-      function onPtr(ev) {
-        if (!ev || trig === _bypassTrigger) return;
+      _pointerDownInsideCard = false;
+      var trig = _matchMainTrigger(t);
+      if (trig) {
         if ((ev.button != null && ev.button !== 0) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
-        if (activeCard && cardTrigger === trig) { _stp(ev); return; }
-        if (findAntigravityPanel(doc)) return;
-        if (_canOpenEffortCard(trig)) _stp(ev);
-      }
-      function onCk(ev) {
-        if (!ev || trig === _bypassTrigger) return;
-        if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-        if (activeCard && cardTrigger === trig) {
-          ev.preventDefault();
-          _stp(ev);
-          _closeEffortCard({ restoreFocus: true });
+        var hit = _shouldInterceptTrigger(trig);
+        if (!hit) {
+          if (activeCard && cardTrigger !== trig) _closeEffortCard({ restoreFocus: false });
           return;
         }
-        if (findAntigravityPanel(doc)) return;
-        if (_canOpenEffortCard(trig)) {
-          ev.preventDefault();
-          _stp(ev);
-          if (!_openEffortCard(trig)) _dispatchBypassTriggerClick(trig);
+        _swallowEv(ev);
+        _cancelPendingReopen();
+        _clearBlurFocusRestore();
+        _clearTrigPtrGesture();
+        _trigPtrGesture = {
+          trig: trig,
+          action: hit.action,
+          timer: setTimeout(_clearTrigPtrGesture, 1000)
+        };
+        if (hit.action === "close") {
+          _closeEffortCard({ restoreFocus: true });
+        } else {
+          _openEffortCard(trig, { fallbackOnInvalid: true, fallbackSetter: hit.setIsOpen });
         }
+        return;
       }
-      function onKd(ev) {
-        if (!ev || trig === _bypassTrigger) return;
-        if ((ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar") && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
-          if (activeCard && cardTrigger === trig) {
-            ev.preventDefault();
-            _stp(ev);
-            _closeEffortCard({ restoreFocus: true });
-            return;
-          }
-          if (findAntigravityPanel(doc)) return;
-          if (_canOpenEffortCard(trig)) {
-            ev.preventDefault();
-            _stp(ev);
-            if (!_openEffortCard(trig, { focusInitial: true })) _dispatchBypassTriggerClick(trig);
-          }
-        }
+      _clearTrigPtrGesture();
+      if (activeCard) {
+        var hitFocusable = _isFocusableTarget(t);
+        var prevTrig = cardTrigger;
+        _closeEffortCard({ restoreFocus: !hitFocusable });
+        if (!hitFocusable && prevTrig) _armOutsideFocusRestore(prevTrig);
       }
-      var pairs = [
-        ["pointerdown", onPtr],
-        ["mousedown", onPtr],
-        ["pointerup", onPtr],
-        ["mouseup", onPtr],
-        ["click", onCk],
-        ["keydown", onKd]
-      ];
-      for (var i = 0; i < pairs.length; i += 1) trig.addEventListener(pairs[i][0], pairs[i][1], true);
-      trig.__cesTrigUnbind = function () {
-        for (var u = 0; u < pairs.length; u += 1) trig.removeEventListener(pairs[u][0], pairs[u][1], true);
-        delete trig.__cesTrigUnbind;
-        delete trig.__cesTrigBound;
-      };
-      _boundTrigs.add(trig);
     }
 
-    function _unbindTrig(trig) {
+    function _onWinMouseDown(ev) {
+      if (!ev) return;
+      var trig = _matchMainTrigger(ev.target);
       if (!trig) return;
-      try { if (typeof trig.__cesTrigUnbind === "function") trig.__cesTrigUnbind(); } catch (e) {}
-      _boundTrigs.delete(trig);
+      if (_trigPtrGesture && _trigPtrGesture.trig === trig) {
+        _swallowEv(ev);
+        return;
+      }
+      if ((ev.button != null && ev.button !== 0) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      var hit = _shouldInterceptTrigger(trig);
+      if (!hit) return;
+      _swallowEv(ev);
+      _cancelPendingReopen();
+      _clearBlurFocusRestore();
+      _clearTrigPtrGesture();
+      _trigPtrGesture = {
+        trig: trig,
+        action: hit.action,
+        timer: setTimeout(_clearTrigPtrGesture, 1000)
+      };
+      if (hit.action === "close") {
+        _closeEffortCard({ restoreFocus: true });
+      } else {
+        _openEffortCard(trig, { fallbackOnInvalid: true, fallbackSetter: hit.setIsOpen });
+      }
     }
 
-    function _syncTrigBindings() {
-      if (memOnly) return;
-      var trs = _mainTrigs(doc);
-      var live = new Set(trs);
-      _boundTrigs.forEach(function (t) {
-        if (!t || t.isConnected === false || !live.has(t)) _unbindTrig(t);
-      });
-      for (var i = 0; i < trs.length; i += 1) _bindTrig(trs[i]);
+    function _onWinPointerUpOrMouseUp(ev) {
+      if (!ev || _cardDragActive) return;
+      var trig = _matchMainTrigger(ev.target);
+      if (_trigPtrGesture) {
+        if (trig && trig === _trigPtrGesture.trig) {
+          _swallowEv(ev);
+          if (_trigPtrGesture.timer) clearTimeout(_trigPtrGesture.timer);
+          _trigPtrGesture.timer = setTimeout(_clearTrigPtrGesture, 120);
+        } else if (!trig) {
+          _clearTrigPtrGesture();
+        }
+        return;
+      }
+      if (trig && !(ev.button != null && ev.button !== 0) && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+        if (_shouldInterceptTrigger(trig)) _swallowEv(ev);
+      }
     }
+
+    function _onWinClick(ev) {
+      if (!ev) return;
+      var t = ev.target;
+      var wasInsideCard = _pointerDownInsideCard;
+      _pointerDownInsideCard = false;
+      var trig = _matchMainTrigger(t);
+      if (trig) {
+        if (_trigPtrGesture && _trigPtrGesture.trig === trig) {
+          _swallowEv(ev);
+          _clearTrigPtrGesture();
+          return;
+        }
+        if (_trigKeyGesture && _trigKeyGesture.trig === trig && ev.detail === 0) {
+          _swallowEv(ev);
+          _clearTrigKeyGesture();
+          return;
+        }
+        _clearTrigKeyGesture();
+        if (wasInsideCard) return;
+        if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+        var hit = _shouldInterceptTrigger(trig);
+        if (!hit) return;
+        _swallowEv(ev);
+        _cancelPendingReopen();
+        _clearBlurFocusRestore();
+        if (hit.action === "close") {
+          _closeEffortCard({ restoreFocus: true });
+        } else {
+          _openEffortCard(trig, { fallbackOnInvalid: true, fallbackSetter: hit.setIsOpen });
+        }
+        return;
+      }
+      _clearTrigPtrGesture();
+      if (activeCard) {
+        if (wasInsideCard) return;
+        var inCard = Boolean(t && activeCard.contains && activeCard.contains(t));
+        var inTrig = Boolean(t && cardTrigger && cardTrigger.contains && cardTrigger.contains(t));
+        if (!inCard && !inTrig) {
+          var hitFocusable = _isFocusableTarget(t);
+          _closeEffortCard({ restoreFocus: !hitFocusable });
+        }
+      }
+    }
+
+    function _onWinKeyDown(ev) {
+      if (!ev) return;
+      if (activeCard && ev.key === "Escape") {
+        _swallowEv(ev);
+        _clearTrigPtrGesture();
+        _clearTrigKeyGesture();
+        _closeEffortCard({ restoreFocus: true });
+        return;
+      }
+      var key = ev.key;
+      if (key !== "Enter" && key !== " " && key !== "Spacebar") return;
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      var trig = _matchMainTrigger(ev.target);
+      if (!trig) return;
+      if (ev.repeat && _trigKeyGesture && _trigKeyGesture.trig === trig) {
+        _swallowEv(ev);
+        return;
+      }
+      var hit = _shouldInterceptTrigger(trig);
+      if (!hit) return;
+      _swallowEv(ev);
+      _cancelPendingReopen();
+      _clearBlurFocusRestore();
+      _clearTrigPtrGesture();
+      _clearTrigKeyGesture();
+      _trigKeyGesture = {
+        trig: trig,
+        key: key,
+        timer: setTimeout(_clearTrigKeyGesture, 1000)
+      };
+      if (hit.action === "close") {
+        _closeEffortCard({ restoreFocus: true });
+      } else {
+        _openEffortCard(trig, { focusInitial: true, fallbackOnInvalid: true, fallbackSetter: hit.setIsOpen });
+      }
+    }
+
+    function _onWinKeyUp(ev) {
+      if (!ev) return;
+      var key = ev.key;
+      if (key !== "Enter" && key !== " " && key !== "Spacebar") return;
+      if (_trigKeyGesture && _trigKeyGesture.key === key) {
+        _swallowEv(ev);
+        _clearTrigKeyGesture();
+        return;
+      }
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      var trig = _matchMainTrigger(ev.target);
+      if (trig && _shouldInterceptTrigger(trig)) {
+        _swallowEv(ev);
+      }
+    }
+
+    var _winDelegPairs = [
+      ["pointerdown", _onWinPointerDown],
+      ["mousedown", _onWinMouseDown],
+      ["pointerup", _onWinPointerUpOrMouseUp],
+      ["mouseup", _onWinPointerUpOrMouseUp],
+      ["click", _onWinClick],
+      ["keydown", _onWinKeyDown],
+      ["keyup", _onWinKeyUp]
+    ];
+
+    function _bindWinDelegation() {
+      if (memOnly || _winDelegBound) return;
+      var target = (win && typeof win.addEventListener === "function") ? win : doc;
+      if (!target || typeof target.addEventListener !== "function") return;
+      _winDelegTarget = target;
+      _winDelegBound = true;
+      for (var i = 0; i < _winDelegPairs.length; i += 1) {
+        target.addEventListener(_winDelegPairs[i][0], _winDelegPairs[i][1], true);
+      }
+    }
+
+    function _unbindWinDelegation() {
+      if (!_winDelegBound || !_winDelegTarget || typeof _winDelegTarget.removeEventListener !== "function") return;
+      for (var i = 0; i < _winDelegPairs.length; i += 1) {
+        _winDelegTarget.removeEventListener(_winDelegPairs[i][0], _winDelegPairs[i][1], true);
+      }
+      _winDelegBound = false;
+      _winDelegTarget = null;
+    }
+
+    _bindWinDelegation();
 
     function scan() {
       if (_intMut) return;
@@ -2967,26 +3388,32 @@
           if (!ctx || !_isOrch(effModel) || (lp && lp.opt && lp.opt.value === _orchPlanOvr.value)) _orchPlanOvr = null;
         }
         _pruneStaleTrigLabels(!ctx);
-        _syncTrigBindings();
-        var panel = findAntigravityPanel(doc);
+        _checkPendingReopen(false);
+        var rawPanel = findAntigravityPanel(doc);
+        var panel = _isPanelVisuallyOpen(rawPanel) ? rawPanel : null;
 
         if (activeCard) {
           var liveHref = (win && win.location && win.location.href) || "";
-          var trigCtx = cardTrigger && cardTrigger.isConnected !== false ? _rdAgFiber(cardTrigger) : null;
+          var trigCtx = null;
+          try { trigCtx = cardTrigger && cardTrigger.isConnected !== false ? _rdAgFiber(cardTrigger) : null; } catch (e) { trigCtx = null; }
           var convChanged = Boolean(cardConvId !== undefined && trigCtx && trigCtx.conversationId !== undefined && trigCtx.conversationId !== cardConvId);
           var hrefChanged = Boolean(cardHref && liveHref && liveHref !== cardHref);
-          var newPanelOpened = Boolean(panel && panel !== _cardIgnorePanel);
+          var newPanelOpened = Boolean(panel);
           if (!cardTrigger || cardTrigger.isConnected === false || !_isTrigVisible(cardTrigger) || !trigCtx || !_hasValidCtx(trigCtx) || convChanged || hrefChanged || newPanelOpened) {
+            _clearTrigPtrGesture();
+            _clearTrigKeyGesture();
             _closeEffortCard({ restoreFocus: false });
+            if ((convChanged || hrefChanged) && !newPanelOpened) {
+              _focusTriggerIfVisible(_resolveCurTrigger());
+            }
           } else {
-            if (!panel) _cardIgnorePanel = null;
             if (cardCtrl && typeof cardCtrl.render === "function") cardCtrl.render(false, false);
             if (cardCtrl && typeof cardCtrl.position === "function") cardCtrl.position();
           }
         }
 
         if (!panel) {
-          activeMenuHeading || activeSection || activePanel ? _unmntSec(Boolean(activeCard)) : _setReady(false);
+          activeMenuHeading || activeSection || activePanel ? _unmntSec(Boolean(activeCard || _pendingReopen)) : _setReady(false);
           if (ctx) _syncAgDom(ctx, getActiveProfile(ctx));
           return;
         }
@@ -2996,7 +3423,7 @@
           return;
         }
         if (activePanel !== panel || !activeMenuHeading || !panel.contains(activeMenuHeading)) {
-          _unmntSec(Boolean(activeCard));
+          _unmntSec(Boolean(activeCard || _pendingReopen));
           _mntSec(panel);
         } else {
           _syncModelList(panel);
@@ -3089,7 +3516,7 @@
               || (activeSection && activePanel && activePanel.contains(activeSection) && activeSection.contains(sel))
             ));
           })) return;
-          if (!activePanel) {
+          if (!activePanel && !_pendingReopen) {
             var rel = recs.some(function (r) {
               var t = r && r.target, el = t && (t.nodeType === 1 ? t : t.parentElement);
               if (!el || !el.closest) return true;
@@ -3107,7 +3534,7 @@
         subtree: true,
         characterData: true,
         attributes: true,
-        attributeFilter: ["aria-expanded", "data-state", "hidden", "data-selected", "disabled", "aria-disabled", "data-disabled"]
+        attributeFilter: ["aria-expanded", "data-state", "hidden", "data-closed", "data-ending-style", "data-closing", "data-open", "aria-hidden", "style", "data-selected", "disabled", "aria-disabled", "data-disabled"]
       });
     }
 
@@ -3124,8 +3551,11 @@
           lk = null;
           _clrSibs(doc);
         } else {
-          _boundTrigs.forEach(_unbindTrig);
-          _boundTrigs.clear();
+          _unbindWinDelegation();
+          _clearTrigPtrGesture();
+          _clearTrigKeyGesture();
+          _cancelPendingReopen();
+          _clearBlurFocusRestore();
           _clearOutsideFocus();
           _closeEffortCard({ restoreFocus: false });
           _unmntSec(false);

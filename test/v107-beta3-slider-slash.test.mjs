@@ -80,6 +80,7 @@ function createDomEnv(opts = {}) {
   const rafs = new Map();
   const timers = new Map();
   const winListeners = new Map();
+  const winCaptureListeners = new Map();
   const docListeners = new Map();
   const winDispatched = [];
   const observers = [];
@@ -244,9 +245,15 @@ function createDomEnv(opts = {}) {
         ev.preventDefault = ev.preventDefault || (() => { ev.defaultPrevented = true; });
         ev.stopPropagation = ev.stopPropagation || (() => { ev._stopped = true; });
         ev.stopImmediatePropagation = ev.stopImmediatePropagation || (() => { ev._stopped = ev._imm = true; });
-        for (const fn of [...(docListeners.get(ev.type + ':cap') || [])]) {
+        for (const fn of [...(winCaptureListeners.get(ev.type) || [])]) {
           if (ev._imm) break;
           fn(ev);
+        }
+        if (!ev._stopped) {
+          for (const fn of [...(docListeners.get(ev.type + ':cap') || [])]) {
+            if (ev._imm) break;
+            fn(ev);
+          }
         }
         if (!ev._stopped) {
           for (const fn of [...(listeners.capture.get(ev.type) || [])]) {
@@ -340,8 +347,16 @@ function createDomEnv(opts = {}) {
     cancelAnimationFrame(id) {
       rafs.delete(id);
     },
-    addEventListener(t, fn) { if (!winListeners.has(t)) winListeners.set(t, []); winListeners.get(t).push(fn); },
-    removeEventListener(t, fn) { const a = winListeners.get(t); if (a) { const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); } },
+    addEventListener(t, fn, opt) {
+      const b = (opt === true || opt?.capture) ? winCaptureListeners : winListeners;
+      if (!b.has(t)) b.set(t, []);
+      b.get(t).push(fn);
+    },
+    removeEventListener(t, fn, opt) {
+      const b = (opt === true || opt?.capture) ? winCaptureListeners : winListeners;
+      const a = b.get(t);
+      if (a) { const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); }
+    },
     dispatchEvent(ev) {
       winDispatched.push(ev?.type || '');
       for (const fn of [...(winListeners.get(ev?.type) || [])]) fn(ev);
@@ -588,6 +603,7 @@ test('4. upstream-client: mounting emits 0 global window resize events; clicking
     effortIndex: new Map([['Gemini 4 Carbon', new Map([['low', optLow], ['medium', optMed], ['high', optHigh]])]]),
     modelOptions: [optLow, optMed, optHigh],
     get selectedModel() { return selected; },
+    setIsOpen() {},
     setModelConfigByLabelForConversation(lbl) {
       commitCalls += 1;
       selected = [optLow, optMed, optHigh].find((o) => o.label === lbl) || selected;
@@ -801,6 +817,7 @@ test('7. upstream-client (P1-2): Orchestrator L2 planner switch triggers __agPri
     effortIndex: plannerIdx,
     modelOptions: [...planners, orchOpt],
     get selectedModel() { return selectedModel; },
+    setIsOpen() {},
     orchestratorPlanners: planners,
     orchestratorPlannerIndex: plannerIdx,
     orchestratorDefaultPlanner: neonHigh,
@@ -1075,6 +1092,7 @@ test('10. upstream-client (Issue #31): _mntSec stamps 5+1 no-translate attrs bef
     effortIndex: new Map([['Gemini 4 Hydrogen', new Map([['low', optLow], ['medium', optMed], ['high', optHigh]])]]),
     modelOptions: [optLow, optMed, optHigh],
     get selectedModel() { return selected; },
+    setIsOpen() {},
     setModelConfigByLabelForConversation(lbl) {
       selected = [optLow, optMed, optHigh].find((o) => o.label === lbl) || selected;
     },

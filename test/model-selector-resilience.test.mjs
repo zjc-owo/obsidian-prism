@@ -22,6 +22,7 @@ const cdp = require('../cdp.js');
 function createSimEnv(options = {}) {
   const listenersByNode = new WeakMap();
   const winListeners = new Map();
+  const winCaptureListeners = new Map();
   let fakeNow = 1000;
   let rafSeq = 0;
   const rafQueue = [];
@@ -254,6 +255,11 @@ function createSimEnv(options = {}) {
         ev.preventDefault = () => { ev.defaultPrevented = true; };
         ev.stopPropagation = () => { ev._stopped = true; };
         ev.stopImmediatePropagation = () => { ev._stopped = true; ev._immStopped = true; };
+        for (const fn of [...(winCaptureListeners.get(ev.type) || [])]) {
+          if (ev._immStopped) break;
+          fn(ev);
+        }
+        if (ev._stopped) return !ev.defaultPrevented;
         for (const node of pathNodes) {
           const ls = listenersByNode.get(node);
           const fns = ls ? [...(ls.capture.get(ev.type) || [])] : [];
@@ -349,12 +355,16 @@ function createSimEnv(options = {}) {
     matchMedia: () => ({ matches: false }),
     Event: class { constructor(t) { this.type = t; } },
     CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } },
-    addEventListener(t, fn) {
-      if (!winListeners.has(t)) winListeners.set(t, []);
-      winListeners.get(t).push(fn);
+    addEventListener(t, fn, opts) {
+      const cap = opts === true || Boolean(opts && opts.capture);
+      const bucket = cap ? winCaptureListeners : winListeners;
+      if (!bucket.has(t)) bucket.set(t, []);
+      bucket.get(t).push(fn);
     },
-    removeEventListener(t, fn) {
-      const arr = winListeners.get(t);
+    removeEventListener(t, fn, opts) {
+      const cap = opts === true || Boolean(opts && opts.capture);
+      const bucket = cap ? winCaptureListeners : winListeners;
+      const arr = bucket.get(t);
       if (!arr) return;
       const idx = arr.indexOf(fn);
       if (idx >= 0) arr.splice(idx, 1);
@@ -469,7 +479,11 @@ test('Scenario 1 (Jio / 普通会员): 3.8 Flash 4档(含Minimal)联动保活，
     modelOptions,
     get selectedModel() { return selectedModel; },
     get open() { return isOpen; },
-    setIsOpen(v) { isOpen = Boolean(v); },
+    setIsOpen(v) {
+      isOpen = Boolean(v);
+      if (isOpen) { if (!panel.isConnected) env.body.appendChild(panel); }
+      else if (panel.isConnected) panel.remove();
+    },
     setSelectedModel(opt) { selectedModel = opt; isOpen = false; },
   };
   const globalModelCtx = {
@@ -903,7 +917,11 @@ test('Scenario 6 (Pro 会员矩阵): 含 Argon/Flash/Claude/GPT-OSS 与只含 Ar
     modelOptions,
     get selectedModel() { return selectedModel; },
     get open() { return isOpen; },
-    setIsOpen(v) { isOpen = Boolean(v); },
+    setIsOpen(v) {
+      isOpen = Boolean(v);
+      if (isOpen) { if (!panel.isConnected) env.body.appendChild(panel); }
+      else if (panel.isConnected) panel.remove();
+    },
     setSelectedModel(opt) { selectedModel = opt; isOpen = false; },
   };
   const globalModelCtx = {
@@ -965,12 +983,16 @@ test('Scenario 6 (Pro 会员矩阵): 含 Argon/Flash/Claude/GPT-OSS 与只含 Ar
 
   // 3) 切到可调 Gemini 4 Argon 与 Gemini 3.8 Flash 时带入当前档位（High）、单次提交、关闭菜单并重开强度卡片
   isOpen = true;
+  if (!panel.isConnected) env.body.appendChild(panel);
+  agObs.rescan();
   const rArg = env.simulateNativeClick(argonRow.groupSpan);
   assert.equal(rArg.ck.defaultPrevented, true);
   assert.equal(selectedModel.label, 'Gemini 4 Argon (High)');
   assert.equal(isOpen, false, 'Scenario 6: clicking Argon must close menu via setIsOpen(false)');
 
   isOpen = true;
+  if (!panel.isConnected) env.body.appendChild(panel);
+  agObs.rescan();
   const rFlash = env.simulateNativeClick(flashRow.groupSpan);
   assert.equal(rFlash.ck.defaultPrevented, true);
   assert.equal(selectedModel.label, 'Gemini 3.8 Flash (High)');
@@ -1590,8 +1612,15 @@ test('Scenario 10 (PR #12 + Issue #16): 三处统一防乒乓 (valEl / effortSpa
   const neonRow = env.addGroupRow(listWrap, 'Gemini 4 Neon', 'Medium');
   const carbRow = env.addGroupRow(listWrap, 'Gemini 4 Carbon', 'Medium');
   env.body.appendChild(panel);
-  env.attachFiberChain(panel, { selectorCtx, convId: 'conv-i18n-10', globalModelCtx });
-  env.attachFiberChain(trigger, { selectorCtx, convId: 'conv-i18n-10', globalModelCtx });
+  const popoverProps = {
+    modelOptions,
+    get selectedModel() { return selectedModel; },
+    open: true,
+    setIsOpen() {},
+    setSelectedModel(opt) { selectedModel = opt; },
+  };
+  env.attachFiberChain(panel, { selectorCtx, popoverProps, convId: 'conv-i18n-10', globalModelCtx });
+  env.attachFiberChain(trigger, { selectorCtx, popoverProps, convId: 'conv-i18n-10', globalModelCtx });
 
   const agObs = upstreamLib.installAntigravityObserver({
     document: env.doc,

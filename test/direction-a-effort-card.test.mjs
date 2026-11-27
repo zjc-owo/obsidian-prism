@@ -15,6 +15,7 @@ import {
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 globalThis.__agCodexEffortSliderDisableAutoBoot = true;
+const effortCore = require(path.join(ROOT, 'vendor', 'effort-slider', 'effort-core.js'));
 const upstreamClient = require(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'));
 const locales = require(path.join(ROOT, 'i18n-locales.js'));
 const cdp = require(path.join(ROOT, 'cdp.js'));
@@ -225,6 +226,9 @@ function createCardMiniDom({ lang = 'zh-CN', storage = new Map(), href = 'https:
     }
     querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
     getBoundingClientRect() { return { ...this._rect }; }
+    checkVisibility() { return !this.hidden && this.style.display !== 'none' && this.style.visibility !== 'hidden'; }
+    setPointerCapture(pid) { this._capturedPid = pid; }
+    releasePointerCapture(pid) { if (this._capturedPid === pid) this._capturedPid = null; }
     focus() { activeElement = this; }
     blur() { if (activeElement === this) activeElement = body; }
     addEventListener(type, fn, opts) {
@@ -243,6 +247,7 @@ function createCardMiniDom({ lang = 'zh-CN', storage = new Map(), href = 'https:
       let cur = this;
       while (cur) { pathNodes.push(cur); cur = cur.parentElement; }
       pathNodes.push(doc);
+      pathNodes.push(win);
       ev.target = ev.target || this;
       let stopped = false;
       let immStopped = false;
@@ -329,16 +334,23 @@ function createCardMiniDom({ lang = 'zh-CN', storage = new Map(), href = 'https:
     location: { href },
     MutationObserver: FakeMO,
     __agCsLocales: locales,
+    _listeners: winListeners,
+    _captureListeners: new Map(),
     matchMedia: () => ({ matches: false }),
-    addEventListener(t, fn) {
-      if (!winListeners.has(t)) winListeners.set(t, new Set());
-      winListeners.get(t).add(fn);
+    addEventListener(t, fn, opts) {
+      const cap = opts === true || Boolean(opts && opts.capture);
+      const map = cap ? this._captureListeners : this._listeners;
+      if (!map.has(t)) map.set(t, new Set());
+      map.get(t).add(fn);
     },
-    removeEventListener(t, fn) {
-      winListeners.get(t)?.delete(fn);
+    removeEventListener(t, fn, opts) {
+      const cap = opts === true || Boolean(opts && opts.capture);
+      const map = cap ? this._captureListeners : this._listeners;
+      map.get(t)?.delete(fn);
     },
     dispatchEvent(ev) {
-      for (const fn of [...(winListeners.get(ev.type) || [])]) fn(ev);
+      for (const fn of [...(this._captureListeners.get(ev.type) || [])]) fn(ev);
+      for (const fn of [...(this._listeners.get(ev.type) || [])]) fn(ev);
     },
     setTimeout,
     clearTimeout,
@@ -700,18 +712,30 @@ test('Effort Card segments match model committable tiers, drag-release commits o
   obsFresh.rescan();
   assert.equal(cFresh.querySelector('[data-ces-part="card-reset"]').disabled, true, 'Missing host default must disable reset button');
 
-  // 6) Fixed-only model & single-option fixed model (GPT-OSS 120B (Medium)): 1 disabled "固定" segment + fixed hint
-  for (const fixedOpt of [fx.OPT.fixedOnly, fx.OPT.gptSingle]) {
-    fx.state.selectedModel = fixedOpt;
-    obsFresh.rescan();
-    const fBtns = cFresh.querySelectorAll('.ces-seg-btn');
-    assert.equal(fBtns.length, 1);
-    assert.equal(fBtns[0].textContent, '固定');
-    assert.equal(fBtns[0].disabled, true);
-    assert.equal(cFresh.querySelector('.ces-eff-lv').textContent, '固定');
-    assert.equal(cFresh.querySelector('.ces-eff-hint').textContent, '这个模型的强度是固定的');
-    assert.equal(cFresh.querySelector('.ces-seg-thumb').hidden, true);
-  }
+  // 6) Fixed-only model shows 1 disabled "固定" segment + fixed hint; single-manual-tier (GPT-OSS 120B (Medium)) shows real tier ("中") selected
+  fx.state.selectedModel = fx.OPT.fixedOnly;
+  obsFresh.rescan();
+  const fBtns = cFresh.querySelectorAll('.ces-seg-btn');
+  assert.equal(fBtns.length, 1);
+  assert.equal(fBtns[0].textContent, '固定');
+  assert.equal(fBtns[0].disabled, true);
+  assert.equal(cFresh.querySelector('.ces-eff-lv').textContent, '固定');
+  assert.equal(cFresh.querySelector('.ces-eff-lv').getAttribute('data-fixed'), 'true');
+  assert.equal(cFresh.querySelector('.ces-eff-hint').textContent, '这个模型的强度是固定的');
+  assert.equal(cFresh.querySelector('.ces-seg-thumb').hidden, true);
+
+  fx.state.selectedModel = fx.OPT.gptSingle;
+  obsFresh.rescan();
+  const sBtns = cFresh.querySelectorAll('.ces-seg-btn');
+  assert.equal(sBtns.length, 1);
+  assert.equal(sBtns[0].textContent, '中');
+  assert.equal(sBtns[0].disabled, false);
+  assert.equal(sBtns[0].getAttribute('aria-checked'), 'true');
+  assert.equal(sBtns[0].getAttribute('data-active'), 'true');
+  assert.equal(cFresh.querySelector('.ces-eff-lv').textContent, '中');
+  assert.equal(cFresh.querySelector('.ces-eff-lv').hasAttribute('data-fixed'), false);
+  assert.equal(cFresh.querySelector('.ces-eff-hint').hidden, true);
+  assert.equal(cFresh.querySelector('.ces-seg-thumb').hidden, false);
 
   // 7) Orchestrator card (tunable -> shows "Orchestrator · Claude Opus 5.5" & uses orchPick.select; non-tunable -> disabled)
   fx.state.selectedModel = fx.OPT.orch;
@@ -797,20 +821,23 @@ test('Model link opens host menu (setIsOpen & bypass click fallback), menu has h
   assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null, 'Conversation switch must close card');
   obs.stop();
 
-  // 5) Bypass trigger click fallback when setIsOpen is absent or throws
+  // 5) B4: Without setIsOpen, trigger does NOT intercept (Base UI pointerdown-only host runs natively)
   const fxNoOpen = buildCardFixture({ hasSetIsOpen: false });
+  let pointerDownHostOpens = 0;
+  fxNoOpen.trig.addEventListener('pointerdown', () => {
+    pointerDownHostOpens += 1;
+    fxNoOpen.setMenuOpen(true);
+  });
   const obsNoOpen = upstreamClient.installAntigravityObserver({
     document: fxNoOpen.env.doc,
     window: fxNoOpen.env.win,
     MutationObserver: fxNoOpen.env.win.MutationObserver,
   });
-  fxNoOpen.trig.click();
-  const cNoOpen = fxNoOpen.env.doc.querySelector('.ces-eff-card');
-  assert.ok(cNoOpen);
-  assert.equal(fxNoOpen.state.nativeTrigClicks, 0);
-  cNoOpen.querySelector('.ces-eff-model-link').click();
-  assert.equal(fxNoOpen.env.doc.querySelector('.ces-eff-card'), null);
-  assert.equal(fxNoOpen.state.nativeTrigClicks, 1, 'Without setIsOpen, model link must dispatch bypass trigger click');
+  const pdNoOpen = { type: 'pointerdown', button: 0, bubbles: true, cancelable: true };
+  fxNoOpen.trig.dispatchEvent(pdNoOpen);
+  assert.equal(pdNoOpen.defaultPrevented, false, 'Without setIsOpen, pointerdown must not be prevented');
+  assert.equal(pointerDownHostOpens, 1, 'Pointerdown-only host without setIsOpen must open natively');
+  assert.equal(fxNoOpen.env.doc.querySelector('.ces-eff-card'), null, 'Without setIsOpen, Effort Card must not mount');
   assert.equal(fxNoOpen.state.isOpen, true);
   obsNoOpen.stop();
 
@@ -1084,4 +1111,760 @@ test('Chromium E2E: Effort Card dark/light computed styles, pointer drag-release
   assert.equal(res.reduced.thumbTrans, '0s', 'prefers-reduced-motion must disable thumb transition');
   assert.equal(res.reduced.sweeping, false, 'prefers-reduced-motion must suppress sweep');
   assert.ok(res.reduced.shadow && res.reduced.shadow !== 'none', 'prefers-reduced-motion must preserve static glow');
+});
+
+test('B1: window capture intercepts sync & delayed triggers ahead of ancestor capture for pointer/mouse/click/Enter/Space, passes Cmd+/ and failed gates untouched', () => {
+  const fx = buildCardFixture();
+  const ancestorLog = [];
+  const hostLog = [];
+  const rootWrap = new fx.env.MiniEl('div', { id: 'root' });
+  fx.trig.remove();
+  rootWrap.appendChild(fx.trig);
+  fx.env.body.appendChild(rootWrap);
+
+  for (const evType of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'keydown', 'keyup']) {
+    rootWrap.addEventListener(evType, (e) => ancestorLog.push(`${evType}:${e.key || ''}`), true);
+    fx.trig.addEventListener(evType, (e) => hostLog.push(`${evType}:${e.key || ''}`), false);
+  }
+
+  const obs = upstreamClient.installAntigravityObserver({
+    document: fx.env.doc,
+    window: fx.env.win,
+    MutationObserver: fx.env.win.MutationObserver,
+  });
+
+  // 1) Sync-mounted trigger: full pointer gesture swallowed at window capture -> 0 events reach ancestor capture or host
+  const gesture = [
+    { type: 'pointerdown', button: 0, bubbles: true, cancelable: true },
+    { type: 'mousedown', button: 0, bubbles: true, cancelable: true },
+    { type: 'pointerup', button: 0, bubbles: true, cancelable: true },
+    { type: 'mouseup', button: 0, bubbles: true, cancelable: true },
+    { type: 'click', button: 0, bubbles: true, cancelable: true },
+  ];
+  for (const ev of gesture) fx.trig.dispatchEvent(ev);
+  assert.ok(fx.env.doc.querySelector('.ces-eff-card'), 'Sync trigger gesture must open Effort Card');
+  assert.equal(gesture.every((e) => e.defaultPrevented), true, 'Every event in intercepted gesture must be defaultPrevented');
+  assert.deepEqual(ancestorLog, [], 'Ancestor capture listeners must receive 0 events when gate passes');
+  assert.deepEqual(hostLog, [], 'Host bubble listeners must receive 0 events when gate passes');
+
+  // Re-trigger via pointerdown + click closes card without leaking any event
+  for (const ev of [
+    { type: 'pointerdown', button: 0, bubbles: true, cancelable: true },
+    { type: 'click', button: 0, bubbles: true, cancelable: true },
+  ]) fx.trig.dispatchEvent(ev);
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null);
+  assert.deepEqual(ancestorLog, []);
+  assert.deepEqual(hostLog, []);
+
+  // 2) Delayed-mounted trigger (added AFTER observer boot, with NO rescan!) intercepted ahead of ancestor capture
+  const delayedTrig = new fx.env.MiniEl('button', { 'data-testid': 'model-selector-trigger' });
+  const delayedChild = new fx.env.MiniEl('span', { class: 'min-w-0' }, 'Claude Opus 5.5');
+  delayedTrig.appendChild(delayedChild);
+  delayedTrig.__reactFiber$card = fx.makeFiber();
+  const delayedHostLog = [];
+  for (const evType of ['pointerdown', 'click', 'keydown', 'keyup']) {
+    delayedTrig.addEventListener(evType, (e) => delayedHostLog.push(evType), false);
+  }
+  fx.trig.remove();
+  rootWrap.appendChild(delayedTrig);
+
+  const dPd = { type: 'pointerdown', button: 0, bubbles: true, cancelable: true };
+  const dCk = { type: 'click', button: 0, bubbles: true, cancelable: true };
+  delayedChild.dispatchEvent(dPd);
+  delayedChild.dispatchEvent(dCk);
+  assert.ok(fx.env.doc.querySelector('.ces-eff-card'), 'Delayed-mounted trigger must open Effort Card without rescan');
+  assert.equal(dPd.defaultPrevented, true);
+  assert.equal(dCk.defaultPrevented, true);
+  assert.deepEqual(ancestorLog, [], 'Delayed trigger must still beat ancestor capture listeners');
+  assert.deepEqual(delayedHostLog, []);
+  fx.env.body.dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true, cancelable: true });
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null);
+
+  // 3) Enter & Space (keydown + keyup): both swallowed cleanly; Cmd+/ passes through untouched
+  for (const key of ['Enter', ' ']) {
+    const kd = { type: 'keydown', key, bubbles: true, cancelable: true };
+    const ku = { type: 'keyup', key, bubbles: true, cancelable: true };
+    delayedTrig.dispatchEvent(kd);
+    assert.ok(fx.env.doc.querySelector('.ces-eff-card'), `${JSON.stringify(key)} keydown must open Effort Card`);
+    // keyup may fire on the newly focused card button or on trigger
+    const targetAfterFocus = fx.env.doc.activeElement || delayedTrig;
+    targetAfterFocus.dispatchEvent(ku);
+    assert.equal(kd.defaultPrevented, true);
+    assert.equal(ku.defaultPrevented, true);
+    assert.deepEqual(ancestorLog, []);
+    assert.deepEqual(delayedHostLog, []);
+    fx.env.body.dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true, cancelable: true });
+    assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null);
+  }
+
+  let cmdSlashReachedRoot = 0;
+  rootWrap.addEventListener('keydown', (e) => {
+    if (e.metaKey && e.key === '/') cmdSlashReachedRoot += 1;
+  }, false);
+  const cmdSlash = { type: 'keydown', key: '/', metaKey: true, bubbles: true, cancelable: true };
+  delayedTrig.dispatchEvent(cmdSlash);
+  assert.equal(cmdSlash.defaultPrevented, false, 'Cmd+/ must not be prevented');
+  assert.equal(cmdSlashReachedRoot, 1, 'Cmd+/ must reach host shortcut handler');
+
+  // 4) Failed gate (Fiber removed): ZERO events prevented/stopped; ancestor capture & host receive everything
+  delayedHostLog.length = 0;
+  ancestorLog.length = 0;
+  delayedTrig.__reactFiber$card = null;
+  const failPd = { type: 'pointerdown', button: 0, bubbles: true, cancelable: true };
+  const failCk = { type: 'click', button: 0, bubbles: true, cancelable: true };
+  delayedTrig.dispatchEvent(failPd);
+  delayedTrig.dispatchEvent(failCk);
+  assert.equal(failPd.defaultPrevented, false);
+  assert.equal(failCk.defaultPrevented, false);
+  assert.deepEqual(delayedHostLog, ['pointerdown', 'click']);
+  assert.equal(ancestorLog.filter((s) => s.startsWith('pointerdown:') || s.startsWith('click:')).length, 2);
+  obs.stop();
+});
+
+test('B2: card creation error and first-frame render error fall back to setIsOpen(true) strictly once with host menu visible', () => {
+  // 1) Throw during card DOM creation across full pointerdown..click gesture -> setIsOpen(true) called strictly ONCE
+  const fxCreate = buildCardFixture();
+  const obs1 = upstreamClient.installAntigravityObserver({
+    document: fxCreate.env.doc,
+    window: fxCreate.env.win,
+    MutationObserver: fxCreate.env.win.MutationObserver,
+  });
+  const origCreate = fxCreate.env.doc.createElement;
+  let createCalls = 0;
+  fxCreate.env.doc.createElement = (tag) => {
+    createCalls += 1;
+    if (createCalls === 2) throw new Error('card creation boom');
+    return origCreate(tag);
+  };
+  for (const ev of [
+    { type: 'pointerdown', button: 0, bubbles: true, cancelable: true },
+    { type: 'mousedown', button: 0, bubbles: true, cancelable: true },
+    { type: 'pointerup', button: 0, bubbles: true, cancelable: true },
+    { type: 'mouseup', button: 0, bubbles: true, cancelable: true },
+    { type: 'click', button: 0, bubbles: true, cancelable: true },
+  ]) {
+    fxCreate.trig.dispatchEvent(ev);
+  }
+  assert.equal(fxCreate.env.doc.querySelector('.ces-eff-card'), null);
+  assert.deepEqual(fxCreate.state.setIsOpenCalls, [true], 'Creation throw must invoke setIsOpen(true) strictly once');
+  assert.equal(fxCreate.state.nativeTrigClicks, 0, 'Must never dispatch synthetic trigger click after setIsOpen fallback');
+  assert.equal(fxCreate.state.isOpen, true);
+  assert.equal(fxCreate.panel.isConnected, true, 'Host menu must be visible after fallback');
+  obs1.stop();
+
+  // 2) Throw during first-frame render inside _openEffortCard -> setIsOpen(true) called strictly ONCE
+  const fxRender = buildCardFixture();
+  const obs2 = upstreamClient.installAntigravityObserver({
+    document: fxRender.env.doc,
+    window: fxRender.env.win,
+    MutationObserver: fxRender.env.win.MutationObserver,
+  });
+  const origCreate2 = fxRender.env.doc.createElement;
+  fxRender.env.doc.createElement = (tag) => {
+    const el = origCreate2(tag);
+    const origSetAttr = el.setAttribute.bind(el);
+    el.setAttribute = (k, v) => {
+      if (k === 'data-ces-part' && v === 'seg-group') {
+        el.style.setProperty = () => { throw new Error('first-frame render boom'); };
+      }
+      return origSetAttr(k, v);
+    };
+    return el;
+  };
+  fxRender.trig.dispatchEvent({ type: 'keydown', key: 'Enter', bubbles: true, cancelable: true });
+  fxRender.trig.dispatchEvent({ type: 'keyup', key: 'Enter', bubbles: true, cancelable: true });
+  assert.equal(fxRender.env.doc.querySelector('.ces-eff-card'), null);
+  assert.deepEqual(fxRender.state.setIsOpenCalls, [true], 'First-frame render throw must invoke setIsOpen(true) strictly once');
+  assert.equal(fxRender.state.nativeTrigClicks, 0);
+  assert.equal(fxRender.state.isOpen, true);
+  assert.equal(fxRender.panel.isConnected, true, 'Host menu must be visible after first-frame render fallback');
+  obs2.stop();
+});
+
+test('B3: runtime commit failure/throw (tier, Orchestrator, Auto, Reset) and Fiber getter throw on model link fail-open while legitimate no-ops stay silent', () => {
+  // 1) Normal tier, Auto, Reset commit throws -> close card + open host menu once; clicking active tier is silent no-op
+  const fx = buildCardFixture({ initialModel: 'opusHigh' });
+  let shouldThrowCommit = false;
+  let shouldThrowOrch = false;
+  const origMakeFiber = fx.makeFiber;
+  const makeThrowingFiber = () => {
+    const root = origMakeFiber();
+    const gmVal = root.return.return.return.memoizedProps.value;
+    const origCommit = gmVal.setModelConfigByLabelForConversation;
+    gmVal.setModelConfigByLabelForConversation = (label, cid, keepOpen) => {
+      if (shouldThrowCommit) throw new Error('host commit failure');
+      return origCommit(label, cid, keepOpen);
+    };
+    const origOrchSelect = root.memoizedProps.value.orchestratorPick.select;
+    root.memoizedProps.value.orchestratorPick.select = (v) => {
+      if (shouldThrowOrch) throw new Error('orch commit failure');
+      return origOrchSelect(v);
+    };
+    return root;
+  };
+  fx.trig.__reactFiber$card = makeThrowingFiber();
+  fx.panel.__reactFiber$card = makeThrowingFiber();
+
+  const obs = upstreamClient.installAntigravityObserver({
+    document: fx.env.doc,
+    window: fx.env.win,
+    MutationObserver: fx.env.win.MutationObserver,
+  });
+
+  // Legitimate no-op: clicking already-active High tier must NOT close card or call setIsOpen
+  fx.trig.click();
+  let card = fx.env.doc.querySelector('.ces-eff-card');
+  assert.ok(card);
+  shouldThrowCommit = true;
+  card.querySelectorAll('.ces-seg-btn')[2].click(); // already High
+  assert.ok(fx.env.doc.querySelector('.ces-eff-card'), 'Clicking current tier is a legitimate no-op and must keep card open');
+  assert.deepEqual(fx.state.setIsOpenCalls, [], 'Legitimate no-op must not trigger fallback');
+
+  // Normal tier commit failure -> closes card & opens host menu once
+  card.querySelectorAll('.ces-seg-btn')[0].click(); // Low -> throws
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null, 'Normal tier commit failure must close card');
+  assert.deepEqual(fx.state.setIsOpenCalls, [true]);
+  assert.equal(fx.state.isOpen, true);
+  fx.setMenuOpen(false);
+  fx.state.setIsOpenCalls.length = 0;
+
+  // Auto button commit failure -> closes card & opens host menu once
+  fx.trig.click();
+  card = fx.env.doc.querySelector('.ces-eff-card');
+  card.querySelector('[data-ces-part="card-auto"]').click();
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null, 'Auto commit failure must close card');
+  assert.deepEqual(fx.state.setIsOpenCalls, [true]);
+  fx.setMenuOpen(false);
+  fx.state.setIsOpenCalls.length = 0;
+
+  // Reset button commit failure -> closes card & opens host menu once
+  shouldThrowCommit = false;
+  fx.state.selectedModel = fx.OPT.opusLow;
+  fx.trig.click();
+  card = fx.env.doc.querySelector('.ces-eff-card');
+  shouldThrowCommit = true;
+  card.querySelector('[data-ces-part="card-reset"]').click();
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null, 'Reset commit failure must close card');
+  assert.deepEqual(fx.state.setIsOpenCalls, [true]);
+  fx.setMenuOpen(false);
+  fx.state.setIsOpenCalls.length = 0;
+
+  // Orchestrator commit failure -> closes card & opens host menu once
+  shouldThrowCommit = false;
+  shouldThrowOrch = true;
+  fx.state.selectedModel = fx.OPT.orch;
+  fx.state.orchPickModel = fx.OPT.opusHigh.value;
+  fx.trig.click();
+  card = fx.env.doc.querySelector('.ces-eff-card');
+  card.querySelectorAll('.ces-seg-btn')[0].click();
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null, 'Orchestrator commit failure must close card');
+  assert.deepEqual(fx.state.setIsOpenCalls, [true]);
+  fx.setMenuOpen(false);
+  fx.state.setIsOpenCalls.length = 0;
+
+  // 2) Clicking model link when Fiber memoizedProps getter throws -> closes card, calls cached setIsOpen(true), 0 uncaught error
+  shouldThrowOrch = false;
+  fx.state.selectedModel = fx.OPT.opusHigh;
+  fx.trig.click();
+  card = fx.env.doc.querySelector('.ces-eff-card');
+  assert.ok(card);
+  const brokenFiber = {
+    get memoizedProps() { throw new Error('Fiber getter boom'); },
+    return: null,
+  };
+  fx.trig.__reactFiber$card = brokenFiber;
+  assert.doesNotThrow(() => {
+    card.querySelector('.ces-eff-model-link').click();
+  }, 'Model link click must swallow Fiber getter throw cleanly');
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null, 'Model link Fiber throw must still close card');
+  assert.deepEqual(fx.state.setIsOpenCalls, [true], 'Model link Fiber throw must still open host menu via cached setIsOpen');
+  assert.equal(fx.state.isOpen, true);
+  obs.stop();
+});
+
+test('B5: missing effortIndex model fails open to host; single-manual-tier shows real tier selected; explicit fixed shows Fixed', () => {
+  // 1) Unknown Model (High) missing from effortIndex & modelOptions -> NOT intercepted (fail-open to host)
+  const fxUnk = buildCardFixture();
+  fxUnk.state.selectedModel = { label: 'Unknown Model (High)', modelId: 'unknown-high', value: 999 };
+  const obsUnk = upstreamClient.installAntigravityObserver({
+    document: fxUnk.env.doc,
+    window: fxUnk.env.win,
+    MutationObserver: fxUnk.env.win.MutationObserver,
+  });
+  const pdUnk = { type: 'pointerdown', button: 0, bubbles: true, cancelable: true };
+  fxUnk.trig.dispatchEvent(pdUnk);
+  fxUnk.trig.click();
+  assert.equal(pdUnk.defaultPrevented, false, 'Unknown model missing from effortIndex must not be intercepted');
+  assert.equal(fxUnk.env.doc.querySelector('.ces-eff-card'), null, 'Unknown model must not open Effort Card');
+  assert.equal(fxUnk.state.nativeTrigClicks, 1, 'Unknown model must hand off to host natively');
+  assert.equal(fxUnk.state.isOpen, true);
+
+  // Unlisted plain model (also missing from effortIndex & modelOptions) -> also fails open (NOT misclassified as fixed)
+  fxUnk.setMenuOpen(false);
+  fxUnk.state.selectedModel = { label: 'Unlisted Mystery Model', modelId: 'mystery', value: 998 };
+  fxUnk.trig.click();
+  assert.equal(fxUnk.env.doc.querySelector('.ces-eff-card'), null, 'Unlisted model must not be treated as fixed');
+  assert.equal(fxUnk.state.nativeTrigClicks, 2);
+  obsUnk.stop();
+
+  // 2) Known single-manual-tier model (GPT-OSS 120B (Medium)) -> real tier title ("中"), 1 selected segment ("中"), no fixed hint
+  const fxSingle = buildCardFixture({ initialModel: 'gptSingle' });
+  const obsSingle = upstreamClient.installAntigravityObserver({
+    document: fxSingle.env.doc,
+    window: fxSingle.env.win,
+    MutationObserver: fxSingle.env.win.MutationObserver,
+  });
+  fxSingle.trig.click();
+  const singleCard = fxSingle.env.doc.querySelector('.ces-eff-card');
+  assert.ok(singleCard, 'Known single-manual-tier model must open Effort Card');
+  assert.equal(singleCard.querySelector('.ces-eff-lv').textContent, '中');
+  assert.equal(singleCard.querySelector('.ces-eff-lv').hasAttribute('data-fixed'), false);
+  const singleBtns = singleCard.querySelectorAll('.ces-seg-btn');
+  assert.equal(singleBtns.length, 1);
+  assert.equal(singleBtns[0].textContent, '中');
+  assert.equal(singleBtns[0].getAttribute('data-ces-tier'), 'medium');
+  assert.equal(singleBtns[0].getAttribute('aria-checked'), 'true');
+  assert.equal(singleBtns[0].getAttribute('data-active'), 'true');
+  assert.equal(singleBtns[0].disabled, false);
+  assert.equal(singleCard.querySelector('.ces-seg-thumb').hidden, false);
+  assert.equal(singleCard.querySelector('.ces-eff-hint').hidden, true);
+  // Clicking the single active segment is a silent no-op (0 commits, 0 fallback)
+  singleBtns[0].click();
+  assert.equal(fxSingle.state.commits.length, 0);
+  assert.deepEqual(fxSingle.state.setIsOpenCalls, []);
+  assert.ok(fxSingle.env.doc.querySelector('.ces-eff-card'));
+  obsSingle.stop();
+});
+
+test('B6: reopen waits for observable host panel close / animation end, opens strictly once, cancels on conv switch / host reopen / 1.5s timeout, and never reopens on native path', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+
+  // 1) Closing animation in progress -> NO card; animation completes -> opens strictly ONCE
+  const fx = buildCardFixture({ initialModel: 'opusMax' });
+  let runningAnims = [];
+  fx.panel.getAnimations = () => runningAnims;
+  // Override setIsOpen to simulate async Base UI closing animation (data-ending-style + data-closed + running anim)
+  let cardMountCount = 0;
+  const origAppend = fx.env.body.appendChild.bind(fx.env.body);
+  fx.env.body.appendChild = (ch) => {
+    if (ch && ch.classList?.contains('ces-eff-card')) cardMountCount += 1;
+    return origAppend(ch);
+  };
+
+  let closeBehavior = 'animate';
+  const makeAnimFiber = () => {
+    const f = fx.makeFiber();
+    f.return.memoizedProps.setIsOpen = (next) => {
+      fx.state.setIsOpenCalls.push(Boolean(next));
+      fx.state.isOpen = Boolean(next);
+      if (next) {
+        fx.panel.hidden = false;
+        fx.panel.removeAttribute('data-closed');
+        fx.panel.removeAttribute('data-ending-style');
+        fx.panel.setAttribute('data-state', 'open');
+        runningAnims = [];
+        if (!fx.panel.isConnected) fx.env.body.appendChild(fx.panel);
+      } else if (closeBehavior === 'animate') {
+        fx.panel.setAttribute('data-closed', '');
+        fx.panel.setAttribute('data-ending-style', '');
+        fx.panel.setAttribute('data-state', 'closing');
+        runningAnims = [{ playState: 'running' }];
+      } else if (closeBehavior === 'stuck') {
+        // Panel never closes (to test 1.5s timeout)
+      }
+    };
+    return f;
+  };
+  fx.trig.__reactFiber$card = makeAnimFiber();
+  fx.panel.__reactFiber$card = makeAnimFiber();
+  fx.env.body.appendChild(fx.panel);
+  fx.state.isOpen = true;
+
+  const obs = upstreamClient.installAntigravityObserver({
+    document: fx.env.doc,
+    window: fx.env.win,
+    MutationObserver: fx.env.win.MutationObserver,
+  });
+
+  fx.neonRow.click();
+  assert.equal(fx.state.commits.length, 1);
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null, 'Must NOT open card while closing animation is running');
+  obs.rescan();
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null, 'Rescan during closing animation must still keep card closed');
+  assert.equal(cardMountCount, 0);
+
+  // Finish closing animation -> card opens strictly ONCE
+  runningAnims = [];
+  fx.panel.removeAttribute('data-ending-style');
+  fx.panel.setAttribute('data-state', 'closed');
+  fx.panel.dispatchEvent({ type: 'animationend', bubbles: true });
+  obs.rescan();
+  fx.panel.remove();
+  obs.rescan();
+  assert.equal(cardMountCount, 1, 'Card must reopen strictly ONCE after closing animation ends');
+  const card = fx.env.doc.querySelector('.ces-eff-card');
+  assert.ok(card);
+  assert.equal(card.querySelector('[data-ces-part="card-model-name"]').textContent, 'Gemini 4 Neon');
+
+  // 2) Cancel pending reopen on conversation switch during closing animation
+  card.querySelector('.ces-eff-model-link').click();
+  obs.rescan();
+  cardMountCount = 0;
+  fx.opusRow.click();
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null);
+  fx.state.conversationId = 'conv-switched';
+  obs.rescan();
+  runningAnims = [];
+  fx.panel.removeAttribute('data-ending-style');
+  fx.panel.remove();
+  obs.rescan();
+  assert.equal(cardMountCount, 0, 'Conversation switch must cancel pending reopen');
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null);
+
+  // 3) Cancel pending reopen when host reopens menu during closing animation
+  fx.state.selectedModel = fx.OPT.opusMax;
+  fx.panel.hidden = false;
+  fx.panel.removeAttribute('data-closed');
+  fx.panel.removeAttribute('data-ending-style');
+  fx.panel.setAttribute('data-state', 'open');
+  fx.env.body.appendChild(fx.panel);
+  fx.state.isOpen = true;
+  obs.rescan();
+  fx.neonRow.click();
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null);
+  // Host aborts closing and flips panel back open
+  runningAnims = [];
+  fx.panel.removeAttribute('data-closed');
+  fx.panel.removeAttribute('data-ending-style');
+  fx.panel.setAttribute('data-state', 'open');
+  fx.state.isOpen = true;
+  obs.rescan();
+  // Later host closes panel -> must NOT reopen since request was cancelled
+  fx.panel.remove();
+  obs.rescan();
+  assert.equal(cardMountCount, 0, 'Host reopening menu must cancel pending reopen');
+
+  // 4) Cancel pending reopen after 1.5s timeout
+  fx.state.selectedModel = fx.OPT.opusMax;
+  closeBehavior = 'stuck';
+  fx.env.body.appendChild(fx.panel);
+  fx.state.isOpen = true;
+  obs.rescan();
+  fx.neonRow.click();
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null);
+  t.mock.timers.tick(1600);
+  fx.panel.remove();
+  obs.rescan();
+  assert.equal(cardMountCount, 0, 'Pending reopen must expire after 1.5s timeout');
+
+  // 5) Fail-open native path (fixed-only row) must NOT reopen even after panel unmounts
+  fx.env.body.appendChild(fx.panel);
+  fx.state.isOpen = true;
+  obs.rescan();
+  fx.fixedRow.click();
+  fx.panel.remove();
+  obs.rescan();
+  assert.equal(cardMountCount, 0, 'Native fail-open model click must never reopen card');
+  obs.stop();
+});
+
+test('M1: focus restores on window refocus after blur, focuses current valid trigger on conversation switch, and stays on clicked outside focusable control', () => {
+  const fx = buildCardFixture();
+  const obs = upstreamClient.installAntigravityObserver({
+    document: fx.env.doc,
+    window: fx.env.win,
+    MutationObserver: fx.env.win.MutationObserver,
+  });
+
+  // 1) Window blur closes card -> refocusing window restores focus to visible trigger
+  fx.trig.click();
+  const card1 = fx.env.doc.querySelector('.ces-eff-card');
+  assert.ok(card1);
+  card1.querySelector('.ces-seg-btn').focus();
+  fx.env.win.dispatchEvent({ type: 'blur' });
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null);
+  fx.env.body.focus();
+  assert.notEqual(fx.env.doc.activeElement, fx.trig, 'Trigger should not be focused while window is blurred');
+  fx.env.win.dispatchEvent({ type: 'focus' });
+  assert.equal(fx.env.doc.activeElement, fx.trig, 'Window regain focus must restore focus to visible trigger');
+
+  // Hidden trigger must NOT steal focus on window refocus
+  fx.trig.click();
+  fx.env.win.dispatchEvent({ type: 'blur' });
+  fx.env.body.focus();
+  fx.trig.hidden = true;
+  fx.env.win.dispatchEvent({ type: 'focus' });
+  assert.equal(fx.env.doc.activeElement, fx.env.body, 'Hidden trigger must not be focused on window refocus');
+  fx.trig.hidden = false;
+
+  // 2) Conversation switch closes card and focuses current valid trigger (even when DOM swaps to a new trigger)
+  fx.trig.click();
+  assert.ok(fx.env.doc.querySelector('.ces-eff-card'));
+  const newTrig = new fx.env.MiniEl('button', { 'data-testid': 'model-selector-trigger' });
+  newTrig.__reactFiber$card = fx.makeFiber();
+  fx.state.conversationId = 'conv-new';
+  fx.trig.hidden = true;
+  fx.env.body.appendChild(newTrig);
+  obs.rescan();
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null, 'Conversation switch must close card');
+  assert.equal(fx.env.doc.activeElement, newTrig, 'Conversation switch must focus current valid visible trigger');
+  newTrig.remove();
+  fx.trig.hidden = false;
+
+  // 3) Clicking outside focusable control closes card and leaves focus on that control (does NOT steal back to trigger)
+  const extInput = new fx.env.MiniEl('input', { type: 'text' });
+  const extBtn = new fx.env.MiniEl('button', {}, 'Send');
+  const inertBox = new fx.env.MiniEl('div', {}, 'inert');
+  fx.env.body.appendChild(extInput);
+  fx.env.body.appendChild(extBtn);
+  fx.env.body.appendChild(inertBox);
+
+  for (const focusable of [extInput, extBtn]) {
+    fx.trig.click();
+    assert.ok(fx.env.doc.querySelector('.ces-eff-card'));
+    focusable.dispatchEvent({ type: 'pointerdown', button: 0, bubbles: true, cancelable: true });
+    focusable.focus();
+    focusable.dispatchEvent({ type: 'click', button: 0, bubbles: true, cancelable: true });
+    assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null);
+    assert.equal(fx.env.doc.activeElement, focusable, `Clicking outside ${focusable.tagName} must leave focus on that control`);
+  }
+
+  // Clicking inert non-focusable outside element still restores focus to trigger
+  fx.trig.click();
+  assert.ok(fx.env.doc.querySelector('.ces-eff-card'));
+  inertBox.dispatchEvent({ type: 'pointerdown', button: 0, bubbles: true, cancelable: true });
+  fx.env.body.focus();
+  inertBox.dispatchEvent({ type: 'click', button: 0, bubbles: true, cancelable: true });
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null);
+  assert.equal(fx.env.doc.activeElement, fx.trig, 'Clicking inert outside element must restore focus to trigger');
+  obs.stop();
+});
+
+test('M3: all 10 Effort Card i18n keys exist across 8 languages and resolve completely under yue (zh-CN alias)', () => {
+  const newKeys = [
+    ['effortCardTitle', 'cardTitle'],
+    ['effortSelectModel', 'selectModel'],
+    ['effortAutoTooltip', 'autoTooltip'],
+    ['effortAutoUnsupported', 'autoUnsupported'],
+    ['effortResetDefault', 'resetDefault'],
+    ['effortHintAuto', 'hintAuto'],
+    ['effortHintFixed', 'hintFixed'],
+    ['effortMinimal', 'minimal'],
+    ['effortXHigh', 'xhigh'],
+    ['effortOff', 'off'],
+  ];
+  const zhLoc = locales.getUiStrings('zh-CN');
+  for (const alias of ['yue', 'yue-HK']) {
+    const yueLoc = locales.getUiStrings(alias);
+    const withLoc = effortCore.resolveEffortStrings({ documentElement: { getAttribute: () => alias } }, { __agCsLocales: locales });
+    const withoutLoc = effortCore.resolveEffortStrings({ documentElement: { getAttribute: () => alias } }, {});
+    for (const [uiKey, coreKey] of newKeys) {
+      assert.ok(typeof zhLoc[uiKey] === 'string' && zhLoc[uiKey].length > 0, `zh-CN.${uiKey} must be non-empty`);
+      assert.equal(yueLoc[uiKey], zhLoc[uiKey], `${alias} i18n-locales.${uiKey} must equal zh-CN`);
+      assert.equal(withLoc[coreKey], zhLoc[uiKey], `${alias} resolveEffortStrings.${coreKey} must equal zh-CN`);
+      assert.equal(withoutLoc[coreKey], zhLoc[uiKey], `${alias} fallback.${coreKey} must equal zh-CN`);
+    }
+  }
+});
+
+test('M2 Chromium E2E: real CDP Input.dispatchMouseEvent tap (1 commit), frame-1 out-of-bounds drag+release (1 commit, card stays open), and pointercancel (0 commits, snaps back)', async (t) => {
+  const chromeBin = findChromiumBinary();
+  if (!chromeBin) {
+    const reason = 'No Chromium/Chrome/Edge binary found';
+    if (shouldRequireBrowser()) assert.fail(`${reason}; refusing to skip under CI/PRISM_REQUIRE_BROWSER=1`);
+    t.skip(reason);
+    return;
+  }
+
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const effortCoreSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'effort-core.js'), 'utf8');
+  const upstreamClientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
+
+  const setupScript = `(() => {
+    window.__agCodexEffortSliderDisableAutoBoot = true;
+    const style = document.createElement('style');
+    style.textContent = ${JSON.stringify(css)};
+    document.head.appendChild(style);
+    const html = document.documentElement;
+    html.setAttribute('data-ag-cs-style', '1');
+    html.setAttribute('data-ag-cs-palette', 'obsidian');
+    html.setAttribute('data-ag-cs-theme', 'dark');
+    html.setAttribute('data-ag-cs-model-camp', 'claude');
+    html.setAttribute('data-ag-cs-lang', 'zh-CN');
+
+    (0, eval)(${JSON.stringify(effortCoreSrc)});
+    (0, eval)(${JSON.stringify(upstreamClientSrc)});
+
+    const OPT = {
+      opusAuto: { label: 'Claude Opus 5.5 (Auto)', modelId: 'opus-auto', value: 20 },
+      opusLow: { label: 'Claude Opus 5.5 (Low)', modelId: 'opus-low', value: 21 },
+      opusMed: { label: 'Claude Opus 5.5 (Medium)', modelId: 'opus-med', value: 22 },
+      opusHigh: { label: 'Claude Opus 5.5 (High)', modelId: 'opus-high', value: 23, isDefault: true },
+      opusMax: { label: 'Claude Opus 5.5 (Max)', modelId: 'opus-max', value: 24 },
+    };
+    const effortIndex = new Map([
+      ['Claude Opus 5.5', new Map([['auto', OPT.opusAuto], ['low', OPT.opusLow], ['medium', OPT.opusMed], ['high', OPT.opusHigh], ['max', OPT.opusMax]])],
+    ]);
+    const modelOptions = Object.values(OPT);
+    let selectedModel = OPT.opusHigh;
+    const commits = [];
+    let hostTrigPointerDowns = 0;
+
+    const fiber = {
+      memoizedProps: {
+        value: {
+          effortIndex,
+          groups: [{ baseName: 'Claude Opus 5.5', defaultEffort: 'high' }],
+          modelOptions,
+          get selectedModel() { return selectedModel; },
+        },
+      },
+      return: {
+        memoizedProps: {
+          modelOptions,
+          get selectedModel() { return selectedModel; },
+          open: false,
+          setIsOpen() {},
+          setSelectedModel(o) { selectedModel = o; },
+        },
+        return: {
+          memoizedProps: { conversationId: 'conv-m2', placement: 'top-start' },
+          return: {
+            memoizedProps: {
+              value: {
+                setModelConfigByLabelForConversation(label, cid, keepOpen) {
+                  commits.push({ label, cid, keepOpen });
+                  const hit = modelOptions.find((o) => o.label === label);
+                  if (hit) selectedModel = hit;
+                },
+              },
+            },
+            return: null,
+          },
+        },
+      },
+    };
+
+    const trig = document.createElement('button');
+    trig.type = 'button';
+    trig.setAttribute('data-testid', 'model-selector-trigger');
+    trig.style.cssText = 'position:fixed;left:120px;bottom:80px;height:28px;padding:0 12px;';
+    trig.textContent = 'Claude Opus 5.5 High';
+    trig.addEventListener('pointerdown', () => { hostTrigPointerDowns += 1; });
+    trig.__reactFiber$m2 = fiber;
+    document.body.appendChild(trig);
+
+    window.AntigravityCodexEffortSlider.installAntigravityObserver({ document, window });
+    window.__m2 = { commits, getSelected: () => selectedModel.label, getHostDowns: () => hostTrigPointerDowns };
+    const tRect = trig.getBoundingClientRect();
+    return { trigX: tRect.left + tRect.width / 2, trigY: tRect.top + tRect.height / 2 };
+  })()`;
+
+  const res = await runInHeadlessChromium(setupScript, chromeBin, {
+    onCdp: async (send, pos) => {
+      const ev = async (expression) => {
+        const r = await send('Runtime.evaluate', { expression, returnByValue: true });
+        return r.result?.value;
+      };
+
+      // 1) Real CDP mouse click on trigger opens Effort Card with 0 host pointerdowns (also validates B1 in real Chrome!)
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pos.trigX, y: pos.trigY, button: 'left', clickCount: 1 });
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pos.trigX, y: pos.trigY, button: 'left', clickCount: 1 });
+
+      const geom = await ev(`(() => {
+        const card = document.querySelector('.ces-eff-card');
+        const track = card && card.querySelector('.ces-seg-group');
+        const btns = card ? [...card.querySelectorAll('.ces-seg-btn')] : [];
+        const tr = track ? track.getBoundingClientRect() : null;
+        const b0 = btns[0] ? btns[0].getBoundingClientRect() : null;
+        return {
+          opened: Boolean(card),
+          hostDowns: window.__m2.getHostDowns(),
+          track: tr ? { left: tr.left, top: tr.top, right: tr.right, bottom: tr.bottom, width: tr.width, height: tr.height } : null,
+          b0: b0 ? { x: b0.left + b0.width / 2, y: b0.top + b0.height / 2 } : null,
+        };
+      })()`);
+
+      // 2) Real CDP simple tap on segment 0 ("低") -> commits STRICTLY ONCE
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: geom.b0.x, y: geom.b0.y, button: 'left', clickCount: 1 });
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: geom.b0.x, y: geom.b0.y, button: 'left', clickCount: 1 });
+      const afterTap = await ev(`({
+        commits: window.__m2.commits.slice(),
+        selected: window.__m2.getSelected(),
+        lv: document.querySelector('.ces-eff-card .ces-eff-lv')?.textContent,
+        cardOpen: Boolean(document.querySelector('.ces-eff-card')),
+      })`);
+
+      // 3) Frame-1 out-of-bounds drag: mousePressed on thumb/segment 0 -> FIRST mouseMoved far outside track & card -> mouseReleased outside
+      await ev('window.__m2.commits.length = 0');
+      const outX = geom.track.right + 180;
+      const outY = Math.max(8, geom.track.top - 120);
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: geom.b0.x, y: geom.b0.y, button: 'left', clickCount: 1 });
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: outX, y: outY, buttons: 1 });
+      const midOutDrag = await ev(`({
+        commits: window.__m2.commits.length,
+        dragging: document.querySelector('.ces-eff-card .ces-seg-group')?.classList.contains('is-dragging'),
+        lvPreview: document.querySelector('.ces-eff-card .ces-eff-lv')?.textContent,
+      })`);
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: outX, y: outY, button: 'left', clickCount: 1 });
+      const afterOutDrag = await ev(`({
+        commits: window.__m2.commits.slice(),
+        selected: window.__m2.getSelected(),
+        lv: document.querySelector('.ces-eff-card .ces-eff-lv')?.textContent,
+        dragging: document.querySelector('.ces-eff-card .ces-seg-group')?.classList.contains('is-dragging'),
+        cardOpen: Boolean(document.querySelector('.ces-eff-card')),
+      })`);
+
+      // 4) pointercancel mid-drag -> 0 commits, snaps back to Max ("极高")
+      await ev('window.__m2.commits.length = 0');
+      const startMaxX = geom.track.right - 14;
+      const midTrackY = geom.track.top + geom.track.height / 2;
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: startMaxX, y: midTrackY, button: 'left', clickCount: 1 });
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: geom.track.left + 14, y: midTrackY, buttons: 1 });
+      const afterCancel = await ev(`(() => {
+        const track = document.querySelector('.ces-eff-card .ces-seg-group');
+        const lvBeforeCancel = document.querySelector('.ces-eff-card .ces-eff-lv')?.textContent;
+        window.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, cancelable: true, pointerId: 1 }));
+        return {
+          lvBeforeCancel,
+          commits: window.__m2.commits.length,
+          selected: window.__m2.getSelected(),
+          lvAfterCancel: document.querySelector('.ces-eff-card .ces-eff-lv')?.textContent,
+          dragging: track?.classList.contains('is-dragging'),
+          segI: track?.style.getPropertyValue('--ces-seg-i'),
+          cardOpen: Boolean(document.querySelector('.ces-eff-card')),
+        };
+      })()`);
+
+      return { geom, afterTap, midOutDrag, afterOutDrag, afterCancel };
+    },
+  });
+
+  assert.equal(res.geom.opened, true, 'Real CDP mouse click on trigger must open Effort Card');
+  assert.equal(res.geom.hostDowns, 0, 'Real CDP trigger click must not reach host pointerdown');
+
+  // Tap commits strictly once
+  assert.equal(res.afterTap.commits.length, 1, 'Real CDP tap must commit strictly once');
+  assert.equal(res.afterTap.selected, 'Claude Opus 5.5 (Low)');
+  assert.equal(res.afterTap.lv, '低');
+  assert.equal(res.afterTap.cardOpen, true);
+
+  // Frame-1 out-of-bounds drag commits strictly once on release and keeps card open
+  assert.equal(res.midOutDrag.commits, 0, 'Frame-1 out-of-bounds pointermove must emit 0 commits');
+  assert.equal(res.midOutDrag.dragging, true, 'Frame-1 out-of-bounds drag must enter is-dragging immediately');
+  assert.equal(res.midOutDrag.lvPreview, '极高', 'Frame-1 out-of-bounds drag must live-preview clamped Max tier');
+  assert.equal(res.afterOutDrag.commits.length, 1, 'Out-of-bounds drag release must commit strictly once');
+  assert.equal(res.afterOutDrag.selected, 'Claude Opus 5.5 (Max)');
+  assert.equal(res.afterOutDrag.lv, '极高');
+  assert.equal(res.afterOutDrag.dragging, false);
+  assert.equal(res.afterOutDrag.cardOpen, true, 'Releasing drag outside card bounds must keep card open');
+
+  // pointercancel aborts drag with 0 commits and snaps back
+  assert.equal(res.afterCancel.lvBeforeCancel, '低');
+  assert.equal(res.afterCancel.commits, 0, 'pointercancel must emit 0 commits');
+  assert.equal(res.afterCancel.selected, 'Claude Opus 5.5 (Max)');
+  assert.equal(res.afterCancel.lvAfterCancel, '极高', 'pointercancel must restore title to active tier');
+  assert.equal(res.afterCancel.dragging, false);
+  assert.equal(res.afterCancel.segI, '3', 'pointercancel must snap thumb back to Max index (3)');
+  assert.equal(res.afterCancel.cardOpen, true);
 });
