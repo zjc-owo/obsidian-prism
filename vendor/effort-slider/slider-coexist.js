@@ -122,13 +122,19 @@
   const TR_SEL = '[data-testid="model-selector-trigger"],button[aria-label^="Select model"]';
   const SUB_TID = 'context-menu-submenu-popup';
   const SUB_SEL = `[data-testid="${SUB_TID}"]`;
-  const MDL_SEL = `[data-testid="model-selector-panel"],${TR_SEL},${SUB_SEL},[role="menu"],[role="listbox"]`;
+  const PANEL_SEL = '[data-testid="model-selector-panel"]';
+  const OVERLAY_SEL = '.agy-overlay,[data-radix-popper-content-wrapper],[data-side]';
+  const MDL_SEL = `${PANEL_SEL},${TR_SEL},${SUB_SEL},[role="menu"],[role="listbox"]`;
   function touchesModel(recs) {
     if (!Array.isArray(recs) || !recs.length) return true;
     for (const rec of recs) {
       if (isIgnRec(rec)) continue;
       const t = rec?.target, el = t && (t.nodeType === 1 ? t : t.parentElement);
       if (el?.getAttribute && ((ga(el, 'data-testid') || '').includes('model-selector') || el.closest?.(MDL_SEL))) return true;
+      if (el?.matches?.(OVERLAY_SEL) && qs(el, PANEL_SEL)) return true;
+      for (const n of rec?.removedNodes || []) {
+        if (ga(n, 'data-testid') === 'model-selector-panel' || qs(n, PANEL_SEL)) return true;
+      }
       for (const n of rec?.addedNodes || []) {
         if (!n || n.nodeType !== 1 || isIgnTarget(n)) continue;
         const r = ga(n, 'role') || '', tid = ga(n, 'data-testid') || '';

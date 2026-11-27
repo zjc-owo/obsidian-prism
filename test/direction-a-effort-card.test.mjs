@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   findChromiumBinary,
   shouldRequireBrowser,
@@ -361,7 +362,7 @@ function createCardMiniDom({ lang = 'zh-CN', storage = new Map(), href = 'https:
 }
 
 function buildCardFixture(opts = {}) {
-  const env = createCardMiniDom(opts);
+  const env = opts.env || createCardMiniDom(opts);
   const OPT = {
     orch: { label: 'Orchestrator (Opus 5.5)', modelId: 'orch', value: 10 },
     opusAuto: { label: 'Claude Opus 5.5 (Auto)', modelId: 'opus-auto', value: 20 },
@@ -1590,6 +1591,7 @@ test('M1: focus restores on window refocus after blur, focuses current valid tri
 
   // Hidden trigger must NOT steal focus on window refocus
   fx.trig.click();
+  fx.env.doc.querySelector('.ces-seg-btn').focus();
   fx.env.win.dispatchEvent({ type: 'blur' });
   fx.env.body.focus();
   fx.trig.hidden = true;
@@ -1618,6 +1620,23 @@ test('M1: focus restores on window refocus after blur, focuses current valid tri
   fx.env.body.appendChild(extInput);
   fx.env.body.appendChild(extBtn);
   fx.env.body.appendChild(inertBox);
+
+  // The composer can have focus before blur or acquire it before window refocus.
+  for (const focusBeforeBlur of [true, false]) {
+    fx.trig.click();
+    const cardBtn = fx.env.doc.querySelector('.ces-seg-btn');
+    (focusBeforeBlur ? extInput : cardBtn).focus();
+    fx.env.win.dispatchEvent({ type: 'blur' });
+    if (!focusBeforeBlur) extInput.focus();
+    fx.env.win.dispatchEvent({ type: 'focus' });
+    assert.equal(fx.env.doc.activeElement, extInput, 'Window refocus must leave composer focus intact');
+  }
+  fx.trig.click();
+  extInput.focus();
+  fx.env.win.dispatchEvent({ type: 'blur' });
+  fx.env.body.focus();
+  fx.env.win.dispatchEvent({ type: 'focus' });
+  assert.equal(fx.env.doc.activeElement, fx.env.body, 'Without prior card focus, body focus must not restore to the trigger');
 
   for (const focusable of [extInput, extBtn]) {
     fx.trig.click();
@@ -1867,4 +1886,271 @@ test('M2 Chromium E2E: real CDP Input.dispatchMouseEvent tap (1 commit), frame-1
   assert.equal(res.afterCancel.dragging, false);
   assert.equal(res.afterCancel.segI, '3', 'pointercancel must snap thumb back to Max index (3)');
   assert.equal(res.afterCancel.cardOpen, true);
+});
+
+function browserCardFixtureSource() {
+  const scripts = ['effort-core.js', 'upstream-client.js', 'slider-coexist.js'].map((name) => (
+    `(0, eval)(${JSON.stringify(fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', name), 'utf8'))});`
+  ));
+  return `
+    window.__agCodexEffortSliderDisableAutoBoot = true;
+    document.documentElement.setAttribute('data-ag-cs-lang', 'zh-CN');
+    ${scripts.join('\n')}
+    const buildCardFixture = ${buildCardFixture.toString()};
+    const env = {
+      body: document.body,
+      MiniEl: function (tag, attrs = {}, text = '') {
+        const el = document.createElement(tag);
+        for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+        el.textContent = text;
+        return el;
+      },
+    };
+  `;
+}
+
+test('Trigger ownership stays latched through real CDP mouse and Space holds, focus changes, and Fiber recovery', async (t) => {
+  const chrome = findChromiumBinary();
+  if (!chrome) {
+    if (shouldRequireBrowser()) assert.fail('Chromium required for trigger gesture coverage');
+    return t.skip('No Chromium/Chrome/Edge binary found');
+  }
+
+  await runInHeadlessChromium(`(() => {
+    ${browserCardFixtureSource()}
+    const fx = buildCardFixture({ env });
+    const fiber = fx.trig.__reactFiber$card;
+    const hostEvents = [];
+    const docKeyUps = [];
+    const card = () => document.querySelector('.ces-eff-card');
+    fx.trig.style.cssText = 'position:fixed;left:120px;bottom:80px;height:28px';
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'keydown', 'keyup', 'pointercancel']) {
+      fx.trig.addEventListener(type, (ev) => {
+        hostEvents.push(ev.type);
+      });
+    }
+    document.addEventListener('keyup', (ev) => docKeyUps.push(ev.target.className), true);
+    window.AntigravityCodexEffortSlider.installAntigravityObserver({ document, window });
+    window.fixture = { ...fx, fiber, hostEvents, docKeyUps, card };
+    const rect = fx.trig.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  })()`, chrome, {
+    onCdp: async (send, point) => {
+      async function evaluate(expression) {
+        const out = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+        assert.ok(!out.exceptionDetails, out.exceptionDetails?.exception?.description);
+        return out.result.value;
+      }
+      const mouse = (type) => send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+      const space = (type, autoRepeat = false) => send('Input.dispatchKeyEvent', {
+        type, code: 'Space', key: ' ', windowsVirtualKeyCode: 32, autoRepeat,
+        ...(type === 'keyDown' && { text: ' ' }),
+      });
+
+      await mouse('mousePressed');
+      assert.equal(await evaluate('!!fixture.card()'), true);
+      await delay(1120);
+      await mouse('mouseReleased');
+      assert.equal(await evaluate('!!fixture.card()'), true, 'Long mouse release must not toggle the card a second time');
+      assert.deepEqual(await evaluate('fixture.hostEvents'), []);
+      await mouse('mousePressed');
+      await mouse('mouseReleased');
+      assert.equal(await evaluate('!!fixture.card()'), false);
+
+      await evaluate('fixture.trig.focus()');
+      await space('keyDown');
+      assert.equal(await evaluate('document.activeElement.classList.contains("ces-seg-btn")'), true);
+      await evaluate('fixture.firstCard = fixture.card(); true');
+      await delay(1120);
+      await space('keyDown', true);
+      await space('keyUp');
+      assert.equal(await evaluate('fixture.card() === fixture.firstCard'), true, 'Auto-repeat and keyup must preserve the same card');
+      assert.deepEqual(await evaluate('fixture.docKeyUps'), [], 'Space release must be swallowed before the focused segment');
+      assert.deepEqual(await evaluate('fixture.state.commits'), []);
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Escape', key: 'Escape', windowsVirtualKeyCode: 27 });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Escape', key: 'Escape', windowsVirtualKeyCode: 27 });
+
+      // Ownership stays native even though Fiber becomes readable in the middle of the press.
+      await evaluate('fixture.hostEvents.length = 0; fixture.trig.__reactFiber$card = null; true');
+      await mouse('mousePressed');
+      await evaluate('fixture.trig.__reactFiber$card = fixture.fiber; true');
+      await mouse('mouseReleased');
+      assert.deepEqual(await evaluate('fixture.hostEvents'), ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
+      assert.equal(await evaluate('fixture.state.isOpen && !fixture.card()'), true);
+      await evaluate('fixture.setMenuOpen(false); fixture.hostEvents.length = 0; fixture.trig.focus(); fixture.trig.__reactFiber$card = null; true');
+      await space('keyDown');
+      await evaluate('fixture.trig.__reactFiber$card = fixture.fiber; true');
+      await space('keyUp');
+      assert.deepEqual(await evaluate('fixture.hostEvents'), ['keydown', 'keyup', 'click']);
+      assert.equal(await evaluate('fixture.state.isOpen && !fixture.card()'), true);
+
+      // A plugin-owned pointercancel can target a different node than the trigger.
+      assert.equal(await evaluate(`(() => {
+        fixture.setMenuOpen(false);
+        const down = new PointerEvent('pointerdown', { pointerId: 17, bubbles: true, cancelable: true });
+        fixture.trig.dispatchEvent(down);
+        const cancel = new PointerEvent('pointercancel', { pointerId: 17, bubbles: true, cancelable: true });
+        document.body.dispatchEvent(cancel);
+        return down.defaultPrevented && cancel.defaultPrevented && !!fixture.card();
+      })()`), true);
+      assert.equal(await evaluate('fixture.trig.click(); !fixture.card()'), true, 'A later standalone click must activate normally after cancel');
+
+      const replay = await evaluate(`(() => {
+        fixture.hostEvents.length = 0;
+        fixture.state.nativeTrigClicks = 0;
+        fixture.state.setIsOpenThrows = true;
+        fixture.trig.click();
+        fixture.card().querySelector('.ces-eff-model-link').click();
+        return {
+          events: fixture.hostEvents, nativeClicks: fixture.state.nativeTrigClicks,
+          calls: fixture.state.setIsOpenCalls, open: fixture.state.isOpen && fixture.panel.isConnected, card: !!fixture.card(),
+        };
+      })()`);
+      assert.deepEqual(replay, {
+        events: ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'],
+        nativeClicks: 1, calls: [true], open: true, card: false,
+      });
+    },
+  });
+});
+
+test('Built-in controller observes pending close on the positioning wrapper and shares its animation gate with the trigger', async (t) => {
+  const chrome = findChromiumBinary();
+  if (!chrome) {
+    if (shouldRequireBrowser()) assert.fail('Chromium required for built-in controller coverage');
+    return t.skip('No Chromium/Chrome/Edge binary found');
+  }
+
+  const controllerCases = `(async () => {
+    ${browserCardFixtureSource()}
+    const result = new Map();
+    const card = () => document.querySelector('.ces-eff-card');
+    const waitForCard = () => new Promise((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (card()) finish(true);
+      });
+      const timer = setTimeout(() => finish(!!card()), 300);
+      const finish = (value) => { observer.disconnect(); clearTimeout(timer); resolve(value); };
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+    const closeCases = {
+      panelHidden: ({ panel }) => { panel.hidden = true; },
+      overlayHidden: ({ overlay }) => { overlay.hidden = true; },
+      overlayClosed: ({ overlay }) => overlay.setAttribute('data-closed', ''),
+      overlayDisplay: ({ overlay }) => { overlay.style.display = 'none'; },
+      overlayVisibility: ({ overlay }) => { overlay.style.visibility = 'hidden'; },
+      overlayRemoved: ({ overlay }) => overlay.remove(),
+    };
+    async function withController(run) {
+      const fx = buildCardFixture({ env, initialModel: 'opusLow' });
+      const overlay = document.createElement('div');
+      overlay.className = 'agy-overlay';
+      overlay.setAttribute('data-side', 'top');
+      overlay.appendChild(fx.panel);
+      document.body.appendChild(overlay);
+      const input = document.createElement('input');
+      document.body.appendChild(input);
+      fx.state.isOpen = true;
+      const close = (next) => {
+        fx.state.setIsOpenCalls.push(next);
+        fx.state.isOpen = next;
+      };
+      fx.trig.__reactFiber$card.return.memoizedProps.setIsOpen = close;
+      fx.panel.__reactFiber$card.return.memoizedProps.setIsOpen = close;
+      const ctl = window.__agPrismEffortSlider.createEffortSliderController({ document, window });
+      ctl.sync({ effortSliderModule: 'on' });
+      let mounts = 0;
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (node.classList?.contains('ces-eff-card')) mounts += 1;
+          }
+        }
+      });
+      observer.observe(document.body, { childList: true });
+      try {
+        return await run({ ...fx, overlay, input, ctl, getMounts: () => mounts });
+      } finally {
+        observer.disconnect();
+        ctl.destroy();
+        document.body.replaceChildren();
+      }
+    }
+    for (const [name, close] of Object.entries(closeCases)) {
+      result.set(name, await withController(async (fx) => {
+        fx.neonRow.click();
+        // Drain the row commit mutations so the wrapper mutation alone must schedule a scan.
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        const before = { card: !!card(), scans: fx.ctl.getState().perfStats.executedScans };
+        const ready = waitForCard();
+        close(fx);
+        const reopened = await ready;
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        return {
+          cardDuringWait: before.card, reopened, mounts: fx.getMounts(),
+          model: card()?.querySelector('[data-ces-part="card-model-name"]').textContent,
+          commits: fx.state.commits.map(({ label }) => label),
+          scanned: fx.ctl.getState().perfStats.executedScans > before.scans,
+        };
+      }));
+    }
+
+    result.set('animation', await withController(async (fx) => {
+      fx.neonRow.click();
+      let playState = 'running';
+      fx.panel.getAnimations = () => [{ playState }];
+      fx.panel.setAttribute('data-closed', '');
+      fx.panel.setAttribute('data-ending-style', '');
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true });
+      let nativeDowns = 0;
+      fx.trig.addEventListener('keydown', () => { nativeDowns += 1; });
+      fx.trig.dispatchEvent(enter);
+      fx.trig.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true }));
+      fx.panel.dispatchEvent(new Event('transitionend', { bubbles: true }));
+      const cardWhileRunning = !!card();
+      const ready = waitForCard();
+      playState = 'finished';
+      fx.panel.dispatchEvent(new Event('transitionend', { bubbles: true }));
+      return { cardWhileRunning, nativeDowns, prevented: enter.defaultPrevented, reopened: await ready };
+    }));
+
+    const cancels = {
+      outsideClick: ({ input }) => input.click(),
+      outsidePointer: ({ input }) => input.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })),
+      outsideFocus: ({ input }) => input.focus(),
+      escape: ({ trig }) => trig.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    };
+    for (const [name, cancel] of Object.entries(cancels)) {
+      result.set(name, await withController(async (fx) => {
+        fx.trig.focus();
+        fx.neonRow.click();
+        cancel(fx);
+        const ready = waitForCard();
+        fx.overlay.hidden = true;
+        return { reopened: await ready, commits: fx.state.commits.length };
+      }));
+    }
+    return Object.fromEntries(result);
+  })()`;
+  const cases = await runInHeadlessChromium('true', chrome, {
+    onCdp: async (send) => {
+      await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+      const out = await send('Runtime.evaluate', {
+        expression: controllerCases, returnByValue: true, awaitPromise: true,
+      });
+      assert.ok(!out.exceptionDetails, out.exceptionDetails?.exception?.description);
+      return out.result.value;
+    },
+  });
+
+  for (const name of ['panelHidden', 'overlayHidden', 'overlayClosed', 'overlayDisplay', 'overlayVisibility', 'overlayRemoved']) {
+    assert.deepEqual(cases[name], {
+      cardDuringWait: false, reopened: true, mounts: 1, model: 'Gemini 4 Neon',
+      commits: ['Gemini 4 Neon (Low)'], scanned: true,
+    }, name);
+  }
+  assert.deepEqual(cases.animation, { cardWhileRunning: false, nativeDowns: 1, prevented: false, reopened: true });
+  for (const name of ['outsideClick', 'outsidePointer', 'outsideFocus', 'escape']) {
+    assert.deepEqual(cases[name], { reopened: false, commits: 1 }, name);
+  }
 });
