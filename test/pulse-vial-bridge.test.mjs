@@ -1253,3 +1253,225 @@ test('M2 split-pane effort isolation: bridge never leaks another pane trigger ef
     bridge.destroy();
   }
 });
+
+test('per-conversation & per-host warn hysteresis: split-pane switch (A 81% -> B 79%) never leaks warn across panes, and reused host resets on conversation change', async () => {
+  const CID_A = '11111111-2222-4333-8444-555555555555';
+  const CID_B = '22222222-3333-4444-8555-666666666666';
+
+  // 1) Dual split-pane regression (tested on BOTH CSS paths: with inline-fallback loaded AND bridge-only)
+  for (const withFallbackCss of [true, false]) {
+    const env = createPulseMockEnv({ lang: 'zh-CN', percent: '81%', cardOpen: true, inlineWidgetDom: true });
+    env.win.__agPrismTelemetry = withFallbackCss ? inlineFallbackMod : undefined;
+    const hostA = env.host;
+    const cardA = hostA.shadowRoot.getElementById('context-card');
+
+    // Pane B with its own conversationId and host, currently at 79% (never reached 80%)
+    const convB = env.makeEl('div');
+    convB.setAttribute('data-testid', 'conversation-view');
+    convB.setAttribute('data-cascade-id', CID_B);
+    const boxB = env.makeEl('div');
+    boxB.setAttribute('data-testid', 'agent-input-box');
+    const footerB = env.makeEl('div');
+    footerB.className = 'agy-composer-footer';
+    const hostB = env.buildHost('', { 'data-ag-pulse-bar': 'true', 'data-scope': 'main' });
+    hostB.shadowRoot.getElementById('context-percent').textContent = '79%';
+    hostB.shadowRoot.getElementById('context-summary').textContent = '79%';
+    const cardB = hostB.shadowRoot.getElementById('context-card');
+    cardB.hidden = true;
+    footerB.appendChild(hostB);
+    boxB.appendChild(footerB);
+    convB.appendChild(boxB);
+    env.body.appendChild(convB);
+
+    const fracByCid = { [CID_A]: 0.81, [CID_B]: 0.79 };
+    env.win.agPulseHost = {
+      getMetrics: async ({ conversationId } = {}) => {
+        const f = fracByCid[conversationId] ?? 0.5;
+        return {
+          connection: 'live',
+          speed: {
+            tps: 60,
+            latestTps: 60,
+            ttftSeconds: 0.4,
+            context: { usedTokens: Math.round(512000 * f), maxTokens: 512000, usedFraction: f, model: 'Gemini 4 Carbon' },
+          },
+        };
+      },
+    };
+
+    const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+    try {
+      const tag = withFallbackCss ? 'with-inline-fallback' : 'bridge-only';
+
+      // Pane A enters warn at 81%
+      await bridge.sync();
+      assert.equal(bridge.getActiveHost(), hostA, `${tag}: Pane A should be active`);
+      assert.equal(hostA.getAttribute('data-pv-warn'), '1', `${tag}: Pane A at 81% enters warn`);
+      assert.equal(cardA.querySelector('.ctx-cmp-ico').getAttribute('data-hot'), '1', `${tag}: Pane A icon highlighted`);
+      assert.equal(cardA.querySelector('.pv-cmp').hidden, false, `${tag}: Pane A full-width /compact visible`);
+
+      // Close Pane A context card, then open Pane B context card for the first time at 79%
+      cardA.hidden = true;
+      cardB.hidden = false;
+      await bridge.sync();
+      await bridge.sync(); // repeated 79% sync must stay clean
+      assert.equal(bridge.getActiveHost(), hostB, `${tag}: Pane B should become active`);
+      assert.equal(hostB.hasAttribute('data-pv-warn'), false, `${tag}: Pane B at 79% must NOT inherit Pane A warn`);
+      assert.equal(cardB.querySelector('.ctx-cmp-ico').hasAttribute('data-hot'), false, `${tag}: Pane B icon must NOT highlight`);
+      assert.equal(cardB.querySelector('.pv-cmp').hidden, true, `${tag}: Pane B full-width /compact must stay hidden`);
+
+      // Raise Pane B to 81% -> enters warn
+      fracByCid[CID_B] = 0.81;
+      await bridge.sync();
+      assert.equal(hostB.getAttribute('data-pv-warn'), '1', `${tag}: Pane B at 81% enters warn`);
+      assert.equal(cardB.querySelector('.ctx-cmp-ico').getAttribute('data-hot'), '1');
+      assert.equal(cardB.querySelector('.pv-cmp').hidden, false);
+
+      // Drop Pane B to 79% -> stays in warn (own hysteresis band)
+      fracByCid[CID_B] = 0.79;
+      await bridge.sync();
+      assert.equal(hostB.getAttribute('data-pv-warn'), '1', `${tag}: Pane B at 79% after 81% preserves warn`);
+      assert.equal(cardB.querySelector('.ctx-cmp-ico').getAttribute('data-hot'), '1');
+      assert.equal(cardB.querySelector('.pv-cmp').hidden, false);
+
+      // Drop Pane B to 78% -> exits warn
+      fracByCid[CID_B] = 0.78;
+      await bridge.sync();
+      assert.equal(hostB.hasAttribute('data-pv-warn'), false, `${tag}: Pane B at 78% clears warn`);
+      assert.equal(cardB.querySelector('.ctx-cmp-ico').hasAttribute('data-hot'), false);
+      assert.equal(cardB.querySelector('.pv-cmp').hidden, true);
+
+      // Returning to Pane A at 79% still honors Pane A's own stored hysteresis (was 81%)
+      cardB.hidden = true;
+      cardA.hidden = false;
+      fracByCid[CID_A] = 0.79;
+      hostA.shadowRoot.getElementById('context-percent').textContent = '79%';
+      await bridge.sync();
+      assert.equal(bridge.getActiveHost(), hostA);
+      assert.equal(hostA.getAttribute('data-pv-warn'), '1', `${tag}: Pane A retains its own warn hysteresis at 79%`);
+      assert.equal(cardA.querySelector('.ctx-cmp-ico').getAttribute('data-hot'), '1');
+      assert.equal(cardA.querySelector('.pv-cmp').hidden, false);
+    } finally {
+      bridge.destroy();
+    }
+  }
+
+  // 2) Dual hosts with NO conversationId (falls back to host-node WeakMap isolation)
+  {
+    const env = createPulseMockEnv({ lang: 'zh-CN', percent: '81%', cardOpen: true });
+    env.conv.removeAttribute('data-cascade-id');
+    env.win.location.pathname = '/';
+    const hostA = env.host;
+    const cardA = hostA.shadowRoot.getElementById('context-card');
+
+    const convB = env.makeEl('div');
+    convB.setAttribute('data-testid', 'conversation-view');
+    const footerB = env.makeEl('div');
+    footerB.className = 'agy-composer-footer';
+    const hostB = env.buildHost('', { 'data-ag-pulse-bar': 'true', 'data-scope': 'main' });
+    hostB.shadowRoot.getElementById('context-percent').textContent = '79%';
+    const cardB = hostB.shadowRoot.getElementById('context-card');
+    cardB.hidden = true;
+    footerB.appendChild(hostB);
+    convB.appendChild(footerB);
+    env.body.appendChild(convB);
+
+    let activeFrac = 0.81;
+    env.win.agPulseHost = {
+      getMetrics: async () => ({
+        connection: 'live',
+        speed: { tps: 50, context: { usedTokens: Math.round(512000 * activeFrac), maxTokens: 512000, usedFraction: activeFrac } },
+      }),
+    };
+    const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+    try {
+      await bridge.sync();
+      assert.equal(hostA.getAttribute('data-pv-warn'), '1');
+
+      cardA.hidden = true;
+      cardB.hidden = false;
+      activeFrac = 0.79;
+      await bridge.sync();
+      assert.equal(bridge.getActiveHost(), hostB);
+      assert.equal(hostB.hasAttribute('data-pv-warn'), false, 'Host B without conversationId must isolate via host node WeakMap');
+      assert.equal(cardB.querySelector('.ctx-cmp-ico').hasAttribute('data-hot'), false);
+      assert.equal(cardB.querySelector('.pv-cmp').hidden, true);
+    } finally {
+      bridge.destroy();
+    }
+  }
+
+  // 3) Reused single host node switching conversations (same DOM bar switches CID_A -> CID_B -> CID_A)
+  {
+    const env = createPulseMockEnv({ lang: 'zh-CN', percent: '81%', cardOpen: true });
+    const host = env.host;
+    const card = host.shadowRoot.getElementById('context-card');
+    const fracByCid = { [CID_A]: 0.81, [CID_B]: 0.79 };
+    env.win.agPulseHost = {
+      getMetrics: async ({ conversationId } = {}) => {
+        const f = fracByCid[conversationId] ?? 0.5;
+        return {
+          connection: 'live',
+          speed: {
+            tps: 55,
+            latestTps: 55,
+            ttftSeconds: 0.4,
+            context: { usedTokens: Math.round(512000 * f), maxTokens: 512000, usedFraction: f, model: 'Gemini 4 Neon' },
+          },
+        };
+      },
+    };
+    const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+    try {
+      // Session A hits 81% on reused host
+      await bridge.sync();
+      assert.equal(host.getAttribute('data-pv-warn'), '1');
+      assert.equal(card.querySelector('.ctx-cmp-ico').getAttribute('data-hot'), '1');
+      assert.equal(card.querySelector('.pv-cmp').hidden, false);
+
+      // Same host switches to Session B (never reached 80%, currently 79%), even if DOM still had stale "81%"
+      card.hidden = true;
+      env.conv.setAttribute('data-cascade-id', CID_B);
+      env.win.location.pathname = `/c/${CID_B}`;
+      card.hidden = false;
+      // Trigger card toggle paint BEFORE async sync completes: must NOT leak Session A warn or pollute Session B history
+      card.dispatchEvent('toggle');
+      assert.equal(host.hasAttribute('data-pv-warn'), false, 'Reused host pre-sync paint on Session B must clear Session A warn');
+      assert.equal(card.querySelector('.ctx-cmp-ico').hasAttribute('data-hot'), false);
+      assert.equal(card.querySelector('.pv-cmp').hidden, true);
+
+      // Async sync arrives with 79% -> Session B stays clean (even across repeated syncs)
+      await bridge.sync();
+      await bridge.sync();
+      assert.equal(bridge.getActiveHost(), host, 'Same host DOM node must remain attached');
+      assert.equal(host.hasAttribute('data-pv-warn'), false, 'Reused host on Session B (79%) must stay free of warn');
+      assert.equal(card.querySelector('.ctx-cmp-ico').hasAttribute('data-hot'), false);
+      assert.equal(card.querySelector('.pv-cmp').hidden, true);
+
+      // Session B enters 81% -> holds at 79% -> clears at 78%
+      fracByCid[CID_B] = 0.81;
+      await bridge.sync();
+      assert.equal(host.getAttribute('data-pv-warn'), '1');
+      assert.equal(card.querySelector('.pv-cmp').hidden, false);
+      fracByCid[CID_B] = 0.79;
+      await bridge.sync();
+      assert.equal(host.getAttribute('data-pv-warn'), '1');
+      assert.equal(card.querySelector('.pv-cmp').hidden, false);
+      fracByCid[CID_B] = 0.78;
+      await bridge.sync();
+      assert.equal(host.hasAttribute('data-pv-warn'), false);
+      assert.equal(card.querySelector('.pv-cmp').hidden, true);
+
+      // Same host switches back to Session A at 79% -> preserves Session A's own hysteresis
+      env.conv.setAttribute('data-cascade-id', CID_A);
+      env.win.location.pathname = `/c/${CID_A}`;
+      fracByCid[CID_A] = 0.79;
+      await bridge.sync();
+      assert.equal(host.getAttribute('data-pv-warn'), '1', 'Returning reused host to Session A (79%) preserves Session A hysteresis');
+      assert.equal(card.querySelector('.ctx-cmp-ico').getAttribute('data-hot'), '1');
+      assert.equal(card.querySelector('.pv-cmp').hidden, false);
+    } finally {
+      bridge.destroy();
+    }
+  }
+});

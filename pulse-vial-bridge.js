@@ -1,5 +1,5 @@
 'use strict';
-// Obsidian Prism — Direction A Composer Telemetry & Card Popover Bridge (0fps idle/blurred)
+// Obsidian Prism — Direction A Composer Bridge
 (function (root, factory) {
   if (typeof module === 'object' && module && typeof module.exports === 'object') module.exports = factory(root);
   else root.__agCsPulseVialBridge = factory(root);
@@ -35,37 +35,36 @@
     de: ['Kontext','Kontext belegt {0}%','5-Stunden-Kontingent','Wochenkontingent','{0}% übrig','Cache-Treffer {0}%','Reset in {0}','Bald','Woche {0}% übrig','Haupt {0} · Sub({1}) {2}','Sub · {0}','Kontext komprimieren (/compact)','Nutzung aktualisieren','/compact eingefügt','/compact kopiert','Geschwindigkeit','Letzte Runde','Durchschnitt','Denkaufwand','Rate','TTFT','Aktives Modell','Kontingent'],
   };
 
-  // Standalone Direction A Card CSS fallback (external hosts reuse inline-fallback.js CSS when loaded).
+  // Standalone Direction A CSS fallback.
   const CSS = `:host{--s2:var(--ag-ui-surface-2,#1C1C21);--bd:var(--ag-ui-border,rgba(255,255,255,.08));--hv:var(--ag-ui-hover,rgba(255,255,255,.06));--fg:var(--ag-ui-fg,#EDEDEF);--f2:var(--ag-ui-fg-secondary,#A1A1AA);--fm:var(--ag-ui-fg-muted,#8E8E97);--ac:var(--ag-ui-accent,#6EA0F7);--wn:var(--ag-ui-warn,#E2A336);--dg:var(--ag-ui-danger,#E06C65);--mc:var(--ac);--gk:var(--ag-ui-glow-k,1);--tr:color-mix(in srgb,var(--fg) 8%,transparent);--fb:var(--ag-ui-fs-body,12px);--fx:var(--ag-ui-fs-meta,11px);font-family:var(--ag-ui-font-sans,'Google Sans Flex',system-ui,sans-serif)!important;font-variant-numeric:tabular-nums;color:var(--fg)}
 :host([data-pv-warn="1"]){--mc:var(--wn)}:host([data-pv-crit="1"]){--mc:var(--dg)}
-[hidden],:host([data-layout="blocked"])>.bar,.bar>:is([data-card="cache"],[data-card="five"],[data-card="week"],.dot),.chip>:is(.rounds,.context-label,.sub-badge,.cat-badge),.chip~.chip::before,.context-ring::after,#context-card:not([data-ag-ui-ctx-card="1"])>:not([data-ag-cs-pulse-injected="1"]):not(#context-track),#speed-card:not([data-ag-ui-spd-card="1"])>:not([data-ag-cs-pulse-injected="1"]){display:none!important;content:none!important}
+[hidden],:host([data-layout="blocked"])>.bar,:host([data-ag-ui-tier~="1"]) .bar>[data-card="speed"],:host([data-ag-ui-tier~="2"]) .bar>[data-card="context"]>:not(.context-ring),.bar>:is([data-card="cache"],[data-card="five"],[data-card="week"],.dot),.chip>:is(.rounds,.context-label,.sub-badge,.cat-badge),.chip~.chip::before,.context-ring::after,#context-card:not([data-ag-ui-ctx-card="1"])>:not([data-ag-cs-pulse-injected="1"]):not(#context-track),#speed-card:not([data-ag-ui-spd-card="1"])>:not([data-ag-cs-pulse-injected="1"]){display:none!important;content:none!important}
 .bar{display:inline-flex;align-items:center;gap:8px}.chip{border:0!important;box-shadow:none!important}
 .chip[data-card="speed"]{gap:4px!important;color:var(--fm)!important;background:0 0!important;font-size:var(--fx)!important}
 .chip[data-card="context"]{height:26px!important;padding:0 8px 0 6px!important;border-radius:13px!important;background:var(--hv)!important;color:var(--fg)!important;font-size:var(--fb)!important;font-weight:500!important;gap:6px}
 .context-ring{width:13px!important;height:13px!important;display:inline-flex!important;background:none!important;mask:none!important}.context-ring>svg{width:13px;height:13px;display:block;overflow:visible}
 .ag-ring-track,.ag-ring-fill{fill:none;stroke-width:1.6}.ag-ring-track{stroke:var(--bd)}.ag-ring-fill{stroke:var(--mc);stroke-linecap:round;transform:rotate(-90deg);transform-origin:6.5px 6.5px}
-:host([data-ag-ui-tier~="1"]) .bar>[data-card="speed"],:host([data-ag-ui-tier~="2"]) .bar>[data-card="context"]>:not(.context-ring){display:none!important}
 :host([data-ag-ui-tier~="2"]) .bar>[data-card="context"]{width:26px!important;min-width:26px!important;padding:0!important;gap:0!important}
 #context-card,#speed-card{width:min(248px,calc(100vw - 24px))!important;padding:8px 10px 10px!important;border:1px solid var(--bd)!important;border-radius:var(--ag-ui-r-xl,16px)!important;background:var(--s2)!important;backdrop-filter:none!important;box-shadow:var(--ag-ui-shadow-card,0 16px 40px rgba(0,0,0,.5))!important;color:var(--fg)!important;transform:translateX(var(--pv-cx,0px))!important}
-#context-card:not([hidden]),#speed-card:not([hidden]),.q-sec:not([hidden]),.q-l:not([hidden]),.q-i{display:flex!important;flex-direction:column!important;gap:8px!important}.q-i{gap:4px!important}
+:is(#context-card,#speed-card,.q-sec,.q-l):not([hidden]),.q-i{display:flex!important;flex-direction:column!important;gap:8px!important}.q-i{gap:4px!important}
 .ctx-h,.spd-h{display:grid;grid-template-columns:24px 1fr 24px;align-items:center}
 .c-ico{appearance:none;width:24px;height:24px;padding:0;border:0;border-radius:7px;background:0 0;color:var(--fm);display:grid;place-items:center;cursor:pointer}
 .c-ico:hover{background:var(--hv);color:var(--fg)}.c-ico>svg{width:14px;height:14px;display:block;pointer-events:none}
-:host(:is([data-pv-warn="1"],[data-pv-crit="1"])) .ctx-cmp-ico,.ctx-cmp-ico[data-hot="1"]{color:var(--mc);background:color-mix(in srgb,var(--mc) 14%,transparent)}
+.ctx-cmp-ico[data-hot="1"]{color:var(--mc);background:color-mix(in srgb,var(--mc) 14%,transparent)}
 .ctx-tg,.spd-tg{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}
 .ctx-p,.spd-big{font-size:14px;font-weight:var(--ag-ui-fw-strong,550);line-height:18px;color:var(--mc)}.spd-big{color:var(--ac)}
 .spd-u{font-size:var(--fx);font-weight:450;color:var(--f2);margin-left:2px}
-.ctx-subline,.spd-sub,.q-rh,#speed-card dl.spd-dl{font-size:var(--fb);line-height:16px}
+.ctx-subline,.spd-sub,.q-rh,#speed-card .spd-dl{font-size:var(--fb);line-height:16px}
 .ctx-subline,.spd-sub{color:var(--f2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.q-h,.q-rh{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.q-rh{flex-wrap:wrap;gap:2px 8px}.q-h,.q-i,#speed-card dl.spd-dl{padding:0 2px}
-.q-m{flex:0 0 auto;max-width:100%;margin-left:auto;text-align:right;color:var(--f2);white-space:normal;overflow-wrap:break-word;overflow:visible;text-overflow:clip}
+.q-h,.q-rh{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.q-rh{flex-wrap:wrap;gap:2px 8px}.q-h,.q-i,#speed-card .spd-dl{padding:0 2px}
+.q-m{flex:0 0 auto;max-width:100%;margin-left:auto;text-align:right;color:var(--f2);overflow-wrap:break-word}
 .q-t,.q-c,.q-w,.ctx-sub{font-size:var(--fx);font-weight:400;line-height:14px;color:var(--fm)}.ctx-sub{text-align:center;margin-top:-2px}
-#speed-card dl.spd-dl{display:grid!important;grid-template-columns:auto 1fr!important;gap:6px 12px!important;margin:0!important}
-#speed-card dl.spd-dl dt{margin:0!important;color:var(--f2)!important;font-weight:400!important}
-#speed-card dl.spd-dl dd{margin:0!important;text-align:right!important;color:var(--fg)!important;font-weight:500!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+#speed-card .spd-dl{display:grid!important;grid-template-columns:auto 1fr!important;gap:6px 12px!important;margin:0!important}
+#speed-card .spd-dl :is(dt,dd){margin:0!important}#speed-card .spd-dl dt{color:var(--f2)!important;font-weight:400!important}
+#speed-card .spd-dl dd{text-align:right!important;color:var(--fg)!important;font-weight:500!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
 .q-n{font-weight:500;color:var(--fg);white-space:nowrap}
 #context-track{position:relative!important;width:100%!important;height:8px!important;border-radius:999px!important;background:var(--tr)!important;overflow:visible!important}
-#context-fill{position:absolute!important;inset:0 auto 0 0!important;max-width:100%!important;border-radius:999px!important;background-color:transparent!important;background-image:linear-gradient(90deg,color-mix(in srgb,var(--mc) 78%,transparent),var(--mc))!important;box-shadow:0 0 10px color-mix(in srgb,var(--mc) calc(35% * var(--gk)),transparent)!important}
+#context-fill{position:absolute!important;inset:0 auto 0 0!important;max-width:100%!important;border-radius:999px!important;background:linear-gradient(90deg,color-mix(in srgb,var(--mc) 78%,transparent),var(--mc))!important;box-shadow:0 0 10px color-mix(in srgb,var(--mc) calc(35% * var(--gk)),transparent)!important}
 .ctx-s{height:1px;background:var(--bd);margin:0 2px}.q-b{width:100%;height:3px;border-radius:999px;background:var(--tr);overflow:hidden}.q-f{display:block;height:100%;border-radius:inherit;background:var(--f2)}
 :host(:is([data-pv-warn="1"],[data-pv-crit="1"])) #context-percent{color:var(--mc)!important}.q-i[data-quota-low="1"] .q-m{color:var(--wn)!important}.q-i[data-quota-low="1"] .q-f{background:var(--wn)!important}
 .pv-cmp{appearance:none;width:100%;height:26px;border:0;border-radius:8px;background:color-mix(in srgb,var(--mc) 12%,transparent);color:var(--mc);font:500 var(--fb)/16px inherit;cursor:pointer}.pv-cmp:hover{background:color-mix(in srgb,var(--mc) 18%,transparent)}`;
@@ -200,8 +199,8 @@
     const getStrs = () => resolveComposerStrings(doc, win);
 
     let dead = false, winBlur = false, pollTm = null, pollMs = 0, cmpTm = null, pSync = null, reqSeq = 0;
-    let host = null, prefHost = null, sr = null, refs = null, cardObs = null, textObs = null, lastDomSig = '', lastPl = null;
-    const hostOffs = [], globOffs = [];
+    let host = null, prefHost = null, sr = null, refs = null, cardObs = null, textObs = null, lastDomSig = '', lastPl = null, activeWarnKey = null;
+    const hostOffs = [], globOffs = [], warnByCid = new Map(), warnByHost = new WeakMap();
     const st = {
       camp: 'gemini', critical: false, warn: false, streaming: false, usedFraction: 0, usedTokens: null,
       maxTokens: DEFAULT_MAX, model: '', tps: null, latestTps: null, ttftSeconds: null, cacheHitRate: null, sampledAt: null, taskUsage: null, groups: [], sig: '',
@@ -219,6 +218,26 @@
     const isOpen = (h, c) => Boolean(c && !c.hidden && ga(h, 'data-layout') !== 'blocked' && (ga(c, 'popover') == null || safe(() => c.matches?.(':popover-open')) !== false));
     const ctxOpen = () => isOpen(host, refs?.ctxCard), anyOpen = () => ctxOpen() || isOpen(host, refs?.spdCard);
     const convOf = (n) => n?.closest?.(CONV_SEL) || n?.closest?.('[data-cascade-id]') || null;
+    const domCid = (h) => String(ga(h?.closest?.('[data-cascade-id]') || q1(h?.closest?.(CONV_SEL), '[data-cascade-id]'), 'data-cascade-id') || '').trim();
+    const urlCid = () => win.location?.pathname?.match?.(/\/c\/([0-9a-f-]{36})/i)?.[1] || '';
+    const resolveCid = (h = host) => safe(() => { const c = domCid(h); return GUID_RE.test(c) ? c : urlCid() || null; }) || null;
+    const warnKey = (h, pl) => String(pl?.conversationId || pl?.speed?.conversationId || pl?.speed?.context?.conversationId || '').trim()
+      || domCid(h) || ((doc?.querySelectorAll?.(CONV_SEL)?.length || 0) <= 1 ? urlCid() : '') || h || null;
+    const readWarn = (k) => Boolean(typeof k === 'string' ? warnByCid.get(k) : k && warnByHost.get(k));
+    const writeWarn = (k, on) => {
+      if (typeof k !== 'string') return void (k && warnByHost.set(k, on));
+      warnByCid.delete(k); warnByCid.set(k, on);
+      if (warnByCid.size > 64) warnByCid.delete(warnByCid.keys().next().value);
+    };
+    const resetSession = (clr) => {
+      lastPl = null; st.sig = ''; st.warn = false; st.critical = false;
+      if (clr) { st.usedFraction = 0; st.usedTokens = null; }
+    };
+    const syncScope = (h, pl, clr) => {
+      const k = warnKey(h, pl);
+      if (k !== activeWarnKey) { activeWarnKey = k; resetSession(clr); st.warn = readWarn(k); }
+      return k;
+    };
     const isHome = () => Boolean(q1(doc, '.agy-home,[data-testid="home-greeting"]') || (win.location?.pathname && !/\/c\/[0-9a-f-]{8,}/i.test(win.location.pathname) && !q1(doc, `${CONV_SEL},[data-cascade-id]`)));
     const isUsable = (n) => Boolean(n?.shadowRoot && isConn(n) && ga(n, 'data-ag-prism-hidden') !== '1' && ga(n, 'data-layout') !== 'blocked' && n.style?.display !== 'none');
     const collect = (id, sel) => { const a = Array.from(doc?.querySelectorAll?.(`#${id},${sel}`) || []), g = byId(doc, id); if (g && !a.includes(g)) a.unshift(g); return a; };
@@ -344,6 +363,7 @@
 
     function paint() {
       if (dead || !host || !sr || !refs?.ctxCard) return;
+      syncScope(host, null, false);
       const strs = getStrs(), frac = clamp(st.usedFraction || 0, 0, 1), pct = Math.round(frac * 100);
       setAttrs(host, { 'data-pv-crit': st.critical ? '1' : '0' });
       setFlag(host, 'data-pv-warn', st.warn);
@@ -409,12 +429,13 @@
     }
 
     function ingest(pl) {
+      const wk = syncScope(host, pl, true);
       if (pl) lastPl = pl;
       const src = pl || lastPl, sp = src?.speed || null, ctx = sp?.context || null, scope = convOf(host) || doc;
       const numOf = (id) => { const m = (bid(id)?.textContent || '').match(/(\d+(?:\.\d+)?)/); return m ? Number(m[1]) : null; };
       const pm = (bid('context-percent')?.textContent || '').match(/(\d+(?:\.\d+)?)\s*%/) || (bid('context-fill')?.style?.width || '').match(/(\d+(?:\.\d+)?)\s*%/);
       const domF = pm ? Number(pm[1]) / 100 : null, apiF = numOrNull(ctx?.usedFraction, 0);
-      const uf = (pl ? apiF ?? domF : domF ?? apiF) ?? st.usedFraction;
+      const rawF = pl ? apiF ?? domF : domF ?? apiF, hasFrac = rawF !== null, uf = rawF ?? st.usedFraction;
       const maxT = ctx?.maxTokens > 0 ? ctx.maxTokens : DEFAULT_MAX, apiU = numOrNull(ctx?.usedTokens, 0);
       const usedT = apiU !== null && (pl || domF === null || apiF === null || Math.round(domF * 100) === Math.round(apiF * 100))
         ? apiU : (pl ? apiF : domF) !== null ? Math.round(uf * maxT) : apiU;
@@ -429,10 +450,13 @@
       st.sig = sig;
       const ts = sampledAt ? Number(sampledAt) || Date.parse(sampledAt) : NaN;
       const stopBtn = Boolean(q1(scope, '[data-testid="stop-button"],[data-testid="cancel-button"],[data-testid="input-cancel-button"]'));
+      const prevWarn = readWarn(wk);
+      const nextWarn = hasFrac ? (prevWarn ? uf > 0.78 : uf >= 0.8) : prevWarn;
+      if (hasFrac) writeWarn(wk, nextWarn);
 
       Object.assign(st, {
         usedFraction: uf, usedTokens: usedT, maxTokens: maxT, model, camp: detectCamp(model),
-        critical: uf >= 0.85, warn: st.warn ? uf > 0.78 : uf >= 0.8,
+        critical: uf >= 0.85, warn: nextWarn,
         tps, latestTps, ttftSeconds, cacheHitRate, sampledAt, taskUsage, groups,
         streaming: Boolean((latestTps > 0 && ((Number.isFinite(ts) && Math.abs(Date.now() - ts) <= 12000) || changed)) || stopBtn),
       });
@@ -445,7 +469,7 @@
       for (const n of sr?.querySelectorAll?.(`[${STYLE_ATTR}="1"],[${INJ_ATTR}="1"]`) || []) safe(() => n.remove());
       resetShift();
       if (host) { host.removeAttribute?.('data-pv-warn'); host.removeAttribute?.('data-pv-crit'); host.style?.removeProperty?.('--pv-pct'); }
-      host = sr = refs = lastPl = null; st.sig = '';
+      host = sr = refs = activeWarnKey = null; resetSession(true);
     }
 
     function attach(th) {
@@ -502,34 +526,36 @@
 
       if (spdCard) {
         const qs = (s) => q1(spdCard, s), isNatSpd = ga(spdCard, 'data-ag-ui-spd-card') === '1';
+        const idA = (id, a) => (bid(id) ? a : { id, ...a });
         if (!isNatSpd) {
           const head = inj('div', 'spd-h', null, [
             el('span', '', AH),
             el('div', 'spd-tg', null, [
               el('span', 'spd-big', null, [el('span', 'spd-rate', { text: DASH }), el('small', 'spd-u', { 'data-ag-pulse-spd-unit': '1', hidden: true, text: 'tok/s' })]),
-              el('span', 'spd-sub', null, [el('span', 'spd-lat'), el('span', 'spd-dot', { ...AH, text: ' \u00b7 ' }), el('span', 'spd-mdl', bid('speed-model') ? { text: DASH } : { id: 'speed-model', text: DASH })]),
+              el('span', 'spd-sub', null, [el('span', 'spd-lat'), el('span', 'spd-dot', { ...AH, text: ' \u00b7 ' }), el('span', 'spd-mdl', idA('speed-model', { text: DASH }))]),
             ]),
             el('span', '', AH),
           ]);
           const dl = inj('dl', 'spd-dl', { 'data-ag-pulse-spd-dl': '1' }, [
             el('dt', '', { 'data-fb-i18n': 'speedAvgLabel' }),
-            el('dd', 'spd-avg', bid('avg-rate') ? { text: DASH } : { id: 'avg-rate', text: DASH }),
+            el('dd', 'spd-avg', idA('avg-rate', { text: DASH })),
             el('dt', '', { 'data-fb-i18n': 'speedTtftLabel' }),
             el('dd', 'spd-ttft', { text: DASH }),
             el('dt', '', { 'data-ag-pulse-effort-lbl': '1', hidden: true }),
-            el('dd', 'spd-eff', bid('speed-effort') ? { 'data-ag-pulse-effort-val': '1', hidden: true } : { id: 'speed-effort', 'data-ag-pulse-effort-val': '1', hidden: true }),
+            el('dd', 'spd-eff', idA('speed-effort', { 'data-ag-pulse-effort-val': '1', hidden: true })),
           ]);
           spdCard.insertBefore(head, spdCard.firstChild || null);
           spdCard.insertBefore(dl, head.nextSibling || null);
         }
         const dlScope = isNatSpd ? spdCard : (qs('dl.spd-dl') || spdCard);
+        const sp = (id, sel, sc = spdCard) => (isNatSpd ? bid(id) : q1(sc, sel) || bid(id));
         Object.assign(refs, {
-          spdRate: isNatSpd ? bid('latest-rate') : (qs('.spd-rate') || bid('latest-rate')),
-          spdUnit: qs('[data-ag-pulse-spd-unit="1"]'), spdLatLbl: qs('.spd-lat,[data-fb-i18n="speedLatestLabel"]'),
-          spdAvgLbl: q1(dlScope, '[data-fb-i18n="speedAvgLabel"]'), spdAvgVal: isNatSpd ? (bid('avg-rate') || bid('latest-rate')) : (q1(dlScope, '.spd-avg') || bid('avg-rate')),
-          spdTtftLbl: q1(dlScope, '[data-fb-i18n="speedTtftLabel"]'), spdTtftVal: isNatSpd ? bid('ttft') : (q1(dlScope, '.spd-ttft') || bid('ttft')),
-          spdModelVal: isNatSpd ? bid('speed-model') : (qs('.spd-mdl') || bid('speed-model')),
-          spdEffLbl: q1(dlScope, '[data-ag-pulse-effort-lbl="1"]'), spdEffVal: isNatSpd ? bid('speed-effort') : (q1(dlScope, '.spd-eff') || bid('speed-effort')),
+          spdRate: sp('latest-rate', '.spd-rate'), spdUnit: qs('[data-ag-pulse-spd-unit="1"]'),
+          spdLatLbl: qs('.spd-lat,[data-fb-i18n="speedLatestLabel"]'),
+          spdAvgLbl: q1(dlScope, '[data-fb-i18n="speedAvgLabel"]'), spdAvgVal: sp('avg-rate', '.spd-avg', dlScope) || bid('latest-rate'),
+          spdTtftLbl: q1(dlScope, '[data-fb-i18n="speedTtftLabel"]'), spdTtftVal: sp('ttft', '.spd-ttft', dlScope),
+          spdModelVal: sp('speed-model', '.spd-mdl'),
+          spdEffLbl: q1(dlScope, '[data-ag-pulse-effort-lbl="1"]'), spdEffVal: sp('speed-effort', '.spd-eff', dlScope),
         });
       }
 
@@ -564,7 +590,7 @@
         for (const id of WATCH_IDS) { const n = bid(id); if (n) safe(() => textObs.observe(n, { childList: true, characterData: true, subtree: true })); }
       }
 
-      paint(); lastDomSig = domSig(); return true;
+      ingest(null); return true;
     }
 
     const race = (p, ms) => new Promise((r) => { const k = setTimeout(() => r(null), ms); k?.unref?.(); const d = (v) => { clearTimeout(k); r(v || null); }; Promise.resolve(p).then(d, () => d(null)); });
@@ -580,16 +606,12 @@
         safe(() => callFn(JSON.stringify({ id, input })));
       }), 2000);
     };
-    const resolveCid = () => safe(() => {
-      const c = ga(host?.closest?.('[data-cascade-id]') || q1(host?.closest?.(CONV_SEL), '[data-cascade-id]'), 'data-cascade-id');
-      return (c && GUID_RE.test(c)) ? c : win.location?.pathname?.match?.(/\/c\/([0-9a-f-]{36})/i)?.[1] || null;
-    }) || null;
 
     async function sync() {
       if (inact()) { clrPoll(); return getDebugState(); }
       if (!attach()) return getDebugState();
       if (pSync) return pSync;
-      const ah = win.agPulseHost, cid = resolveCid();
+      const ah = win.agPulseHost, reqHost = host, cid = resolveCid(reqHost);
       pSync = (async () => {
         let res = null, err = false;
         if (isFn(ah?.getMetrics)) {
@@ -600,7 +622,7 @@
           const fb = await fetchBridge(cid);
           if (fb) res = res ? { ...fb, ...res, groups: res.groups?.length ? res.groups : fb.groups, speed: { ...fb.speed, ...res.speed, taskUsage: res.speed?.taskUsage || fb.speed?.taskUsage } } : fb;
         }
-        if (!inact() && host) ingest(res || null);
+        if (!inact() && host === reqHost && resolveCid(reqHost) === cid) ingest(res || null);
         pSync = null;
         return getDebugState();
       })();
@@ -656,7 +678,7 @@
         if (win[INST_KEY] === api) delete win[INST_KEY];
         if (G[INST_KEY] === api) delete G[INST_KEY];
       });
-      detach(); prefHost = null;
+      detach(); prefHost = null; warnByCid.clear();
       if (singleton === api) singleton = null;
     }
 
