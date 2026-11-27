@@ -49,7 +49,7 @@
 :host([data-ag-ui-tier~="2"]) .bar > [data-card="context"] > :not(.context-ring) { display: none !important; }
 `;
 
-  // Readable Direction A Shadow DOM CSS using --ag-ui-* tokens (no gradients, glow, scale animation, or monospace).
+  // Readable Direction A Shadow DOM CSS using --ag-ui-* card tokens (16px radius, 248px card shell, soft meter glow).
   const CSS = `
 :host, *, ::before, ::after { box-sizing: border-box; }
 :host {
@@ -63,6 +63,8 @@
   --ac: var(--ag-ui-accent, #6EA0F7);
   --wn: var(--ag-ui-warn, #E2A336);
   --dg: var(--ag-ui-danger, #E06C65);
+  --mc: var(--ac);
+  --gk: var(--ag-ui-glow-k, 1);
   --tr: color-mix(in srgb, var(--fg) 8%, transparent);
   --ft: var(--ag-ui-fs-title, 12.5px);
   --fb: var(--ag-ui-fs-body, 12px);
@@ -79,6 +81,8 @@
   user-select: none;
   z-index: 20;
 }
+:host([data-pv-warn="1"]) { --mc: var(--wn); }
+:host([data-pv-crit="1"]) { --mc: var(--dg); }
 :host([hidden]), .card[hidden], :host([data-layout="blocked"]) > .bar { display: none !important; }
 :host([data-layout="blocked"]) {
   position: fixed !important; left: -9999px !important; top: -9999px !important;
@@ -124,67 +128,84 @@
 .context-ring > svg { width: 13px; height: 13px; display: block; overflow: visible; }
 .context-ring .ag-ring-track { fill: none; stroke: var(--bd); stroke-width: 1.6; }
 .context-ring .ag-ring-fill {
-  fill: none; stroke: var(--ac); stroke-width: 1.6; stroke-linecap: round;
+  fill: none; stroke: var(--mc); stroke-width: 1.6; stroke-linecap: round;
   transform: rotate(-90deg); transform-origin: 6.5px 6.5px;
 }
 .card {
   position: absolute; right: 0; left: auto; bottom: calc(100% + 10px);
-  width: min(280px, calc(100vw - 24px)); padding: 12px;
-  border: 1px solid var(--bd); border-radius: var(--ag-ui-r-md, 12px);
+  width: min(248px, calc(100vw - 24px)); padding: 8px 10px 10px;
+  border: 1px solid var(--bd); border-radius: var(--ag-ui-r-xl, 16px);
   background-color: var(--s2); background-image: none; backdrop-filter: none;
-  box-shadow: var(--ag-ui-shadow-pop, 0 12px 32px rgba(0, 0, 0, .45));
+  box-shadow: var(--ag-ui-shadow-card, 0 16px 40px rgba(0, 0, 0, .5));
   color: var(--fg); font-family: inherit; font-variant-numeric: tabular-nums;
   z-index: 9999; transform: translateX(var(--pv-cx, 0px));
 }
 .card:not([hidden]) { display: flex; flex-direction: column; gap: 8px; }
-.ctx-h, .q-h, .q-rh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.ctx-tg { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; font-size: var(--ft); font-weight: var(--ws); line-height: 17px; color: var(--fg); }
-.ctx-p { color: var(--ac); font-variant-numeric: tabular-nums; }
-.ctx-k { font-size: var(--fb); line-height: 16px; color: var(--f2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ctx-h, .spd-h { display: grid; grid-template-columns: 24px 1fr 24px; align-items: center; }
+.c-ico {
+  appearance: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 7px;
+  background-color: transparent; background-image: none; box-shadow: none;
+  color: var(--fm); display: grid; place-items: center; cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.c-ico:hover { background-color: var(--hv); color: var(--fg); }
+.c-ico:focus-visible { outline: 1.5px solid var(--bs); outline-offset: -1.5px; }
+.c-ico > svg { width: 14px; height: 14px; display: block; pointer-events: none; }
+:host([data-pv-warn="1"]) .ctx-cmp-ico,
+:host([data-pv-crit="1"]) .ctx-cmp-ico,
+.ctx-cmp-ico[data-hot="1"] {
+  color: var(--mc);
+  background-color: color-mix(in srgb, var(--mc) 14%, transparent);
+}
+.ctx-tg, .spd-tg { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+.ctx-p, .spd-big { font-size: 14px; font-weight: var(--ws); line-height: 18px; font-variant-numeric: tabular-nums; }
+.ctx-p { color: var(--mc); }
+.spd-big { color: var(--ac); }
+.spd-u { font-size: var(--fx); font-weight: var(--wm); color: var(--f2); margin-left: 2px; }
+.ctx-subline, .spd-sub {
+  font-size: var(--fb); line-height: 16px; color: var(--f2); font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
 .track {
-  position: relative; display: block; width: 100%; height: 5px; margin: 0; padding: 0;
-  border: 0; border-radius: 2.5px; background-color: var(--tr); background-image: none;
-  box-shadow: none; overflow: hidden;
+  position: relative; display: block; width: 100%; height: 8px; margin: 0; padding: 0;
+  border: 0; border-radius: 999px; background-color: var(--tr); background-image: none;
+  box-shadow: none; overflow: visible;
 }
 .track > i {
-  display: block; height: 100%; width: 0%; border-radius: 2.5px;
-  background-color: var(--ac); background-image: none; box-shadow: none;
+  position: absolute; left: 0; top: 0; bottom: 0; width: 0%; max-width: 100%; border-radius: 999px;
+  background-color: var(--mc);
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--mc) 78%, transparent), var(--mc));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--mc) calc(35% * var(--gk)), transparent);
   transition: width 160ms ease;
 }
-.ctx-sub { font-size: var(--fx); line-height: 15px; color: var(--fm); font-variant-numeric: tabular-nums; }
-.ctx-s { height: 1px; width: 100%; background-color: var(--bd); flex: 0 0 auto; }
+.ctx-sub { text-align: center; font-size: var(--fx); line-height: 14px; color: var(--fm); font-variant-numeric: tabular-nums; margin-top: -2px; }
+.ctx-s { height: 1px; background-color: var(--bd); margin: 0 2px; flex: 0 0 auto; }
 .q-sec, .q-l { display: flex; flex-direction: column; gap: 8px; }
-.q-t { font-size: var(--ft); font-weight: var(--ws); line-height: 17px; color: var(--fg); }
-.q-c, .q-w { font-size: var(--fx); line-height: 15px; color: var(--fm); font-variant-numeric: tabular-nums; }
-.q-c, .q-m { white-space: nowrap; }
-.q-i { display: flex; flex-direction: column; gap: 4px; }
-.q-rh { font-size: var(--fb); line-height: 16px; }
-.q-n { font-weight: 500; color: var(--fg); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.q-m { color: var(--f2); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
-.q-b { position: relative; width: 100%; height: 3px; border-radius: 1.5px; background-color: var(--tr); overflow: hidden; }
-.q-f { display: block; height: 100%; border-radius: 1.5px; background-color: var(--f2); }
-:host([data-pv-warn="1"]) .context-ring .ag-ring-fill { stroke: var(--wn); }
+.q-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 2px; }
+.q-t, .q-c, .q-w { font-size: var(--fx); font-weight: 400; line-height: 14px; color: var(--fm); font-variant-numeric: tabular-nums; }
+.q-c { white-space: nowrap; }
+.q-i { display: flex; flex-direction: column; gap: 4px; padding: 0 2px; }
+.q-rh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: var(--fb); line-height: 16px; }
+.q-n { font-weight: 500; color: var(--fg); white-space: nowrap; }
+.q-m { color: var(--f2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-b { position: relative; width: 100%; height: 3px; border-radius: 999px; background-color: var(--tr); overflow: hidden; }
+.q-f { display: block; height: 100%; border-radius: inherit; background-color: var(--f2); }
 :host([data-pv-warn="1"]) .bar .chip[data-card="context"] #context-percent,
-:host([data-pv-warn="1"]) .ctx-p { color: var(--wn); }
-:host([data-pv-warn="1"]) .track > i { background-color: var(--wn); }
-:host([data-pv-crit="1"]) .context-ring .ag-ring-fill { stroke: var(--dg); }
-:host([data-pv-crit="1"]) .bar .chip[data-card="context"] #context-percent,
-:host([data-pv-crit="1"]) .ctx-p { color: var(--dg); }
-:host([data-pv-crit="1"]) .track > i { background-color: var(--dg); }
+:host([data-pv-crit="1"]) .bar .chip[data-card="context"] #context-percent { color: var(--mc); }
 .q-i[data-quota-low="1"] .q-m { color: var(--wn); }
 .q-i[data-quota-low="1"] .q-f { background-color: var(--wn); }
 .pv-cmp {
   appearance: none; display: inline-flex; align-items: center; justify-content: center;
-  width: 100%; height: 28px; padding: 0 10px; border: 0; border-radius: var(--ag-ui-r-sm, 8px);
-  background-color: transparent; background-image: none; box-shadow: none;
-  color: var(--f2); font-family: inherit; font-size: var(--fb); font-weight: var(--wm); line-height: 16px;
+  width: 100%; height: 26px; padding: 0 10px; border: 0; border-radius: var(--ag-ui-r-sm, 8px);
+  background-color: color-mix(in srgb, var(--mc) 12%, transparent); background-image: none; box-shadow: none;
+  color: var(--mc); font-family: inherit; font-size: var(--fb); font-weight: 500; line-height: 16px;
   cursor: pointer; transition: background-color 120ms ease, color 120ms ease;
 }
-.pv-cmp:hover { background-color: var(--hv); color: var(--fg); }
+.pv-cmp:hover { background-color: color-mix(in srgb, var(--mc) 18%, transparent); }
 .pv-cmp:focus-visible { outline: 1.5px solid var(--bs); outline-offset: -1.5px; }
 .heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0; font-size: var(--ft); font-weight: var(--ws); line-height: 17px; color: var(--fg); }
 .heading > span:first-child { white-space: nowrap; }
-dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: var(--fb); line-height: 16px; font-variant-numeric: tabular-nums; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; padding: 0 2px; font-size: var(--fb); line-height: 16px; font-variant-numeric: tabular-nums; }
 dt { color: var(--f2); font-weight: 400; }
 dd { margin: 0; text-align: right; color: var(--fg); font-weight: 500; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 ${TIER_CSS}
@@ -194,19 +215,16 @@ ${TIER_CSS}
   // (e.g. inline-widget.cjs) so native context-hero / quota-details yield without duplicating UI.
   const EXTERNAL_OVERRIDE_CSS = `
 #context-card:not([data-ag-ui-ctx-card="1"]) > :not([data-ag-cs-pulse-injected="1"]):not(#context-track) { display: none !important; }
+#speed-card:not([data-ag-ui-spd-card="1"]) > .heading, #speed-card:not([data-ag-ui-spd-card="1"]) dl > :is([data-fb-i18n="speedTpsLabel"], #latest-rate, [data-fb-i18n="speedModelLabel"], #speed-model) { display: none !important; }
 .bar .chip[data-card="speed"] { gap: 4px !important; height: 26px !important; padding: 0 6px !important; border: 0 !important; background-color: transparent !important; color: var(--fm) !important; font-size: var(--fx) !important; box-shadow: none !important; }
 .bar .chip[data-card="context"] { gap: 6px !important; height: 26px !important; min-height: 26px !important; padding: 0 8px 0 6px !important; border: 0 !important; border-radius: 13px !important; background-color: var(--hv) !important; color: var(--fg) !important; font-size: var(--fb) !important; font-weight: 500 !important; box-shadow: none !important; }
 .context-ring { width: 13px !important; height: 13px !important; }
-#context-card, #speed-card { width: min(280px, calc(100vw - 24px)) !important; padding: 12px !important; border: 1px solid var(--bd) !important; border-radius: var(--ag-ui-r-md, 12px) !important; background-color: var(--s2) !important; background-image: none !important; backdrop-filter: none !important; box-shadow: var(--ag-ui-shadow-pop, 0 12px 32px rgba(0, 0, 0, .45)) !important; color: var(--fg) !important; transform: translateX(var(--pv-cx, 0px)) !important; }
+#context-card, #speed-card { width: min(248px, calc(100vw - 24px)) !important; padding: 8px 10px 10px !important; border: 1px solid var(--bd) !important; border-radius: var(--ag-ui-r-xl, 16px) !important; background-color: var(--s2) !important; background-image: none !important; backdrop-filter: none !important; box-shadow: var(--ag-ui-shadow-card, 0 16px 40px rgba(0, 0, 0, .5)) !important; color: var(--fg) !important; transform: translateX(var(--pv-cx, 0px)) !important; }
 #context-card:not([hidden]), #speed-card:not([hidden]) { display: flex !important; flex-direction: column !important; gap: 8px !important; }
-#context-track { width: 100% !important; height: 5px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 2.5px !important; background-color: var(--tr) !important; background-image: none !important; box-shadow: none !important; overflow: hidden !important; }
-#context-fill { display: block !important; height: 100% !important; border-radius: 2.5px !important; background-color: var(--ac) !important; background-image: none !important; box-shadow: none !important; }
-:host([data-pv-warn="1"]) .context-ring .ag-ring-fill { stroke: var(--wn) !important; }
-:host([data-pv-warn="1"]) .bar .chip[data-card="context"] #context-percent, :host([data-pv-warn="1"]) .ctx-p { color: var(--wn) !important; }
-:host([data-pv-warn="1"]) #context-fill { background-color: var(--wn) !important; }
-:host([data-pv-crit="1"]) .context-ring .ag-ring-fill { stroke: var(--dg) !important; }
-:host([data-pv-crit="1"]) .bar .chip[data-card="context"] #context-percent, :host([data-pv-crit="1"]) .ctx-p { color: var(--dg) !important; }
-:host([data-pv-crit="1"]) #context-fill { background-color: var(--dg) !important; }
+#context-track { width: 100% !important; height: 8px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 999px !important; background-color: var(--tr) !important; background-image: none !important; box-shadow: none !important; overflow: visible !important; position: relative !important; }
+#context-fill { position: absolute !important; left: 0 !important; top: 0 !important; bottom: 0 !important; max-width: 100% !important; border-radius: 999px !important; background-color: var(--mc) !important; background-image: linear-gradient(90deg, color-mix(in srgb, var(--mc) 78%, transparent), var(--mc)) !important; box-shadow: 0 0 10px color-mix(in srgb, var(--mc) calc(35% * var(--gk)), transparent) !important; }
+:host([data-pv-warn="1"]) .context-ring .ag-ring-fill, :host([data-pv-crit="1"]) .context-ring .ag-ring-fill { stroke: var(--mc) !important; }
+:host([data-pv-warn="1"]) .bar .chip[data-card="context"] #context-percent, :host([data-pv-crit="1"]) .bar .chip[data-card="context"] #context-percent, :host([data-pv-warn="1"]) .ctx-p, :host([data-pv-crit="1"]) .ctx-p { color: var(--mc) !important; }
 .q-i[data-quota-low="1"] .q-m { color: var(--wn) !important; }
 .q-i[data-quota-low="1"] .q-f { background-color: var(--wn) !important; }
 `;
@@ -219,20 +237,24 @@ ${TIER_CSS}
     ['ctxAriaTpl', 'composerCtxAriaTpl'],
     ['quota5hTitle', 'composerQuota5hTitle'],
     ['compactBtn', 'composerCompactBtn'],
+    ['refreshBtn', 'composerRefreshBtn'],
     ['speedTitle', 'composerSpeedTitle'],
+    ['speedLatestLabel', 'composerSpeedLatestLabel'],
+    ['speedAvgLabel', 'composerSpeedAvgLabel'],
+    ['speedEffortLabel', 'composerSpeedEffortLabel'],
     ['speedTpsLabel', 'composerSpeedTpsLabel'],
     ['speedTtftLabel', 'composerSpeedTtftLabel'],
     ['speedModelLabel', 'composerSpeedModelLabel'],
   ];
   const FB_ROWS = {
-    'zh-CN': ['上下文', '上下文已用 {0}%', '5 小时额度', '使用 /compact 压缩上下文', '生成速度', '输出速度', '首字延迟', '当前模型'],
-    'zh-TW': ['上下文', '上下文已用 {0}%', '5 小時額度', '使用 /compact 壓縮上下文', '生成速度', '輸出速度', '首字延遲', '目前模型'],
-    en: ['Context', 'Context used {0}%', '5-hour quota', 'Compact context (/compact)', 'Generation speed', 'Speed', 'TTFT', 'Active model'],
-    ja: ['コンテキスト', 'コンテキスト使用率 {0}%', '5時間クォータ', '/compact でコンテキストを圧縮', '生成速度', '速度', '初回応答', '現在のモデル'],
-    ko: ['컨텍스트', '컨텍스트 사용량 {0}%', '5시간 할당량', '/compact로 컨텍스트 압축', '생성 속도', '속도', '첫 토큰 지연', '현재 모델'],
-    es: ['Contexto', 'Contexto usado {0}%', 'Cuota de 5 horas', 'Compactar contexto (/compact)', 'Velocidad', 'Velocidad', 'TTFT', 'Modelo activo'],
-    fr: ['Contexte', 'Contexte utilisé {0}%', 'Quota 5 heures', 'Compacter le contexte (/compact)', 'Débit', 'Débit', 'TTFT', 'Modèle actif'],
-    de: ['Kontext', 'Kontext belegt {0}%', '5-Stunden-Kontingent', 'Kontext komprimieren (/compact)', 'Geschwindigkeit', 'Rate', 'TTFT', 'Aktives Modell'],
+    'zh-CN': ['上下文', '上下文已用 {0}%', '5 小时额度', '压缩上下文（/compact）', '刷新用量', '生成速度', '最近一轮', '平均速度', '推理强度', '输出速度', '首字延迟', '当前模型'],
+    'zh-TW': ['上下文', '上下文已用 {0}%', '5 小時額度', '壓縮上下文（/compact）', '重新整理用量', '生成速度', '最近一輪', '平均速度', '推理強度', '輸出速度', '首字延遲', '目前模型'],
+    en: ['Context', 'Context used {0}%', '5-hour quota', 'Compact context (/compact)', 'Refresh usage', 'Generation speed', 'Latest turn', 'Average speed', 'Reasoning effort', 'Speed', 'TTFT', 'Active model'],
+    ja: ['コンテキスト', 'コンテキスト使用率 {0}%', '5時間クォータ', '/compact でコンテキストを圧縮', '使用量を更新', '生成速度', '直近のターン', '平均速度', '推論強度', '速度', '初回応答', '現在のモデル'],
+    ko: ['컨텍스트', '컨텍스트 사용량 {0}%', '5시간 할당량', '/compact로 컨텍스트 압축', '사용량 새로고침', '생성 속도', '최근 턴', '평균 속도', '추론 강도', '속도', '첫 토큰 지연', '현재 모델'],
+    es: ['Contexto', 'Contexto usado {0}%', 'Cuota de 5 horas', 'Compactar contexto (/compact)', 'Actualizar uso', 'Velocidad', 'Último turno', 'Velocidad media', 'Esfuerzo', 'Velocidad', 'TTFT', 'Modelo activo'],
+    fr: ['Contexte', 'Contexte utilisé {0}%', 'Quota 5 heures', 'Compacter le contexte (/compact)', "Actualiser l'usage", 'Débit', 'Dernier tour', 'Vitesse moyenne', 'Effort', 'Débit', 'TTFT', 'Modèle actif'],
+    de: ['Kontext', 'Kontext belegt {0}%', '5-Stunden-Kontingent', 'Kontext komprimieren (/compact)', 'Nutzung aktualisieren', 'Geschwindigkeit', 'Letzte Runde', 'Durchschnitt', 'Denkaufwand', 'Rate', 'TTFT', 'Aktives Modell'],
   };
 
   function normFbLang(raw, win) {
@@ -291,6 +313,17 @@ ${TIER_CSS}
     }
     if (kids) for (const c of kids) if (c) el.appendChild(c);
     return el;
+  }
+
+  function mkSvgIcon(doc, paths) {
+    const mkSvg = (t, a) => {
+      const n = isFn(doc.createElementNS) ? doc.createElementNS(SVG_NS, t) : doc.createElement(t);
+      for (const [k, v] of Object.entries(a)) n.setAttribute?.(k, String(v));
+      return n;
+    };
+    const svg = mkSvg('svg', { viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+    for (let i = 0; i < paths.length; i++) svg.appendChild(mkSvg('path', { d: paths[i] }));
+    return svg;
   }
 
   function mkSvgRing(doc) {
@@ -916,6 +949,25 @@ ${TIER_CSS}
         const k = ns[i].getAttribute('data-fb-i18n');
         if (k && typeof t[k] === 'string' && ns[i].textContent !== t[k]) ns[i].textContent = t[k];
       }
+      const ts = sr.querySelectorAll?.('[data-fb-i18n-title]') || [];
+      for (let i = 0; i < ts.length; i++) {
+        const k = ts[i].getAttribute('data-fb-i18n-title');
+        if (k && typeof t[k] === 'string') {
+          if (ts[i].getAttribute?.('title') !== t[k]) ts[i].setAttribute?.('title', t[k]);
+          if (ts[i].getAttribute?.('aria-label') !== t[k]) ts[i].setAttribute?.('aria-label', t[k]);
+        }
+      }
+    };
+
+    const readTrigEffort = (hostEl) => {
+      const doc = gD();
+      const scope = hostEl?.closest?.('[data-testid="conversation-view"],[data-cascade-id]') || doc;
+      const tr = scope?.querySelector?.('[data-testid="model-selector-trigger"]') || doc?.querySelector?.('[data-testid="model-selector-trigger"]');
+      if (!tr) return '';
+      const d = tr.getAttribute?.('data-ces-eff-label') || tr.getAttribute?.('data-ces-orch-eff-label');
+      if (d && String(d).trim()) return String(d).trim();
+      const sp = tr.querySelector?.('[data-ces-eff-label],[data-ces-orch-eff-label]');
+      return String(sp?.getAttribute?.('data-ces-eff-label') || sp?.getAttribute?.('data-ces-orch-eff-label') || '').trim();
     };
 
     const applySnapToInst = (it, snap) => {
@@ -957,8 +1009,20 @@ ${TIER_CSS}
         it.xChip.setAttribute('aria-label', String(t.ctxAriaTpl || 'Context used {0}%').replace(/\{0\}/g, String(pct)));
       }
       sT('ttft', isFin(sp.ttftSeconds) && sp.ttftSeconds >= 0 ? `${sp.ttftSeconds.toFixed(sp.ttftSeconds < 10 ? 2 : 1)}s` : DASH);
-      sT('latest-rate', cardTps !== null ? `${cardTps.toFixed(1)} tok/s` : DASH);
+      sT('latest-rate', cardTps !== null ? cardTps.toFixed(1) : DASH);
+      const spdUnit = sr.querySelector?.('[data-ag-pulse-spd-unit="1"]');
+      if (spdUnit) spdUnit.hidden = cardTps === null;
+      sT('avg-rate', barTps !== null ? `${barTps.toFixed(1)} tok/s` : DASH);
       sT('speed-model', model);
+      const eff = readTrigEffort(fbEl);
+      const effLbl = sr.querySelector?.('[data-ag-pulse-effort-lbl="1"]');
+      const effVal = byId('speed-effort');
+      if (effLbl && effVal) {
+        const showEff = Boolean(eff);
+        effLbl.hidden = !showEff;
+        effVal.hidden = !showEff;
+        if (effVal.textContent !== eff) effVal.textContent = eff;
+      }
       sT('context-summary', `${pct}%`);
       sT('context-tokens', `${fmtTok(uTok)} / ${fmtTok(maxTok)}`);
 
@@ -1118,17 +1182,51 @@ ${TIER_CSS}
         E('span', { id: 'context-percent', text: '0%' }),
       ]);
 
-      const sCard = E('section', { cls: 'card', id: 'speed-card', hidden: true }, [
-        E('div', { cls: 'heading' }, [E('span', { 'data-fb-i18n': 'speedTitle', text: t0.speedTitle })]),
+      const sCard = E('section', { cls: 'card', id: 'speed-card', 'data-ag-ui-spd-card': '1', hidden: true }, [
+        E('div', { cls: 'spd-h' }, [
+          E('span', { 'aria-hidden': 'true' }),
+          E('div', { cls: 'spd-tg' }, [
+            E('span', { cls: 'spd-big' }, [
+              E('span', { id: 'latest-rate', text: DASH }),
+              E('small', { cls: 'spd-u', 'data-ag-pulse-spd-unit': '1', hidden: true, text: 'tok/s' }),
+            ]),
+            E('span', { cls: 'spd-sub' }, [
+              E('span', { cls: 'spd-lat', 'data-fb-i18n': 'speedLatestLabel', text: t0.speedLatestLabel }),
+              E('span', { cls: 'spd-dot', 'aria-hidden': 'true', text: ' \u00b7 ' }),
+              E('span', { id: 'speed-model', text: DASH }),
+            ]),
+          ]),
+          E('span', { 'aria-hidden': 'true' }),
+        ]),
         E('dl', null, [
-          E('dt', { 'data-fb-i18n': 'speedTpsLabel', text: t0.speedTpsLabel }),
-          E('dd', { id: 'latest-rate', text: DASH }),
+          E('dt', { 'data-fb-i18n': 'speedAvgLabel', text: t0.speedAvgLabel }),
+          E('dd', { id: 'avg-rate', text: DASH }),
           E('dt', { 'data-fb-i18n': 'speedTtftLabel', text: t0.speedTtftLabel }),
           E('dd', { id: 'ttft', text: DASH }),
-          E('dt', { 'data-fb-i18n': 'speedModelLabel', text: t0.speedModelLabel }),
-          E('dd', { id: 'speed-model', text: DASH }),
+          E('dt', { 'data-fb-i18n': 'speedEffortLabel', 'data-ag-pulse-effort-lbl': '1', hidden: true, text: t0.speedEffortLabel }),
+          E('dd', { id: 'speed-effort', 'data-ag-pulse-effort-val': '1', hidden: true, text: '' }),
         ]),
       ]);
+
+      const cmpIcoBtn = E('button', {
+        ...NO_TR_HOST_ATTRS,
+        type: 'button',
+        cls: 'c-ico ctx-cmp-ico notranslate',
+        'data-ag-pulse-compact-icon': '1',
+        'data-fb-i18n-title': 'compactBtn',
+        title: t0.compactBtn,
+        'aria-label': t0.compactBtn,
+      }, [mkSvgIcon(doc, ['M2.5 6.5h4v-4M13.5 9.5h-4v4M6.5 6.5L2 2M9.5 9.5L14 14'])]);
+
+      const refIcoBtn = E('button', {
+        ...NO_TR_HOST_ATTRS,
+        type: 'button',
+        cls: 'c-ico ctx-ref-ico notranslate',
+        'data-ag-pulse-refresh': '1',
+        'data-fb-i18n-title': 'refreshBtn',
+        title: t0.refreshBtn,
+        'aria-label': t0.refreshBtn,
+      }, [mkSvgIcon(doc, ['M13 8a5 5 0 1 1-1.6-3.7', 'M13 2.5v2.8h-2.8'])]);
 
       const cmpBtn = E('button', {
         ...NO_TR_HOST_ATTRS,
@@ -1146,14 +1244,20 @@ ${TIER_CSS}
         hidden: true,
       }, [
         E('div', { cls: 'ctx-h' }, [
+          cmpIcoBtn,
           E('div', { cls: 'ctx-tg' }, [
-            E('span', { cls: 'ctx-t', 'data-ag-ui-ctx-title': '1', 'data-fb-i18n': 'ctxTitle', text: t0.ctxTitle }),
             E('span', { cls: 'ctx-p', id: 'context-summary', 'data-ag-pulse-ctx-pct': '1', text: '0%' }),
+            E('span', { cls: 'ctx-subline' }, [
+              E('span', { cls: 'ctx-t', 'data-ag-ui-ctx-title': '1', 'data-fb-i18n': 'ctxTitle', text: t0.ctxTitle }),
+              E('span', { cls: 'ctx-dot', 'aria-hidden': 'true', text: ' \u00b7 ' }),
+              E('span', { cls: 'ctx-k', id: 'context-tokens', 'data-ag-pulse-capacity': '1', text: `${DASH} / 512k` }),
+            ]),
           ]),
-          E('span', { cls: 'ctx-k', id: 'context-tokens', 'data-ag-pulse-capacity': '1', text: `${DASH} / 512k` }),
+          refIcoBtn,
         ]),
         E('div', { cls: 'track', id: 'context-track' }, [E('i', { id: 'context-fill' })]),
         E('div', { cls: 'ctx-sub', 'data-ag-pulse-subagents': '1', hidden: true }),
+        cmpBtn,
         E('div', { cls: 'ctx-s', 'data-ag-pulse-sep': '1', hidden: true }),
         E('section', { cls: 'q-sec', 'data-ag-pulse-quotas': '1', hidden: true }, [
           E('div', { cls: 'q-h' }, [
@@ -1162,7 +1266,6 @@ ${TIER_CSS}
           ]),
           E('div', { cls: 'q-l', 'data-ag-pulse-qrows': '1' }),
         ]),
-        cmpBtn,
       ]);
 
       sr.appendChild(E('div', { cls: 'bar' }, [sChip, xChip]));
@@ -1173,6 +1276,12 @@ ${TIER_CSS}
         anc, host, sr, sChip, xChip, sCard, xCard,
         ro: null, curFtTier: 0, curBarTier: 0, pendW: 0, hasPendW: false, lastFtTv: '', lastBarTv: '', rafId: null, tmId: null, cid: null, snap: null,
       };
+
+      refIcoBtn.addEventListener('click', (e) => {
+        e?.preventDefault?.();
+        e?.stopPropagation?.();
+        if (!w.__agCsPulseBridgeInst) void refreshInst(it);
+      });
 
       const markAct = () => { activeHost = host; };
       host.addEventListener?.('pointerdown', markAct);

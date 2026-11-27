@@ -502,30 +502,19 @@ test('Task 2, 3, 4 & Invariants: Q&A selected contrast (.bg-secondary.border-bor
     'Q&A selected tokens must adapt to accent / --primary in dark & light themes'
   );
 
-  // ── Task 3: Subagent-only running spinner dash (primary stays 4x4 dot) ──
+  // ── Task 3: Direction A monochrome breathing spinner (14px hollow ring + inset 3px accent dot) ──
   const baseSpinnerLine = css.split('\n').find((l) => l.startsWith('html[data-ag-cs-style] [data-testid="status-loading-spinner"]{')) || '';
   assert.ok(
-    baseSpinnerLine.includes('width:4px !important;height:4px !important;min-width:4px !important;min-height:4px !important;margin:0 !important;border-radius:999px !important;'),
-    'Primary status-loading-spinner must keep its 4px x 4px glowing center dot untouched'
-  );
-  const subSpinnerLine =
-    css.split('\n').find((l) => l.includes('[data-testid="subagent-node"]') && l.includes('[data-agent-state-dot]:first-child')) || '';
-  assert.ok(subSpinnerLine, 'Must define dedicated subagent-only spinner core dash rule');
-  assert.ok(
-    subSpinnerLine.includes('[data-testid="subagent-node"]') &&
-      subSpinnerLine.includes('[data-testid="running-row"]') &&
-      subSpinnerLine.includes('[data-testid="background-task-row"]') &&
-      subSpinnerLine.includes('[data-ag-sub-running="1"]'),
-    'Subagent spinner dash rule must match subagent-node, running-row, background-task-row, and data-ag-sub-running="1"'
-  );
-  assert.ok(
-    subSpinnerLine.includes('width:7px !important;height:2px !important;min-width:7px !important;min-height:2px !important;border-radius:999px !important;'),
-    'Subagent spinner core must be a crisp centered 7px x 2px pill dash'
+    baseSpinnerLine.includes('width:14px !important;height:14px !important;') &&
+      baseSpinnerLine.includes('border:1.5px solid var(--ag-ui-accent) !important;') &&
+      baseSpinnerLine.includes('animation:ag-cs-run-breath 1.6s ease-in-out infinite !important;') &&
+      baseSpinnerLine.includes('&::after{content:"";position:absolute;inset:3px;border-radius:999px;background-color:var(--ag-ui-accent);'),
+    'Running status-loading-spinner must use Direction A 14px monochrome breathing ring with inset 3px accent center dot'
   );
   assert.equal(
-    subSpinnerLine.includes('conversation-row-sidebar') || subSpinnerLine.includes('data-ag-cs-row-running'),
+    baseSpinnerLine.includes('conic-gradient') || baseSpinnerLine.includes('var(--_rr)'),
     false,
-    'Subagent spinner dash rule must NEVER target primary conversation-row-sidebar rows'
+    'Running status-loading-spinner must not use legacy rainbow conic-gradient or --_rr'
   );
 
   // ── Task 4: Home Studio orbital dead CSS cleanup ─────────────────────
@@ -536,7 +525,8 @@ test('Task 2, 3, 4 & Invariants: Q&A selected contrast (.bg-secondary.border-bor
     css.includes('html[data-ag-cs-style][data-ag-cs-accent="mono"] :is(.ag-cs-settings-brand-svg,.ag-cs-settings-brand-mark svg){filter:grayscale(1);}'),
     'Mono accent grayscale rule for .ag-cs-settings-brand-svg and .ag-cs-settings-brand-mark svg must be preserved'
   );
-  assert.ok(css.includes('ag-cs-orbit-spin'), 'Active spinner orbit animation must remain intact');
+  assert.ok(css.includes('ag-cs-run-breath'), 'Direction A monochrome breathing keyframes must remain intact');
+  assert.equal(css.includes('ag-cs-orbit-spin'), false, 'Legacy rainbow orbit spin must be retired');
 
   // ── Verify flattenMainStyleSheet expands both Task 2 and Task 3 rules cleanly ──
   const fnMatch = ui.match(/function flattenMainStyleSheet\(\)[\s\S]*?\n  \}/);

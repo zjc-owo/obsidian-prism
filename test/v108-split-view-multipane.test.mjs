@@ -331,8 +331,8 @@ test('Issue #62 CSS & Budget Gate: tiling-splitter transparent hitbox + ::before
   const pvbBuf = fs.readFileSync(pvbPath);
   const pvbTxt = pvbBuf.toString('utf8');
   assert.ok(
-    pvbBuf.length <= 45000,
-    `pulse-vial-bridge.js must stay <= 45,000 B (readable uncompressed rewrite with external override CSS, warn/danger colors, and subagent row while Ch1 stays < 450,000 B after retiring vial-core.js), got ${pvbBuf.length}`
+    pvbBuf.length <= 48000,
+    `pulse-vial-bridge.js must stay <= 48,000 B (Direction A card redesign & top-row action buttons while Ch1 stays < 450,000 B), got ${pvbBuf.length}`
   );
   assert.equal(pvbTxt.includes('\r'), false);
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(pvbTxt), false);

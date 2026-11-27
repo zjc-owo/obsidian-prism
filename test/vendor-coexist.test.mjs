@@ -2732,8 +2732,8 @@ test('Issue #81: inline-fallback TIER_CSS never declares --c so external Dashboa
   const bridgeBytes = fs.statSync(bridgePath).size;
 
   assert.ok(
-    bridgeBytes <= 45000,
-    `pulse-vial-bridge.js must stay <= 45,000 B (readable uncompressed rewrite with external override CSS, warn/danger colors, and subagent row while Ch1 stays < 450,000 B after retiring vial-core.js; got ${bridgeBytes})`
+    bridgeBytes <= 48000,
+    `pulse-vial-bridge.js must stay <= 48,000 B (Direction A card redesign & top-row action buttons while Ch1 stays < 450,000 B; got ${bridgeBytes})`
   );
   assert.equal(/--c\s*:/.test(fbSrc), false, 'inline-fallback.js must not declare --c: CSS custom property');
   assert.equal(/var\(\s*--c\s*[,)]/.test(fbSrc), false, 'inline-fallback.js must not reference var(--c)');

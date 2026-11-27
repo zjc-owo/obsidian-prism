@@ -37,9 +37,13 @@ const COMPOSER_UI_KEYS = [
   ['subagentTpl', 'composerSubagentTpl'],
   ['subagentCountTpl', 'composerSubagentCountTpl'],
   ['compactBtn', 'composerCompactBtn'],
+  ['refreshBtn', 'composerRefreshBtn'],
   ['compactInserted', 'composerCompactInserted'],
   ['compactCopied', 'composerCompactCopied'],
   ['speedTitle', 'composerSpeedTitle'],
+  ['speedLatestLabel', 'composerSpeedLatestLabel'],
+  ['speedAvgLabel', 'composerSpeedAvgLabel'],
+  ['speedEffortLabel', 'composerSpeedEffortLabel'],
   ['speedTpsLabel', 'composerSpeedTpsLabel'],
   ['speedTtftLabel', 'composerSpeedTtftLabel'],
   ['speedModelLabel', 'composerSpeedModelLabel'],
@@ -323,8 +327,8 @@ test('Direction A Batch 3 budgets, redlines, retired vial-core.js, and 8-languag
   const pvbSrc = fs.readFileSync(pvbPath, 'utf8');
   const fbSrc = fs.readFileSync(fbPath, 'utf8');
   assert.ok(
-    Buffer.byteLength(pvbSrc, 'utf8') <= 45_000,
-    `pulse-vial-bridge.js must stay <= 45,000 B (readable uncompressed rewrite with external override CSS, warn/danger colors, and subagent row while Ch1 stays < 450,000 B after retiring vial-core.js), got ${Buffer.byteLength(pvbSrc, 'utf8')}`
+    Buffer.byteLength(pvbSrc, 'utf8') <= 48_000,
+    `pulse-vial-bridge.js must stay <= 48,000 B (Direction A card redesign & top-row action buttons while Ch1 stays < 450,000 B), got ${Buffer.byteLength(pvbSrc, 'utf8')}`
   );
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(pvbSrc), false, 'pulse-vial-bridge.js must have 0 innerHTML');
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(fbSrc), false, 'inline-fallback.js must have 0 innerHTML');
@@ -495,12 +499,29 @@ test('Direction A composer bar + popover: speed & context chips, SVG ring, singl
     assert.equal(xCard.querySelectorAll('[data-ag-pulse-qgroup]')[0].querySelector('[data-ag-pulse-weekly="1"]').textContent, 'Weekly 64% left');
     env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
 
-    // /compact hidden below 80%, shown >= 80%, triggers original editor insert + clipboard copy
+    // /compact full-width button hidden below 80%, top-row icon button always clickable; refresh icon triggers sync()
     const cmpBtn = xCard.querySelector('.pv-cmp');
-    assert.equal(cmpBtn.hidden, true, '/compact must stay hidden below 80%');
+    const cmpIcoBtn = xCard.querySelector('.ctx-cmp-ico');
+    const refIcoBtn = xCard.querySelector('.ctx-ref-ico');
+    assert.ok(cmpIcoBtn && refIcoBtn, 'Context popover top row must render left compact and right refresh icon buttons');
+    assert.equal(cmpIcoBtn.hasAttribute('data-hot'), false, 'Compact icon button must not be highlighted below 80%');
+    assert.equal(cmpBtn.hidden, true, 'Full-width /compact button must stay hidden below 80%');
     for (const a of ALL_NO_TR_ATTRS) {
       assert.equal(cmpBtn.hasAttribute(a), true, `/compact button must carry anti-translation attr ${a}`);
     }
+    cmpIcoBtn.dispatchEvent('click');
+    assert.equal(env.editor.value, '/compact', 'Top-row compact icon button must insert /compact even below 80%');
+    assert.equal(env.getClipboard(), '/compact', 'Top-row compact icon button must copy /compact to clipboard');
+    env.editor.value = '';
+
+    // Refresh icon button calls sync() immediately
+    let refreshHits = 0;
+    const prevCall = env.win.__agPrismMetricsCall;
+    env.win.__agPrismMetricsCall = (raw) => { refreshHits += 1; prevCall(raw); };
+    refIcoBtn.dispatchEvent('click');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.ok(refreshHits >= 1, 'Top-row refresh icon button must trigger metrics sync immediately');
+    env.win.__agPrismMetricsCall = prevCall;
 
     // Drop cacheHitRate, speed & subagents, raise context to 84%
     snap = {
@@ -517,18 +538,45 @@ test('Direction A composer bar + popover: speed & context chips, SVG ring, singl
     assert.equal(cacheEl.hidden, true, 'Cache hit text must hide when cacheHitRate is missing');
     assert.equal(sr.getElementById('tps').textContent, '—', 'Missing speed must display em-dash');
     assert.equal(sr.querySelector('[data-card="speed"] .speed-unit').hidden, true, 'Unit suffix must hide when speed is missing');
-    assert.equal(cmpBtn.hidden, false, '/compact must appear at >= 80%');
+    assert.equal(cmpIcoBtn.getAttribute('data-hot'), '1', 'Top-row compact icon button must highlight at >= 80%');
+    assert.equal(cmpBtn.hidden, false, 'Full-width /compact button must appear at >= 80%');
+    const cardKids = [...xCard.children];
+    assert.ok(
+      cardKids.indexOf(sr.getElementById('context-track')) < cardKids.indexOf(cmpBtn) &&
+        cardKids.indexOf(cmpBtn) < cardKids.indexOf(xCard.querySelector('.ctx-s')),
+      'Full-width /compact button must sit below progress bar and above quota divider'
+    );
     cmpBtn.dispatchEvent('click');
     assert.equal(env.editor.value, '/compact', '/compact click must insert /compact into composer editor');
     assert.equal(env.getClipboard(), '/compact', '/compact click must copy /compact to clipboard');
 
-    // Open speed popover: dl with tok/s, TTFT, active model
+    // Open speed popover: centered latest-turn header + dl with average speed, TTFT, and optional reasoning effort
+    snap = {
+      ...snap,
+      speed: { ...snap.speed, tps: 74.0, latestTps: 61.1, ttftSeconds: 0.42 },
+    };
+    await tel.refresh();
     chips[0].dispatchEvent('click');
+    await bridge.sync();
     const sCard = sr.getElementById('speed-card');
     assert.equal(sCard.hidden, false, 'Clicking speed must open speed popover');
     assert.equal(xCard.hidden, true, 'Opening speed popover must close context popover');
-    assert.equal(sr.getElementById('ttft').textContent, '0.42s');
+    assert.equal(sr.getElementById('latest-rate').textContent, '61.1');
+    assert.equal(sCard.querySelector('.spd-lat').textContent, '最近一轮');
     assert.equal(sr.getElementById('speed-model').textContent, 'Gemini 4 Neon');
+    assert.equal(sr.getElementById('avg-rate').textContent, '74.0 tok/s');
+    assert.equal(sr.getElementById('ttft').textContent, '0.42s');
+    assert.equal(sr.getElementById('speed-effort').hidden, true, 'Effort row must hide when model trigger has no effort label');
+
+    const trig = env.doc.createElement('button');
+    trig.setAttribute('data-testid', 'model-selector-trigger');
+    const effTag = env.doc.createElement('span');
+    effTag.setAttribute('data-ces-eff-label', '超高');
+    trig.appendChild(effTag);
+    env.footer.appendChild(trig);
+    await bridge.sync();
+    assert.equal(sr.getElementById('speed-effort').hidden, false, 'Effort row must show when model trigger carries data-ces-eff-label');
+    assert.equal(sr.getElementById('speed-effort').textContent, '超高');
 
     // A3 + 2b: Decoupled host toolbar tiers (main 5-tier footer data-t at 640/515/450/395/345) vs pulse bar tiers (data-ag-ui-tier at 450/345)
     env.resetFooterRectReads();
@@ -786,12 +834,18 @@ test(
         const ringFill = sr.querySelector('.ag-ring-fill');
         const pillPct = sr.getElementById('context-percent');
         const ctxPct = sr.getElementById('context-summary');
-        const ctxTg = xCard.querySelector('.ctx-tg');
+        const ctxHead = xCard.querySelector('.ctx-h');
+        const cmpIco = xCard.querySelector('.ctx-cmp-ico');
+        const refIco = xCard.querySelector('.ctx-ref-ico');
+        const ctxSubline = xCard.querySelector('.ctx-subline');
         const ctxTok = sr.getElementById('context-tokens');
         const subRow = sr.querySelector('[data-ag-pulse-subagents="1"]');
         const qTitle = xCard.querySelector('.q-t');
         const qCache = xCard.querySelector('.q-c');
         const cmpBtn = xCard.querySelector('.pv-cmp');
+        const spdHead = sCard.querySelector('.spd-h');
+        const spdBig = sCard.querySelector('.spd-big');
+        const spdSub = sCard.querySelector('.spd-sub');
         const qRows = sr.querySelectorAll('[data-ag-pulse-qgroup]');
         const cs = (el) => getComputedStyle(el);
         return {
@@ -816,23 +870,38 @@ test(
           cardWidth: cs(xCard).width,
           cardBg: cs(xCard).backgroundColor,
           cardRadius: cs(xCard).borderRadius,
-          cardPadding: cs(xCard).paddingTop,
+          cardPaddingTop: cs(xCard).paddingTop,
+          cardPaddingLeft: cs(xCard).paddingLeft,
+          cardPaddingBottom: cs(xCard).paddingBottom,
           cardGap: cs(xCard).rowGap,
           cardShadow: cs(xCard).boxShadow,
           cardBgImage: cs(xCard).backgroundImage,
-          ctxTitleFontSize: cs(ctxTg).fontSize,
-          ctxTitleFontWeight: cs(ctxTg).fontWeight,
-          ctxTokensFontSize: cs(ctxTok).fontSize,
+          ctxHeadDisplay: cs(ctxHead).display,
+          ctxHeadCols: cs(ctxHead).gridTemplateColumns,
+          cmpIcoWidth: cs(cmpIco).width,
+          cmpIcoHeight: cs(cmpIco).height,
+          cmpIcoRadius: cs(cmpIco).borderRadius,
+          cmpIcoColor: cs(cmpIco).color,
+          cmpIcoBg: cs(cmpIco).backgroundColor,
+          refIcoWidth: cs(refIco).width,
+          ctxPctFontSize: cs(ctxPct).fontSize,
+          ctxPctFontWeight: cs(ctxPct).fontWeight,
           ctxPctColor: cs(ctxPct).color,
+          ctxSublineFontSize: cs(ctxSubline).fontSize,
+          ctxTokensFontSize: cs(ctxTok).fontSize,
           trackHeight: cs(track).height,
           trackRadius: cs(track).borderRadius,
           fillBg: cs(fill).backgroundColor,
           fillBgImage: cs(fill).backgroundImage,
+          fillShadow: cs(fill).boxShadow,
           subFontSize: cs(subRow).fontSize,
           subColor: cs(subRow).color,
+          subTextAlign: cs(subRow).textAlign,
           qTitleFontSize: cs(qTitle).fontSize,
           qTitleFontWeight: cs(qTitle).fontWeight,
+          qTitleColor: cs(qTitle).color,
           qCacheFontSize: cs(qCache).fontSize,
+          qCacheColor: cs(qCache).color,
           qRowFontSize: cs(qRows[0].querySelector('.q-rh')).fontSize,
           qNameFontWeight: cs(qRows[0].querySelector('.q-n')).fontWeight,
           qItemGap: cs(qRows[0]).rowGap,
@@ -842,10 +911,17 @@ test(
           qLowFillBg: cs(qRows[1].querySelector('.q-f')).backgroundColor,
           qLowMetaColor: cs(qRows[1].querySelector('.q-m')).color,
           qWeeklyFontSize: cs(qRows[0].querySelector('.q-w')).fontSize,
+          cmpHeight: cs(cmpBtn).height,
+          cmpRadius: cs(cmpBtn).borderRadius,
           cmpFontSize: cs(cmpBtn).fontSize,
           cmpFontWeight: cs(cmpBtn).fontWeight,
-          speedTitleFontSize: cs(sCard.querySelector('.heading')).fontSize,
-          speedTitleFontWeight: cs(sCard.querySelector('.heading')).fontWeight,
+          cmpColor: cs(cmpBtn).color,
+          cmpBg: cs(cmpBtn).backgroundColor,
+          spdHeadDisplay: cs(spdHead).display,
+          spdHeadButtons: spdHead.querySelectorAll('button').length,
+          spdBigFontSize: cs(spdBig).fontSize,
+          spdBigFontWeight: cs(spdBig).fontWeight,
+          spdSubFontSize: cs(spdSub).fontSize,
           speedDlFontSize: cs(sCard.querySelector('dl')).fontSize,
         };
       };
@@ -999,11 +1075,16 @@ test(
     assert.deepEqual(toRgb(out.darkWarn.pillPctColor), [226, 163, 54], 'Dark warn pill % uses --ag-ui-warn (#E2A336)');
     assert.deepEqual(toRgb(out.darkWarn.ctxPctColor), [226, 163, 54], 'Dark warn title % uses --ag-ui-warn (#E2A336)');
     assert.deepEqual(toRgb(out.darkWarn.fillBg), [226, 163, 54], 'Dark warn bar fill uses --ag-ui-warn (#E2A336)');
+    assert.deepEqual(toRgb(out.darkWarn.cmpIcoColor), [226, 163, 54], 'Dark warn compact icon uses --ag-ui-warn');
+    assert.notEqual(out.darkWarn.cmpIcoBg, 'rgba(0, 0, 0, 0)', 'Dark warn compact icon gains 14% state tint bg');
+    assert.deepEqual(toRgb(out.darkWarn.cmpColor), [226, 163, 54], 'Dark warn full-width compact button uses --ag-ui-warn');
 
     assert.deepEqual(toRgb(out.darkCrit.ringFillStroke), [224, 108, 101], 'Dark crit ring uses --ag-ui-danger (#E06C65)');
     assert.deepEqual(toRgb(out.darkCrit.pillPctColor), [224, 108, 101], 'Dark crit pill % uses --ag-ui-danger (#E06C65)');
     assert.deepEqual(toRgb(out.darkCrit.ctxPctColor), [224, 108, 101], 'Dark crit title % uses --ag-ui-danger (#E06C65)');
     assert.deepEqual(toRgb(out.darkCrit.fillBg), [224, 108, 101], 'Dark crit bar fill uses --ag-ui-danger (#E06C65)');
+    assert.deepEqual(toRgb(out.darkCrit.cmpIcoColor), [224, 108, 101], 'Dark crit compact icon uses --ag-ui-danger');
+    assert.deepEqual(toRgb(out.darkCrit.cmpColor), [224, 108, 101], 'Dark crit full-width compact button uses --ag-ui-danger');
 
     // Light normal, warn & critical
     assert.deepEqual(toRgb(out.light.cardBg), [255, 255, 255]);
@@ -1041,31 +1122,52 @@ test(
       assert.equal(th.ringWidth, '13px', `${label}: SVG ring width must be 13px`);
       assert.equal(th.ringHeight, '13px', `${label}: SVG ring height must be 13px`);
       assert.equal(th.ringStrokeWidth, '1.6px', `${label}: SVG ring stroke-width must be 1.6px`);
-      assert.equal(th.cardWidth, '280px', `${label}: popover width must be 280px`);
-      assert.equal(th.cardRadius, '12px', `${label}: popover radius must be 12px`);
-      assert.equal(th.cardPadding, '12px', `${label}: popover padding must be 12px`);
+      assert.equal(th.cardWidth, '248px', `${label}: popover width must be 248px`);
+      assert.equal(th.cardRadius, '16px', `${label}: popover radius must be 16px (--ag-ui-r-xl)`);
+      assert.equal(th.cardPaddingTop, '8px', `${label}: popover top padding must be 8px`);
+      assert.equal(th.cardPaddingLeft, '10px', `${label}: popover side padding must be 10px`);
+      assert.equal(th.cardPaddingBottom, '10px', `${label}: popover bottom padding must be 10px`);
       assert.equal(th.cardGap, '8px', `${label}: popover gap must be 8px`);
-      assert.notEqual(th.cardShadow, 'none', `${label}: popover must have --ag-ui-shadow-pop`);
+      assert.ok(
+        th.cardShadow.includes(label === 'dark' ? 'rgba(0, 0, 0, 0.5)' : 'rgba(0, 0, 0, 0.14)'),
+        `${label}: popover must use --ag-ui-shadow-card, got ${th.cardShadow}`
+      );
       assert.equal(th.cardBgImage, 'none', `${label}: popover must have zero gradient background-image`);
-      assert.equal(th.ctxTitleFontSize, '12.5px', `${label}: popover title must be 12.5px (--ag-ui-fs-title)`);
-      assert.equal(th.ctxTitleFontWeight, '550', `${label}: popover title weight must be 550 (--ag-ui-fw-strong)`);
-      assert.equal(th.ctxTokensFontSize, '12px', `${label}: right-hand tokens must be 12px (--ag-ui-fs-body)`);
-      assert.equal(th.trackHeight, '5px', `${label}: context track height must be 5px`);
-      assert.equal(th.trackRadius, '2.5px', `${label}: context track radius must be 2.5px`);
-      assert.equal(th.fillBgImage, 'none', `${label}: context fill must be solid color (no gradient)`);
+      assert.equal(th.ctxHeadDisplay, 'grid', `${label}: context top row must be a 3-column grid`);
+      assert.equal(th.ctxHeadCols.split(' ').length, 3, `${label}: context top row must have 3 grid columns (24px 1fr 24px)`);
+      assert.ok(th.ctxHeadCols.startsWith('24px ') && th.ctxHeadCols.endsWith(' 24px'), `${label}: context top row side columns must be 24px, got ${th.ctxHeadCols}`);
+      assert.equal(th.cmpIcoWidth, '24px', `${label}: compact icon button width must be 24px`);
+      assert.equal(th.cmpIcoHeight, '24px', `${label}: compact icon button height must be 24px`);
+      assert.equal(th.cmpIcoRadius, '7px', `${label}: compact icon button radius must be 7px`);
+      assert.equal(th.refIcoWidth, '24px', `${label}: refresh icon button width must be 24px`);
+      assert.equal(th.ctxPctFontSize, '14px', `${label}: centered context percentage must be 14px`);
+      assert.equal(th.ctxPctFontWeight, '550', `${label}: centered context percentage weight must be 550`);
+      assert.equal(th.ctxSublineFontSize, '12px', `${label}: context subline must be 12px`);
+      assert.equal(th.ctxTokensFontSize, '12px', `${label}: context tokens must be 12px (--ag-ui-fs-body)`);
+      assert.equal(th.trackHeight, '8px', `${label}: context track height must be 8px`);
+      assert.equal(th.trackRadius, '999px', `${label}: context track must be pill-rounded (999px)`);
+      assert.ok(th.fillBgImage.includes('linear-gradient'), `${label}: context fill must use --mc linear gradient`);
+      assert.notEqual(th.fillShadow, 'none', `${label}: context fill must carry soft glow`);
       assert.equal(th.subFontSize, '11px', `${label}: subagent row must be 11px (--ag-ui-fs-meta)`);
-      assert.equal(th.qTitleFontSize, '12.5px', `${label}: quota section title must be 12.5px (--ag-ui-fs-title)`);
-      assert.equal(th.qTitleFontWeight, '550', `${label}: quota section title weight must be 550 (--ag-ui-fw-strong)`);
+      assert.equal(th.subTextAlign, 'center', `${label}: subagent row must be centered`);
+      assert.equal(th.qTitleFontSize, '11px', `${label}: quota section header must be 11px muted`);
+      assert.equal(th.qTitleFontWeight, '400', `${label}: quota section header weight must be 400`);
+      assert.deepEqual(toRgb(th.qTitleColor), toRgb(th.qCacheColor), `${label}: quota section title and cache hit must share muted color`);
       assert.equal(th.qCacheFontSize, '11px', `${label}: cache hit meta must be 11px (--ag-ui-fs-meta)`);
       assert.equal(th.qRowFontSize, '12px', `${label}: quota row must be 12px (--ag-ui-fs-body)`);
       assert.equal(th.qNameFontWeight, '500', `${label}: quota row name weight must be 500`);
       assert.equal(th.qItemGap, '4px', `${label}: quota item inner gap must be 4px`);
       assert.equal(th.qBarHeight, '3px', `${label}: quota bar height must be 3px`);
       assert.equal(th.qWeeklyFontSize, '11px', `${label}: weekly sub-line must be 11px (--ag-ui-fs-meta)`);
+      assert.equal(th.cmpHeight, '26px', `${label}: full-width compact button height must be 26px`);
+      assert.equal(th.cmpRadius, '8px', `${label}: full-width compact button radius must be 8px`);
       assert.equal(th.cmpFontSize, '12px', `${label}: compact button must be 12px (--ag-ui-fs-body)`);
-      assert.equal(th.cmpFontWeight, '450', `${label}: compact button weight must be 450 (--ag-ui-fw-medium)`);
-      assert.equal(th.speedTitleFontSize, '12.5px', `${label}: speed title must be 12.5px (--ag-ui-fs-title)`);
-      assert.equal(th.speedTitleFontWeight, '550', `${label}: speed title weight must be 550 (--ag-ui-fw-strong)`);
+      assert.equal(th.cmpFontWeight, '500', `${label}: compact button weight must be 500`);
+      assert.equal(th.spdHeadDisplay, 'grid', `${label}: speed top row must be a 3-column grid`);
+      assert.equal(th.spdHeadButtons, 0, `${label}: speed top row must have 0 side buttons`);
+      assert.equal(th.spdBigFontSize, '14px', `${label}: speed big rate must be 14px`);
+      assert.equal(th.spdBigFontWeight, '550', `${label}: speed big rate weight must be 550`);
+      assert.equal(th.spdSubFontSize, '12px', `${label}: speed subline must be 12px`);
       assert.equal(th.speedDlFontSize, '12px', `${label}: speed dl must be 12px (--ag-ui-fs-body)`);
     }
 
@@ -1087,7 +1189,7 @@ test(
     assert.notEqual(out.extVis.trackDisplay, 'none', 'Shared #context-track must be visible');
     assert.notEqual(out.extVis.injectedSubDisplay, 'none', 'Injected .ctx-sub must be visible');
     assert.notEqual(out.extVis.injectedQuotaDisplay, 'none', 'Injected .q-sec must be visible');
-    assert.equal(out.extVis.extCardWidth, '280px', 'External #context-card must adopt Direction A 280px width');
+    assert.equal(out.extVis.extCardWidth, '248px', 'External #context-card must adopt Direction A 248px card width');
   }
 );
 
@@ -1132,17 +1234,17 @@ test(
         setTimeout(() => window.__agPrismMetricsResolve?.(id, snap), 0);
       };
 
-      const runCase = async (leftPx) => {
+      const runCase = async (leftPx, boxW = 320) => {
         document.body.innerHTML = '';
         const conv = document.createElement('div');
         conv.setAttribute('data-testid', 'conversation-view');
         conv.setAttribute('data-cascade-id', '11111111-2222-3333-4444-555555555555');
         const box = document.createElement('div');
         box.setAttribute('data-testid', 'agent-input-box');
-        box.style.cssText = 'position:fixed;top:420px;left:' + leftPx + 'px;width:320px;';
+        box.style.cssText = 'position:fixed;top:420px;left:' + leftPx + 'px;width:' + boxW + 'px;';
         const footer = document.createElement('div');
         footer.className = 'agy-composer-footer';
-        footer.style.cssText = 'display:flex;align-items:center;justify-content:flex-start;width:320px;';
+        footer.style.cssText = 'display:flex;align-items:center;justify-content:flex-start;width:' + boxW + 'px;';
         const leftSlot = document.createElement('div');
         leftSlot.style.cssText = 'width:40px;height:32px;flex:0 0 auto;';
         const rightSlot = document.createElement('div');
@@ -1188,8 +1290,8 @@ test(
         return res;
       };
 
-      const shifted = await runCase(0);
-      const control = await runCase(400);
+      const shifted = await runCase(0, 220);
+      const control = await runCase(400, 320);
       return { shifted, control };
     })()`;
 

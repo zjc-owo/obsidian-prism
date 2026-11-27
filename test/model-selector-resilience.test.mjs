@@ -865,8 +865,8 @@ test('Scenario 5 (多触发器分屏 + 自定义模型 + 双 Observer 防互激 
   assert.ok(bytes < 450000, `Default Ch1 bundle must stay < 450,000 B after retiring vial-core.js in Batch 3, got ${bytes}`);
   const pulseBytes = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
   assert.ok(
-    pulseBytes <= 45000,
-    `pulse-vial-bridge.js must stay <= 45,000 B (readable uncompressed rewrite with external override CSS, warn/danger colors, and subagent row while Ch1 stays < 450,000 B after retiring vial-core.js), got ${pulseBytes}`
+    pulseBytes <= 48000,
+    `pulse-vial-bridge.js must stay <= 48,000 B (Direction A card redesign & top-row action buttons while Ch1 stays < 450,000 B), got ${pulseBytes}`
   );
   assert.ok(cdp.REMOVE_EXPRESSION.includes("'data-ces-slider-ready'"));
 

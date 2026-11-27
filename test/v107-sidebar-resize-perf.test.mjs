@@ -723,8 +723,8 @@ test('style.css hygiene & PR #10 / P0-1 / P0-2 CSS contracts (0 :has(), 0 non-AS
   assert.equal((css.match(/:has\(/g) || []).length, 0, 'style.css must have 0 :has() selectors');
   assert.equal(/[^\x00-\x7F]/.test(css), false, 'style.css must have 0 non-ASCII characters');
   assert.ok(
-    css.includes('.ag-cs-sidebar-glide-pill[data-ag-cs-glide-running="1"]::after{background:var(--_rb);box-shadow:0 0 6px rgba(49,134,255,.35);}'),
-    'style.css must style running glide pill accent bar with var(--_rb)'
+    css.includes('.ag-cs-sidebar-glide-pill[data-ag-cs-glide-running="1"]::after{background-color:var(--ag-ui-accent);background-image:none;box-shadow:none;animation:ag-cs-run-bar-breath 1.6s ease-in-out infinite;}'),
+    'style.css must style running glide pill accent bar with monochrome var(--ag-ui-accent) and breathing animation'
   );
   assert.ok(
     css.includes('.ag-cs-sidebar-glide-pill[data-ag-cs-glide-running="1"]{background-image:var(--ag-cs-run-wash);}'),

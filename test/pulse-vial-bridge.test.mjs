@@ -391,12 +391,12 @@ function createPulseMockEnv({
   };
 }
 
-test('pulse-vial-bridge stays <= 45,000 B (readable rewrite + external override/warn/subagent; Ch1 < 450,000 B), avoids innerHTML, and supports UMD + CJS', () => {
+test('pulse-vial-bridge stays <= 48,000 B (Direction A card redesign & top-row action buttons; Ch1 < 450,000 B), avoids innerHTML, and supports UMD + CJS', () => {
   const src = fs.readFileSync(BRIDGE_PATH, 'utf8');
   const byteSize = Buffer.byteLength(src, 'utf8');
   assert.ok(
-    byteSize <= 45_000,
-    `pulse-vial-bridge.js must stay <= 45,000 B (readable uncompressed rewrite with external override CSS, warn/danger colors, and subagent row while Ch1 stays < 450,000 B after retiring vial-core.js), got ${byteSize} B`
+    byteSize <= 48_000,
+    `pulse-vial-bridge.js must stay <= 48,000 B (Direction A card redesign & top-row action buttons while Ch1 stays < 450,000 B), got ${byteSize} B`
   );
   const ch1Bytes = Buffer.byteLength(cdp.buildInjectExpression(cdp.DEFAULT_CONFIG), 'utf8');
   assert.ok(ch1Bytes < 450_000, `Ch1 default bundle must stay < 450,000 B after retiring vial-core.js, got ${ch1Bytes} B`);
@@ -567,8 +567,44 @@ test('Direction A popover rendering: single progress bar, remaining quota labels
     await bridge.sync();
     assert.equal(subEl.hidden, true, 'Subagent row must hide when subagents === 0');
 
-    // Speed card active model
+    // Speed card: centered latest-turn header, average speed, TTFT, and optional reasoning effort
     assert.equal(sr.getElementById('speed-model')?.textContent, 'Gemini 4 Neon');
+    assert.equal(sr.querySelector('.spd-rate')?.textContent, '71.9');
+    assert.equal(sr.querySelector('.spd-lat')?.textContent, '最近一轮');
+    assert.equal(sr.getElementById('avg-rate')?.textContent, '71.9 tok/s');
+    assert.equal(sr.getElementById('speed-effort')?.hidden, true, 'Reasoning effort row hides when model trigger has no effort label');
+
+    const trig = env.makeEl('button');
+    trig.setAttribute('data-testid', 'model-selector-trigger');
+    const effSpan = env.makeEl('span');
+    effSpan.setAttribute('data-ces-eff-label', '超高');
+    trig.appendChild(effSpan);
+    env.footer.appendChild(trig);
+    await bridge.sync();
+    assert.equal(sr.getElementById('speed-effort')?.hidden, false, 'Reasoning effort row shows when trigger carries data-ces-eff-label');
+    assert.equal(sr.getElementById('speed-effort')?.textContent, '超高');
+
+    // Top-row refresh button immediately triggers sync(); top-row compact icon button works below 80% and highlights >= 80%
+    let syncHits = 0;
+    const origGet = env.win.agPulseHost.getMetrics;
+    env.win.agPulseHost.getMetrics = async (...args) => { syncHits += 1; return origGet(...args); };
+    const refBtn = card.querySelector('[data-ag-pulse-refresh="1"]');
+    const cmpIcoBtn = card.querySelector('[data-ag-pulse-compact-icon="1"]');
+    assert.ok(refBtn && cmpIcoBtn, 'Context card top row must include compact and refresh icon buttons');
+    assert.equal(cmpIcoBtn.hasAttribute('data-hot'), false, 'Compact icon button must not be highlighted below 80%');
+    cmpIcoBtn.dispatchEvent('click');
+    assert.equal(env.editor.value, '/compact', 'Compact icon button must trigger runCompact even below 80%');
+    refBtn.dispatchEvent('click');
+    await new Promise((r) => setTimeout(r, 10));
+    assert.ok(syncHits >= 1, 'Refresh icon button must trigger sync() immediately');
+
+    payload = {
+      ...payload,
+      speed: { ...payload.speed, context: { ...payload.speed.context, usedTokens: 450560, usedFraction: 0.88 } },
+    };
+    await bridge.sync();
+    assert.equal(cmpIcoBtn.getAttribute('data-hot'), '1', 'Compact icon button must highlight at >= 80%');
+    assert.equal(card.querySelector('.pv-cmp')?.hidden, false, 'Full-width compact button must appear at >= 80%');
   } finally {
     bridge.destroy();
   }
@@ -734,7 +770,7 @@ test('external [data-ag-pulse-bar="true"][data-scope="main"] host selection, inl
       styleEl.textContent.includes('#context-card:not([data-ag-ui-ctx-card="1"]) > :not([data-ag-cs-pulse-injected="1"]):not(#context-track) { display: none !important; }'),
       'External host style must include non-native yield rule even when window.__agPrismTelemetry.DIRECTION_A_CSS is loaded'
     );
-    assert.ok(styleEl.textContent.includes('#context-card, #speed-card { width: min(280px'), 'External host style must include card sizing overrides');
+    assert.ok(styleEl.textContent.includes('#context-card, #speed-card { width: min(248px'), 'External host style must include 248px card sizing overrides');
 
     // Verify NO_TR_ATTRS on injected .ctx-h, .ctx-sub, .ctx-s, .q-sec, .pv-cmp
     const card = sr.getElementById('context-card');

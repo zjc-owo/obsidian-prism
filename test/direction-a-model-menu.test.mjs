@@ -2115,7 +2115,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   const d = res.darkClaude;
   assert.deepEqual(toRgb(d.panel.bg), [28, 28, 33], 'Dark popover bg must be --ag-ui-surface-2 (#1C1C21)');
   assert.equal(d.panel.borderWidth, '1px');
-  assert.equal(d.panel.radius, '12px');
+  assert.equal(d.panel.radius, '16px');
   assert.equal(d.panel.padding, '6px');
   assert.equal(d.panel.rowGap, '0px', 'Model panel must clear vertical row-gap to 0');
   assert.equal(d.panel.backdrop, 'none');
@@ -2143,7 +2143,7 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   assert.equal(d.heading.flatPaddingBottom, '4px', 'Base UI role="presentation" group heading bottom padding must be 4px');
   assert.equal(d.heading.flatMarginTop, '0px');
   assert.equal(d.heading.flatMarginBottom, '0px');
-  assert.ok(d.panel.shadow.includes('rgba(0, 0, 0, 0.45)'), `Dark popover shadow must be neutral --ag-ui-shadow-pop, got ${d.panel.shadow}`);
+  assert.ok(d.panel.shadow.includes('rgba(0, 0, 0, 0.5)'), `Dark popover shadow must be --ag-ui-shadow-card, got ${d.panel.shadow}`);
   assert.equal(d.overlay.padding, '0px');
   assert.equal(d.overlay.borderWidth, '0px');
   assert.equal(d.header.headLineHeight, '15px');
@@ -2261,9 +2261,9 @@ test('Chromium computed styles verify Direction A model menu, 5-level segmented 
   // Light theme assertions
   const l = res.lightClaude;
   assert.deepEqual(toRgb(l.panel.bg), [255, 255, 255], 'Light popover bg must be --ag-ui-surface-2 (#FFFFFF)');
-  assert.equal(l.panel.radius, '12px');
+  assert.equal(l.panel.radius, '16px');
   assert.equal(l.panel.padding, '6px');
-  assert.ok(l.panel.shadow.includes('rgba(0, 0, 0, 0.12)'), `Light popover shadow must be neutral --ag-ui-shadow-pop, got ${l.panel.shadow}`);
+  assert.ok(l.panel.shadow.includes('rgba(0, 0, 0, 0.14)'), `Light popover shadow must be --ag-ui-shadow-card, got ${l.panel.shadow}`);
   assert.ok(toAlpha(l.segGroup.bg) > 0 && toAlpha(l.segGroup.bg) <= 0.06, `Light segmented track alpha should be ~0.04, got ${l.segGroup.bg}`);
   assert.equal(toAlpha(l.segActive.bg), 0, 'Light active segment button must stay transparent (provided by .ces-seg-thumb)');
   assert.deepEqual(toRgb(l.segThumb.bg), [255, 255, 255], 'Light active thumb background must be #FFFFFF');

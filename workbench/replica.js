@@ -433,7 +433,7 @@
     fastpickOpen: false,
     settingsOpen: false,
     settingsTab: 'appearance',
-    streaming: false,
+    streaming: urlParams.get('streaming') === '1',
     vialHigh: urlParams.get('high') === '1',
     winBlurSim: false,
     diffExpanded: urlParams.get('diff') === '1',
@@ -490,8 +490,8 @@
       connection: 'live',
       collection: { state: sim.streaming ? 'processing' : 'idle' },
       speed: {
-        tps: sim.streaming ? 95.6 : 71.9,
-        latestTps: sim.streaming ? 95.6 : 71.9,
+        tps: sim.streaming ? 95.6 : 74.0,
+        latestTps: sim.streaming ? 95.6 : 61.1,
         ttftSeconds: 0.42,
         rounds: 14,
         cacheHitRate: 0.901,
@@ -924,7 +924,7 @@
                     ${
                       sim.streaming
                         ? `<button type="button" data-testid="input-cancel-button" data-sim-action="toggle-streaming" title="Stop generation"
-                             class="bg-secondary hover:opacity-90 w-7 h-7 rounded-full cursor-pointer border-none text-foreground inline-flex items-center justify-center">${iconHtml('stopSquare')}</button>`
+                             class="bg-secondary hover:opacity-90 w-7 h-7 rounded-full cursor-pointer border-none text-foreground inline-flex items-center justify-center"><span class="inline-block w-2.5 h-2.5 rounded-sm bg-foreground"></span></button>`
                         : `<button type="button" data-testid="send-button" data-sim-action="send-composer" title="Send (Enter)"
                              class="bg-primary text-primary-foreground hover:opacity-90 w-7 h-7 rounded-full cursor-pointer border-none inline-flex items-center justify-center">${iconHtml('sendUp')}</button>`
                     }
@@ -1174,6 +1174,16 @@
                         : ''
                     }
                   </div>
+
+                  ${
+                    sim.streaming
+                      ? `<div data-testid="step-plan" data-ag-sp-running="1" class="flex flex-col gap-1.5 text-xs">
+                           <div data-testid="step-plan-item" data-status="done" class="flex items-center gap-2"><span></span><span>Replace rainbow rings with monochrome breathing</span></div>
+                           <div data-testid="step-plan-item" data-status="in_progress" class="flex items-center gap-2"><span><span data-testid="status-loading-spinner" class="inline-flex items-center"><span data-agent-state-dot="true"></span></span></span><span>Unify context &amp; speed popovers in card language</span></div>
+                           <div data-testid="step-plan-item" data-status="pending" class="flex items-center gap-2"><span></span><span>Capture workbench visual verification screenshots</span></div>
+                         </div>`
+                      : ''
+                  }
 
                   <!-- Authentic Running Items Panel ([data-testid="running-items-panel"]) -->
                   <div data-testid="running-items-panel" class="flex flex-col gap-1 p-2 rounded-lg border border-border bg-card text-xs">

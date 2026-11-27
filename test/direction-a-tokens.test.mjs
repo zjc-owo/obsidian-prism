@@ -59,8 +59,8 @@ test('style.css Direction A --ag-ui-* tokens cover dark/light dual selectors, ho
   assert.ok(ch1Bytes < 450_000, `Default Ch1 must stay < 450,000 B after retiring vial-core.js in Batch 3, got ${ch1Bytes}`);
   const pvbBytes = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
   assert.ok(
-    pvbBytes <= 45_000,
-    `pulse-vial-bridge.js must stay <= 45,000 B (readable uncompressed rewrite with external override CSS, warn/danger colors, and subagent row while Ch1 stays < 450,000 B after retiring vial-core.js), got ${pvbBytes}`
+    pvbBytes <= 48_000,
+    `pulse-vial-bridge.js must stay <= 48,000 B (Direction A card redesign & top-row action buttons while Ch1 stays < 450,000 B), got ${pvbBytes}`
   );
 
   let braceDepth = 0;

@@ -1701,7 +1701,7 @@ test('D13: inline diff escapes narrow 255px inner block to full-width 754px step
     assert.ok(css.includes(':not([role="menuitemcheckbox"])'), 'Customize Sections menuitemcheckbox must be excluded from blue selected box');
     assert.ok(css.includes('[data-ag-overview-running="1"]'), 'Overview shell must support subagent running ambient halo');
     assert.ok(css.includes('[data-ag-sub-running="1"]'), 'Running subagent row must support softened nebula ambient wash');
-    assert.ok(css.includes('background:var(--_rb) !important'), 'Sidebar running conversation row preserves classic --_rb rail');
+    assert.ok(css.includes('background-color:var(--ag-ui-accent) !important;background-image:none !important;box-shadow:none !important;animation:ag-cs-run-bar-breath 1.6s ease-in-out infinite !important;'), 'Sidebar running conversation row uses monochrome breathing var(--ag-ui-accent) rail');
     assert.ok(css.includes('[data-testid="permissions-sandbox-hint"],& [data-ag-perm-sandbox-sep="1"]'), 'Permissions menu must hide sandbox boilerplate & separator');
 
     // Verify subagent running ambient detection & clean recovery
