@@ -5,6 +5,40 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, execFileSync, spawn } = require('child_process');
+let i18nCore = null;
+try {
+  i18nCore = require('./i18n-core.js');
+} catch {
+  const parseMascotCanonical = (raw) => {
+    if (raw === false) return 'off';
+    if (typeof raw !== 'string') return null;
+    const s = raw.trim();
+    if (!s) return null;
+    if (s === 'off' || s === 'none' || s === '0' || s === 'r:0') return 'off';
+    if (s === 'crab' || s === 'dual' || s === 'minis' || s === 'quad' || s === 'quad-minis') return 'r:c1';
+    if (!s.startsWith('r:')) return null;
+    const body = s.slice(2);
+    if (!body) return null;
+    let total = 0, saw = false;
+    for (const part of body.split(',')) {
+      if (part === 'm' || part === '+m') { saw = true; continue; }
+      const m = /^([ckdw])(\d+)$/.exec(part);
+      if (!m) return null;
+      const n = parseInt(m[2], 10);
+      if (!Number.isFinite(n) || n < 0 || n > 4) return null;
+      total += n; saw = true;
+    }
+    return saw ? (total > 0 ? 'r:c1' : 'off') : null;
+  };
+  i18nCore = {
+    parseMascotCanonical,
+    normalizeMascotValue(raw, fallback = 'r:c1') {
+      if (raw === false || (typeof raw === 'string' && !raw.trim())) return 'off';
+      const parsed = parseMascotCanonical(raw);
+      return parsed !== null ? parsed : (fallback === 'off' ? 'off' : 'r:c1');
+    },
+  };
+}
 
 const STYLE_ID = 'ag-prism-css';
 const LEGACY_STYLE_ID = 'ag-claude-style-css';
@@ -114,38 +148,7 @@ const VALIDATORS = {
 };
 
 function normalizeMascotConfigValue(raw) {
-  if (typeof raw !== 'string') return null;
-  if (raw === 'dual' || raw === 'crab') return 'r:c1';
-  if (raw === 'off' || raw === 'minis' || raw === 'quad' || raw === 'quad-minis') return raw;
-  if (!raw.startsWith('r:') || raw.length <= 2) return null;
-  const m = /^r:(?:([ckdw][0-4](?:,[ckdw][0-4])*)?(\+m)?)$/.exec(raw);
-  if (!m) return null;
-  const counts = { c: 0, k: 0, d: 0, w: 0 };
-  const seen = new Set();
-  let rawTotal = 0;
-  let total = 0;
-  if (m[1]) {
-    for (const tok of m[1].split(',')) {
-      const sp = tok[0];
-      const cnt = Number(tok.slice(1));
-      if (seen.has(sp) || !Number.isInteger(cnt) || cnt < 0 || cnt > 4) return null;
-      seen.add(sp);
-      rawTotal += cnt;
-      const clamped = cnt > 0 ? 1 : 0;
-      counts[sp] = clamped;
-      total += clamped;
-    }
-  }
-  if (rawTotal > 6 || total > 4) return null;
-  const minis = Boolean(m[2]);
-  if (total === 0 && !minis) return 'off';
-  if (counts.c === 1 && counts.k === 1 && counts.d === 0 && counts.w === 0) return minis ? 'minis' : 'r:c1';
-  if (counts.c === 1 && counts.k === 1 && counts.d === 1 && counts.w === 1) return minis ? 'quad-minis' : 'quad';
-  const parts = [];
-  for (const sp of ['c', 'k', 'd', 'w']) {
-    if (counts[sp] > 0) parts.push(sp + counts[sp]);
-  }
-  return 'r:' + parts.join(',') + (minis ? '+m' : '');
+  return i18nCore.parseMascotCanonical(raw);
 }
 
 function validateConfigEntry(key, value) {
@@ -245,9 +248,8 @@ function reconcileConfigAliases(raw) {
   if (has('palette') && out.palette === 'claude') {
     out.palette = 'warm';
   }
-  if (has('mascot') && typeof out.mascot === 'string') {
-    const normMascot = normalizeMascotConfigValue(out.mascot);
-    if (normMascot !== null) out.mascot = normMascot;
+  if (has('mascot')) {
+    out.mascot = i18nCore.normalizeMascotValue(out.mascot, 'r:c1');
   }
   return out;
 }
@@ -12081,6 +12083,7 @@ const REMOVE_EXPRESSION = `(() => {
       'data-ag-cs-sidebar-collapsed',
       'data-ag-cs-sb-fold',
       'data-ag-cs-has-crab',
+      'data-ag-cs-pulse-card-open',
       'data-ag-cs-model-menu',
       'data-ag-cs-model-camp',
       'data-ag-cs-takeover-open',
@@ -12235,6 +12238,7 @@ const REMOVE_EXPRESSION = `(() => {
     'data-ag-prism-scope',
     'data-ag-cs-crab-anchor',
     'data-ag-cs-crab-view',
+    'data-ag-cs-scroll-clr',
     'data-ag-cs-scroll-seat',
     'data-ag-sp-running',
     'data-ag-cs-queued',
@@ -12261,6 +12265,7 @@ const REMOVE_EXPRESSION = `(() => {
   document.querySelectorAll('[data-testid="conversation-view"],[data-testid="autoscroll-viewport"]').forEach((el) => {
     if (el.style && typeof el.style.removeProperty === 'function') {
       el.style.removeProperty('--ag-crab-clearance');
+      el.style.removeProperty('--ag-scroll-clearance');
     }
   });
   document.querySelectorAll('.agy-scroll-bottom,button[aria-label="Scroll to Bottom"]').forEach((el) => {

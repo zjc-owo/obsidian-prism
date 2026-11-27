@@ -1246,7 +1246,13 @@
     'quad-minis': { c: 1, k: 1, d: 1, w: 1, minis: true },
   };
 
+  const SHARED_MASCOT_CORE =
+    (typeof globalThis !== 'undefined' && globalThis.__agCsI18nCore) ||
+    (typeof window !== 'undefined' && window.__agCsI18nCore) ||
+    (typeof require === 'function' ? (() => { try { return require('./i18n-core.js'); } catch { return null; } })() : null);
+
   function parseMascotSpec(raw) {
+    if (SHARED_MASCOT_CORE && isFn(SHARED_MASCOT_CORE.parseMascotSpec)) return SHARED_MASCOT_CORE.parseMascotSpec(raw);
     if (raw === false) return { c: 0, k: 0, d: 0, w: 0, minis: false };
     if (typeof raw !== 'string') return null;
     if (hasOwn(MASCOT_PRESET_MAP, raw)) return { ...MASCOT_PRESET_MAP[raw] };
@@ -1274,6 +1280,7 @@
   }
 
   function encodeMascotSpec(spec) {
+    if (SHARED_MASCOT_CORE && isFn(SHARED_MASCOT_CORE.encodeMascotSpec)) return SHARED_MASCOT_CORE.encodeMascotSpec(spec);
     const src = spec && typeof spec === 'object' ? spec : {};
     const counts = { c: 0, k: 0, d: 0, w: 0 };
     let rem = MASCOT_MAX_TOTAL;
@@ -1295,8 +1302,15 @@
   }
 
   function normalizeMascotValue(raw, fallback = 'r:c1') {
-    const parsed = parseMascotSpec(raw);
-    return parsed ? encodeMascotSpec(parsed) : fallback;
+    if (SHARED_MASCOT_CORE && isFn(SHARED_MASCOT_CORE.normalizeMascotValue)) return SHARED_MASCOT_CORE.normalizeMascotValue(raw, fallback);
+    if (raw === false) return 'off';
+    if (typeof raw === 'string') {
+      const t = raw.trim();
+      if (!t) return 'off';
+      const parsed = parseMascotSpec(t);
+      return parsed ? encodeMascotSpec(parsed) : fallback;
+    }
+    return fallback;
   }
 
   function isValidMascotValue(raw) {
@@ -1438,8 +1452,8 @@
     };
     const resolveInitialRoster = (opts) => {
       if (opts.mascot !== undefined) {
-        const parsed = parseMascotSpec(opts.mascot);
-        if (parsed) return parseMascotSpec(encodeMascotSpec(parsed)) || parsed;
+        const canonical = normalizeMascotValue(opts.mascot, 'r:c1');
+        return parseMascotSpec(canonical) || { c: 1, k: 0, d: 0, w: 0, minis: false };
       }
       const q = !!opts.quadEnabled;
       return { c: 1, k: 1, d: q ? 1 : 0, w: q ? 1 : 0, minis: !!opts.miniPileEnabled };
@@ -5029,11 +5043,9 @@
         let nextRoster = { ...roster };
         let rosterFromSpec = false;
         if (next.mascot !== undefined) {
-          const parsed = parseMascotSpec(next.mascot);
-          if (parsed) {
-            nextRoster = parseMascotSpec(encodeMascotSpec(parsed)) || parsed;
-            rosterFromSpec = true;
-          }
+          const canonical = normalizeMascotValue(next.mascot, 'r:c1');
+          nextRoster = parseMascotSpec(canonical) || { c: 1, k: 0, d: 0, w: 0, minis: false };
+          rosterFromSpec = true;
         }
         if (!rosterFromSpec) {
           if (next.quadEnabled !== undefined) {

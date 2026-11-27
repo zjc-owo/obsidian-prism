@@ -1133,12 +1133,24 @@ ${TIER_CSS}
       return true;
     };
 
+    const syncOpenAttr = () => {
+      const h = gD()?.documentElement;
+      if (!h || typeof h.setAttribute !== 'function' || typeof h.removeAttribute !== 'function') return;
+      let any = false;
+      for (const it of insts.values()) {
+        if ((it.xCard && !it.xCard.hidden) || (it.sCard && !it.sCard.hidden)) { any = true; break; }
+      }
+      if (any) h.setAttribute('data-ag-cs-pulse-card-open', '1');
+      else h.removeAttribute('data-ag-cs-pulse-card-open');
+    };
+
     const closeCards = (it, notify = false) => {
       if (!it || (!it.xCard || it.xCard.hidden) && (!it.sCard || it.sCard.hidden)) return false;
       if (it.xCard) it.xCard.hidden = true;
       if (it.sCard) it.sCard.hidden = true;
       it.xChip?.setAttribute('aria-expanded', 'false');
       it.sChip?.setAttribute('aria-expanded', 'false');
+      syncOpenAttr();
       if (notify) {
         try { gW()?.__agPulseExternalBridge?.({ event: 'card', host: it.host, open: false }); } catch {}
       }
@@ -1311,6 +1323,7 @@ ${TIER_CSS}
         xChip.setAttribute('aria-expanded', 'false');
         card.hidden = !nx;
         btn.setAttribute('aria-expanded', String(nx));
+        syncOpenAttr();
         if (nx) void refreshInst(it);
         try { w.__agPulseExternalBridge?.({ event: 'card', host, open: nx, data: it.snap || lastSnap }); } catch {}
       };
@@ -1681,6 +1694,7 @@ ${TIER_CSS}
       clrWait();
       clrSeat();
       unmountFb();
+      syncOpenAttr();
       showExt();
       snapByCid.clear();
       const w = gW();

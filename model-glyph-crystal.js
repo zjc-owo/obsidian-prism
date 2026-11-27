@@ -112,13 +112,19 @@
     const getRootHtml = () => docOf()?.documentElement || null;
     const readRootAccentTone = () => ga(getRootHtml(), 'data-ag-cs-accent') || 'follow';
 
-    const syncModelMenuAttrs = (panel) => {
+    const MODEL_MENU_SEL = '[data-testid="model-selector-panel"], [data-ag-cs-model-submenu="1"], [data-ag-cs-orch-l2="1"], [data-testid="context-menu-submenu-popup"]';
+    const syncModelMenuAttrs = (panel, anyMenu = panel) => {
       const h = getRootHtml(), ov = cl(panel, '.agy-overlay');
-      if (panel) {
+      if (anyMenu) {
         h && setAttr(h, 'data-ag-cs-model-menu', '1');
-        mOv && mOv !== ov && ra(mOv, 'data-ag-cs-model-overlay');
-        ov && setAttr(ov, 'data-ag-cs-model-overlay', '1');
-        mOv = ov;
+        if (ov) {
+          mOv && mOv !== ov && ra(mOv, 'data-ag-cs-model-overlay');
+          setAttr(ov, 'data-ag-cs-model-overlay', '1');
+          mOv = ov;
+        } else {
+          ra(mOv, 'data-ag-cs-model-overlay');
+          mOv = null;
+        }
       } else {
         ra(h, 'data-ag-cs-model-menu');
         ra(mOv, 'data-ag-cs-model-overlay');
@@ -225,7 +231,8 @@
 
     const syncModelSelectorPanel = () => {
       const panel = qs(docOf(), '[data-testid="model-selector-panel"]');
-      syncModelMenuAttrs(panel);
+      const anyMenu = panel || qs(docOf(), MODEL_MENU_SEL);
+      syncModelMenuAttrs(panel, anyMenu);
       if (!panel) {
         clearPanelRowGlyphs();
         return;

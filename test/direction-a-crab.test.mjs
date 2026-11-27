@@ -228,12 +228,30 @@ test('Direction A Batch 6: crab-only default, legacy crab+cat silent migration, 
   const exampleCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.example.json'), 'utf8'));
   assert.equal(exampleCfg.mascot, 'r:c1', 'config.example.json mascot must default to r:c1');
 
-  // 2. reconcileConfigAliases & rig silently migrate legacy crab+cat configs to 'r:c1'
-  for (const legacy of ['crab', 'dual', 'r:c1,k1', 'r:k1,c1', 'r:c2,k1']) {
-    assert.equal(cdp.reconcileConfigAliases({ mascot: legacy }).mascot, 'r:c1', `cdp must migrate ${legacy} -> r:c1`);
-    assert.equal(rig.normalizeMascotValue(legacy), 'r:c1', `rig must migrate ${legacy} -> r:c1`);
+  // 2. B2: unified mascot parser parity across cdp, settings-panel import, dual-mascot-rig, and ui-runtime/localStorage
+  for (const [raw, expected, strictValid] of [
+    ['r:c1', 'r:c1', true],
+    ['crab', 'r:c1', true],
+    ['dual', 'r:c1', true],
+    ['r:c1,k1', 'r:c1', true],
+    ['r:k1,c1', 'r:c1', true],
+    ['r:c1,k1,d0', 'r:c1', true],
+    ['r:c2,k1', 'r:c1', true],
+    ['off', 'off', true],
+    ['r:c0', 'off', true],
+    ['r:c0,k0,d0,w0', 'off', true],
+    ['', 'off', false],
+    ['r:cccc', 'r:c1', false],
+    ['invalid', 'r:c1', false],
+  ]) {
+    assert.equal(cdp.validateConfigEntry('mascot', raw), strictValid, `cdp validator parity for "${raw}"`);
+    assert.equal(rig.isValidMascotValue(raw), strictValid, `rig validator parity for "${raw}"`);
+    const imp = settingsPanel.validateImportedConfigJson(JSON.stringify({ mascot: raw }));
+    assert.equal(imp.ok, strictValid, `import validator parity for "${raw}"`);
+    if (strictValid) assert.equal(imp.settings.mascot, expected, `import canonical mismatch for "${raw}"`);
+    assert.equal(cdp.reconcileConfigAliases({ mascot: raw }).mascot, expected, `cdp reconcile mismatch for "${raw}"`);
+    assert.equal(rig.normalizeMascotValue(raw), expected, `rig normalize mismatch for "${raw}"`);
   }
-  assert.equal(cdp.reconcileConfigAliases({ mascot: 'off' }).mascot, 'off');
 
   // 3. Ch1 main bundle < 450,000 B and contains zero cat sprite assets
   const ch1 = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG, { bundleCachePath: '' });
@@ -243,23 +261,60 @@ test('Direction A Batch 6: crab-only default, legacy crab+cat silent migration, 
   assert.equal(ch1.includes('CAT_PARTS'), false, 'Ch1 must not bundle CAT_PARTS');
   assert.equal(ch1.includes('Gemini Cat'), false, 'Ch1 must not bundle Gemini Cat');
 
-  // 4. End-to-end VM runtime: legacy localStorage 'crab' & 'r:c1,k1' silently migrate to 'r:c1' and mount strictly 1 actor (clawd, 0 cat)
-  for (const savedLegacy of ['crab', 'dual', 'r:c1,k1']) {
-    const h = createVmDomHarness({ 'ag-prism:config': JSON.stringify({ mascot: savedLegacy }) });
+  // 4. End-to-end VM runtime: legacy/malformed localStorage values migrate identically to cdp/rig
+  for (const [savedRaw, expectedCfg, expectedActors] of [
+    ['crab', 'r:c1', 1],
+    ['dual', 'r:c1', 1],
+    ['r:c1,k1', 'r:c1', 1],
+    ['r:c1,k1,d0', 'r:c1', 1],
+    ['r:cccc', 'r:c1', 1],
+    ['r:c0', 'off', 0],
+    ['', 'off', 0],
+  ]) {
+    const h = createVmDomHarness({ 'ag-prism:config': JSON.stringify({ mascot: savedRaw }) });
     try {
       const res = vm.runInNewContext(cdp.buildInjectExpression(cdp.DEFAULT_CONFIG, { bundleCachePath: '' }), h.sandbox);
       assert.equal(res.status, 'ok');
       vm.runInNewContext(cdp.buildMascotChannelExpression(cdp.DEFAULT_CONFIG), h.sandbox);
-      assert.equal(h.sandbox.__agPrism.getState().cfg.mascot, 'r:c1', `runtime cfg.mascot must migrate ${savedLegacy} -> r:c1`);
+      assert.equal(h.sandbox.__agPrism.getState().cfg.mascot, expectedCfg, `runtime cfg.mascot mismatch for "${savedRaw}"`);
       const persisted = JSON.parse(h.store.get('ag-prism:config') || '{}');
-      assert.equal(persisted.mascot, 'r:c1', `localStorage must silently persist migrated r:c1 for ${savedLegacy}`);
+      assert.equal(persisted.mascot, expectedCfg, `localStorage must silently persist "${expectedCfg}" for "${savedRaw}"`);
       const actors = h.card.querySelectorAll('.ag-v2-mascot-actor');
-      assert.equal(actors.length, 1, `default/migrated ${savedLegacy} must mount strictly 1 actor`);
-      assert.equal(actors[0].getAttribute('data-mascot-id'), 'clawd', 'sole mounted actor must be clawd');
-      assert.equal(h.card.querySelector('[data-mascot-id="cat"]'), null, 'cat actor must never mount in default/migrated path');
+      assert.equal(actors.length, expectedActors, `mounted actor count mismatch for "${savedRaw}"`);
+      if (expectedActors === 1) {
+        assert.equal(actors[0].getAttribute('data-mascot-id'), 'clawd', 'sole mounted actor must be clawd');
+        assert.equal(h.card.querySelector('[data-mascot-id="cat"]'), null, 'cat actor must never mount');
+      } else {
+        assert.equal(h.doc.documentElement.hasAttribute('data-ag-cs-has-crab'), false, `"${savedRaw}" -> off must not stamp data-ag-cs-has-crab`);
+      }
       h.sandbox.__agPrism.destroy();
     } finally {
       h.cleanup();
+    }
+  }
+
+  // 4b. B1 upgrade regression: user who explicitly saved mascot:'off' under main@191aba2 (lastFileConfig.mascot='crab') must stay 'off' after upgrading to r:c1 default and across reloads
+  {
+    const legacyFileSnap = { ...cdp.DEFAULT_CONFIG, mascot: 'crab' };
+    const sharedStorage = {
+      'ag-prism:config': JSON.stringify({ mascot: 'off' }),
+      'ag-prism:lastFileConfig': JSON.stringify(legacyFileSnap),
+    };
+    for (let boot = 1; boot <= 2; boot++) {
+      const h = createVmDomHarness(sharedStorage);
+      try {
+        const res = vm.runInNewContext(cdp.buildInjectExpression(cdp.DEFAULT_CONFIG, { bundleCachePath: '' }), h.sandbox);
+        assert.equal(res.status, 'ok');
+        vm.runInNewContext(cdp.buildMascotChannelExpression(cdp.DEFAULT_CONFIG), h.sandbox);
+        assert.equal(h.sandbox.__agPrism.getState().cfg.mascot, 'off', `B1 boot #${boot}: explicitly saved mascot=off must survive upgrade`);
+        assert.equal(JSON.parse(h.store.get('ag-prism:config')).mascot, 'off', `B1 boot #${boot}: persisted ag-prism:config must remain off`);
+        assert.equal(h.doc.documentElement.hasAttribute('data-ag-cs-has-crab'), false, `B1 boot #${boot}: must not stamp has-crab`);
+        assert.equal(h.card.querySelectorAll('.ag-v2-mascot-actor').length, 0, `B1 boot #${boot}: must mount 0 actors`);
+        for (const [k, v] of h.store.entries()) sharedStorage[k] = v;
+        h.sandbox.__agPrism.destroy();
+      } finally {
+        h.cleanup();
+      }
     }
   }
 
@@ -461,22 +516,32 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
         assert.ok(darkRes.lastMsgRect.bottom <= darkRes.sbRect.top + 0.5, `last message (${darkRes.lastMsgRect.bottom}) must not overlap scroll-to-bottom button (${darkRes.sbRect.top})`);
         assert.ok(darkRes.sbRect.right < darkRes.actorRect.left, `scroll-to-bottom right (${darkRes.sbRect.right}) must not overlap crab left (${darkRes.actorRect.left})`);
 
-        // ── 2. Effort Card open + Host Permissions Menu: crab strictly below overlays ──
+        // ── 2. B4 & B5: Effort Card, Context Card, Speed Card, Host Model Menu, L2 Submenu, Permissions Menu ──
         const overlayRes = await evalJson(send, `(async () => {
+          const stage = document.querySelector('.ag-cs-crab.ag-cs-dual-stage');
+          const actor = stage.querySelector('.ag-v2-mascot-actor');
+          const sb = document.querySelector('.agy-scroll-bottom');
+          const readYield = () => ({
+            stageZ: parseInt(getComputedStyle(stage).zIndex, 10),
+            stagePe: getComputedStyle(stage).pointerEvents,
+            actorPe: getComputedStyle(actor).pointerEvents,
+            sbOp: getComputedStyle(sb).opacity,
+            sbPe: getComputedStyle(sb).pointerEvents,
+          });
+          const baseline = readYield();
+
+          // 2a. Effort Card (.ces-eff-card)
           const modelTrig = document.querySelector('[data-testid="model-selector-trigger"]');
           modelTrig.click();
           await new Promise((r) => setTimeout(r, 120));
           await new Promise((r) => requestAnimationFrame(r));
           const card = document.querySelector('.ces-eff-card');
-          const stage = document.querySelector('.ag-cs-crab.ag-cs-dual-stage');
           const cardZ = card ? parseInt(getComputedStyle(card).zIndex, 10) : -1;
-          const stageZ = parseInt(getComputedStyle(stage).zIndex, 10);
-          const stagePe = getComputedStyle(stage).pointerEvents;
+          const effYield = readYield();
           const openAttr = document.documentElement.getAttribute('data-ces-card-open');
-          // Verify hit-testing when Effort Card covers crab coordinates
           let hitInsideCard = false;
           if (card) {
-            const sr = stage.querySelector('.ag-v2-mascot-actor').getBoundingClientRect();
+            const sr = actor.getBoundingClientRect();
             const prevLeft = card.style.left, prevTop = card.style.top, prevBottom = card.style.bottom;
             card.style.bottom = 'auto';
             card.style.left = Math.round(sr.left - 20) + 'px';
@@ -487,67 +552,264 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
             card.style.top = prevTop;
             card.style.bottom = prevBottom;
           }
-          // Close Effort Card
           document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           await new Promise((r) => setTimeout(r, 80));
-          // Open Permissions Menu and check z-index > crab
+          const afterEff = readYield();
+
+          // 2b. Pulse Context Card & Speed Card (Shadow DOM)
+          const pulseHost = document.querySelector('#ag-prism-pulse-bar,[data-ag-prism-pulse-bar],[data-ag-prism-fallback="1"]');
+          const sr = pulseHost?.shadowRoot;
+          const ctxBtn = sr?.querySelector('[data-card="context"]');
+          const spdBtn = sr?.querySelector('[data-card="speed"]');
+          ctxBtn?.click();
+          await new Promise((r) => setTimeout(r, 80));
+          await new Promise((r) => requestAnimationFrame(r));
+          const ctxCardVis = !!(sr?.getElementById('context-card') && !sr.getElementById('context-card').hidden);
+          const ctxYield = readYield();
+          // Switch directly to Speed Card
+          spdBtn?.click();
+          await new Promise((r) => setTimeout(r, 80));
+          await new Promise((r) => requestAnimationFrame(r));
+          const spdCardVis = !!(sr?.getElementById('speed-card') && !sr.getElementById('speed-card').hidden);
+          const spdYield = readYield();
+          // Close Speed Card
+          spdBtn?.click();
+          await new Promise((r) => setTimeout(r, 80));
+          await new Promise((r) => requestAnimationFrame(r));
+          const afterPulse = readYield();
+
+          // 2c. Host Model Menu & L2 Submenu (detected via real MutationObserver, no manual sync)
+          const hostMdl = document.createElement('div');
+          hostMdl.setAttribute('data-testid', 'model-selector-panel');
+          document.body.appendChild(hostMdl);
+          await new Promise((r) => setTimeout(r, 60));
+          await new Promise((r) => requestAnimationFrame(r));
+          const mdlYield = readYield();
+          hostMdl.remove();
+          await new Promise((r) => setTimeout(r, 60));
+          const l2Sub = document.createElement('div');
+          l2Sub.setAttribute('data-testid', 'context-menu-submenu-popup');
+          l2Sub.setAttribute('data-ag-cs-orch-l2', '1');
+          document.body.appendChild(l2Sub);
+          await new Promise((r) => setTimeout(r, 60));
+          await new Promise((r) => requestAnimationFrame(r));
+          const l2Yield = readYield();
+          l2Sub.remove();
+          await new Promise((r) => setTimeout(r, 60));
+          await new Promise((r) => requestAnimationFrame(r));
+          const afterMdl = readYield();
+
+          // 2d. Host Permissions Menu
           const permTrig = document.querySelector('[data-testid="permissions-selector-trigger"]');
           permTrig.click();
           await new Promise((r) => setTimeout(r, 80));
           const permMenu = document.querySelector('[data-testid="permissions-menu"]');
           const permMenuZ = permMenu ? parseInt(getComputedStyle(permMenu).zIndex, 10) : -1;
-          const normalStageZ = parseInt(getComputedStyle(stage).zIndex, 10);
+          const permYield = readYield();
           permTrig.click();
+          await new Promise((r) => setTimeout(r, 60));
+
           return {
+            baseline,
             hasEffortCard: !!card,
             openAttr,
             cardZ,
-            stageZ,
-            stagePe,
+            effYield,
             hitInsideCard,
+            afterEff,
+            ctxCardVis,
+            ctxYield,
+            spdCardVis,
+            spdYield,
+            afterPulse,
+            mdlYield,
+            l2Yield,
+            afterMdl,
             permMenuZ,
-            normalStageZ,
+            permYield,
           };
         })()`);
         assert.equal(overlayRes.hasEffortCard, true, 'clicking model trigger must open Effort Card (.ces-eff-card)');
         assert.equal(overlayRes.openAttr, '1', 'html[data-ces-card-open="1"] must be set while Effort Card is open');
-        assert.ok(overlayRes.stageZ < overlayRes.cardZ, `crab z-index (${overlayRes.stageZ}) must be strictly below Effort Card (${overlayRes.cardZ})`);
-        assert.equal(overlayRes.stagePe, 'none', 'crab must yield pointer-events while Effort Card is open');
+        assert.ok(overlayRes.effYield.stageZ < overlayRes.cardZ, `crab z-index (${overlayRes.effYield.stageZ}) must be strictly below Effort Card (${overlayRes.cardZ})`);
+        assert.equal(overlayRes.effYield.actorPe, 'none', 'crab actor must yield pointer-events while Effort Card is open');
+        assert.equal(overlayRes.effYield.sbOp, '0', 'B5: scroll-to-bottom button must hide while Effort Card is open');
+        assert.equal(overlayRes.effYield.sbPe, 'none', 'B5: scroll-to-bottom button must disable pointer-events while Effort Card is open');
         assert.equal(overlayRes.hitInsideCard, true, 'Effort Card must win hit-testing over crab when overlapping');
-        assert.ok(overlayRes.normalStageZ < overlayRes.permMenuZ, `crab z-index (${overlayRes.normalStageZ}) must stay below host permissions menu (${overlayRes.permMenuZ})`);
+        assert.equal(overlayRes.afterEff.sbOp, '1', 'B5: scroll-to-bottom button must restore after Effort Card closes');
 
-        // ── 3. Split pane & mascot='off' (0 clearance when no crab) ──
+        assert.equal(overlayRes.ctxCardVis, true, 'Context card must open');
+        assert.equal(overlayRes.ctxYield.stageZ, 8, 'B4: crab stage must drop to z-index 8 when Context Card opens');
+        assert.equal(overlayRes.ctxYield.actorPe, 'none', 'B4: crab actor must yield pointer-events when Context Card opens');
+        assert.equal(overlayRes.ctxYield.sbOp, '0', 'B5: scroll-to-bottom button must hide when Context Card opens');
+        assert.equal(overlayRes.ctxYield.sbPe, 'none', 'B5: scroll-to-bottom button must disable pointer-events when Context Card opens');
+
+        assert.equal(overlayRes.spdCardVis, true, 'Speed card must open');
+        assert.equal(overlayRes.spdYield.stageZ, 8, 'B4: crab stage must drop to z-index 8 when Speed Card opens');
+        assert.equal(overlayRes.spdYield.actorPe, 'none', 'B4: crab actor must yield pointer-events when Speed Card opens');
+        assert.equal(overlayRes.spdYield.sbOp, '0', 'B5: scroll-to-bottom button must hide when Speed Card opens');
+        assert.equal(overlayRes.spdYield.sbPe, 'none', 'B5: scroll-to-bottom button must disable pointer-events when Speed Card opens');
+        assert.equal(overlayRes.afterPulse.sbOp, '1', 'B5: scroll-to-bottom button must restore after Speed Card closes');
+        assert.equal(overlayRes.afterPulse.actorPe, 'auto', 'B4: crab actor must restore pointer-events after Speed Card closes');
+
+        assert.equal(overlayRes.mdlYield.stageZ, 8, 'B4: crab must yield when host model menu opens');
+        assert.equal(overlayRes.mdlYield.actorPe, 'none', 'B4: crab actor must yield when host model menu opens');
+        assert.equal(overlayRes.mdlYield.sbOp, '0', 'B5: scroll-to-bottom button must hide when host model menu opens');
+        assert.equal(overlayRes.l2Yield.stageZ, 8, 'B4: crab must yield when L2 model submenu opens');
+        assert.equal(overlayRes.l2Yield.actorPe, 'none', 'B4: crab actor must yield when L2 model submenu opens');
+        assert.equal(overlayRes.l2Yield.sbOp, '0', 'B5: scroll-to-bottom button must hide when L2 model submenu opens');
+        assert.equal(overlayRes.afterMdl.sbOp, '1', 'B5: scroll-to-bottom button must restore after model menu closes');
+        assert.ok(overlayRes.permYield.stageZ < overlayRes.permMenuZ, `crab z-index (${overlayRes.permYield.stageZ}) must stay below host permissions menu (${overlayRes.permMenuZ})`);
+        assert.equal(overlayRes.permYield.actorPe, 'none', 'B4: crab actor must yield pointer-events when host permissions menu opens');
+
+        // ── 3. B3, M1, M2, M3: Split pane (createElement, no innerHTML), mascot='off' with visible/hidden scroll button, and translate-only position recompute ──
         const splitAndOffRes = await evalJson(send, `(async () => {
           const origCv = document.querySelector('[data-testid="conversation-view"]');
-          const secondCv = document.createElement('div');
-          secondCv.setAttribute('data-testid', 'conversation-view');
-          secondCv.innerHTML = '<div data-testid="autoscroll-viewport" style="height:200px;overflow:auto;"><div>pane2</div></div><div data-testid="agent-input-box"><div class="surface-composer-card"></div></div>';
-          origCv.parentElement.appendChild(secondCv);
+          // M3: build second split pane via createElement (no innerHTML)
+          const mkPane = (withScrollBtn) => {
+            const cv2 = document.createElement('div');
+            cv2.setAttribute('data-testid', 'conversation-view');
+            cv2.style.cssText = 'position:relative;display:flex;flex-direction:column;height:260px;width:420px;overflow:hidden;';
+            const vp2 = document.createElement('div');
+            vp2.setAttribute('data-testid', 'autoscroll-viewport');
+            vp2.style.cssText = 'flex:1 1 0%;min-height:0;overflow-y:auto;';
+            const col2 = document.createElement('div');
+            for (let i = 0; i < 12; i++) {
+              const p = document.createElement('div');
+              p.textContent = 'Split pane message line ' + i;
+              p.style.cssText = 'height:28px;line-height:28px;';
+              col2.appendChild(p);
+            }
+            vp2.appendChild(col2);
+            cv2.appendChild(vp2);
+            let sb2 = null;
+            if (withScrollBtn) {
+              sb2 = document.createElement('button');
+              sb2.type = 'button';
+              sb2.className = 'agy-scroll-bottom';
+              sb2.setAttribute('aria-label', 'Scroll to Bottom');
+              sb2.style.cssText = 'position:absolute;left:50%;bottom:112px;';
+              cv2.appendChild(sb2);
+            }
+            const ib2 = document.createElement('div');
+            ib2.setAttribute('data-testid', 'agent-input-box');
+            ib2.style.cssText = 'flex-shrink:0;padding:6px 12px 10px;';
+            const card2 = document.createElement('div');
+            card2.className = 'surface-composer-card';
+            card2.style.cssText = 'height:64px;';
+            ib2.appendChild(card2);
+            cv2.appendChild(ib2);
+            return { cv2, vp2, col2, sb2 };
+          };
+
+          // 3a. Inactive split pane WITHOUT scroll button -> 0px padding
+          const pNoBtn = mkPane(false);
+          origCv.parentElement.appendChild(pNoBtn.cv2);
           window.__agPrism.sync();
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          const secondAttr = secondCv.getAttribute('data-ag-cs-crab-view');
-          const secondPad = getComputedStyle(secondCv.querySelector('[data-testid="autoscroll-viewport"]')).paddingBottom;
-          secondCv.remove();
+          const secondAttrNoBtn = pNoBtn.cv2.getAttribute('data-ag-cs-crab-view');
+          const secondPadNoBtn = getComputedStyle(pNoBtn.vp2).paddingBottom;
+          pNoBtn.cv2.remove();
 
-          // Turn mascot off -> 0 clearance
+          // 3b. Inactive split pane WITH visible scroll button -> reserves >= 36px & zero prose overlap
+          const pWithBtn = mkPane(true);
+          origCv.parentElement.appendChild(pWithBtn.cv2);
+          window.__agPrism.sync();
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          pWithBtn.vp2.scrollTop = pWithBtn.vp2.scrollHeight;
+          await new Promise((r) => requestAnimationFrame(r));
+          const secondPadWithBtn = getComputedStyle(pWithBtn.vp2).paddingBottom;
+          const secondLastBottom = pWithBtn.col2.lastElementChild.getBoundingClientRect().bottom;
+          const secondBtnTop = pWithBtn.sb2.getBoundingClientRect().top;
+          pWithBtn.cv2.remove();
+
+          // 3c. B3 + M1: Turn mascot off with visible scroll button -> reserves space so button does NOT occlude prose; then hide button -> display:none & 0px padding!
           const curCfg = window.__agPrism.getState().cfg;
+          const vp = document.querySelector('[data-testid="autoscroll-viewport"]');
+          const sb = document.querySelector('.agy-scroll-bottom');
           window.__agPrism.refreshConfig({ ...curCfg, mascot: 'off' });
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          const vp = document.querySelector('[data-testid="autoscroll-viewport"]');
+          vp.scrollTop = vp.scrollHeight;
+          await new Promise((r) => requestAnimationFrame(r));
+          const turns = Array.from(vp.querySelectorAll('.ag-conv-column > *'));
+          const lastMsg = turns[turns.length - 1];
           const offHasCrab = document.documentElement.hasAttribute('data-ag-cs-has-crab');
           const offClrVar = vp.style.getPropertyValue('--ag-crab-clearance');
-          const offPad = getComputedStyle(vp).paddingBottom;
+          const offVisPad = getComputedStyle(vp).paddingBottom;
+          const offVisLastBottom = lastMsg.getBoundingClientRect().bottom;
+          const offVisBtnTop = sb.getBoundingClientRect().top;
+
+          // M1: host hides scroll button via [hidden] and .hidden -> must compute display:none and release clearance to 0px
+          sb.hidden = true;
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const hiddenAttrDisp = getComputedStyle(sb).display;
+          const offHiddenPad = getComputedStyle(vp).paddingBottom;
+          sb.hidden = false;
+          sb.classList.add('hidden');
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const hiddenClassDisp = getComputedStyle(sb).display;
+          sb.classList.remove('hidden');
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const restoredDisp = getComputedStyle(sb).display;
 
           // Restore crab
           window.__agPrism.refreshConfig({ ...curCfg, mascot: 'r:c1' });
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          return { secondAttr, secondPad, offHasCrab, offClrVar, offPad };
+
+          // 3d. M2: composer card moves via CSS transform (same width/height) -> geometry recomputes via throttled rAF
+          const compCard = document.querySelector('.surface-composer-card');
+          const beforeBtnBottom = parseFloat(sb.style.getPropertyValue('--ag-scroll-btn-bottom'));
+          const beforeClr = parseFloat(vp.style.getPropertyValue('--ag-crab-clearance'));
+          compCard.style.transform = 'translateY(-36px)';
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+          const afterBtnBottom = parseFloat(sb.style.getPropertyValue('--ag-scroll-btn-bottom'));
+          const afterClr = parseFloat(vp.style.getPropertyValue('--ag-crab-clearance'));
+          const translatedSbBottom = sb.getBoundingClientRect().bottom;
+          const translatedCardTop = compCard.getBoundingClientRect().top;
+          compCard.style.transform = '';
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+          return {
+            secondAttrNoBtn,
+            secondPadNoBtn,
+            secondPadWithBtn,
+            secondLastBottom,
+            secondBtnTop,
+            offHasCrab,
+            offClrVar,
+            offVisPad,
+            offVisLastBottom,
+            offVisBtnTop,
+            hiddenAttrDisp,
+            offHiddenPad,
+            hiddenClassDisp,
+            restoredDisp,
+            beforeBtnBottom,
+            afterBtnBottom,
+            beforeClr,
+            afterClr,
+            translatedSbBottom,
+            translatedCardTop,
+          };
         })()`);
-        assert.equal(splitAndOffRes.secondAttr, '0', 'inactive split pane must be tagged data-ag-cs-crab-view="0"');
-        assert.equal(splitAndOffRes.secondPad, '0px', 'inactive split pane without crab must reserve 0px padding-bottom');
+        assert.equal(splitAndOffRes.secondAttrNoBtn, '0', 'inactive split pane must be tagged data-ag-cs-crab-view="0"');
+        assert.equal(splitAndOffRes.secondPadNoBtn, '0px', 'inactive split pane without crab or visible scroll button must reserve 0px');
+        assert.ok(parseFloat(splitAndOffRes.secondPadWithBtn) >= 36, `B3: inactive split pane with visible scroll button must reserve >= 36px (got ${splitAndOffRes.secondPadWithBtn})`);
+        assert.ok(splitAndOffRes.secondLastBottom <= splitAndOffRes.secondBtnTop + 0.5, `B3: split pane last message (${splitAndOffRes.secondLastBottom}) must sit above scroll button (${splitAndOffRes.secondBtnTop})`);
+
         assert.equal(splitAndOffRes.offHasCrab, false, 'mascot=off must clear data-ag-cs-has-crab');
         assert.equal(splitAndOffRes.offClrVar, '', 'mascot=off must clear --ag-crab-clearance');
-        assert.equal(splitAndOffRes.offPad, '0px', 'mascot=off must reserve 0px padding-bottom');
+        assert.ok(parseFloat(splitAndOffRes.offVisPad) >= 36, `B3: mascot=off with visible scroll button must reserve >= 36px (got ${splitAndOffRes.offVisPad})`);
+        assert.ok(splitAndOffRes.offVisLastBottom <= splitAndOffRes.offVisBtnTop + 0.5, `B3: mascot=off last message (${splitAndOffRes.offVisLastBottom}) must not be occluded by scroll button (${splitAndOffRes.offVisBtnTop})`);
+
+        assert.equal(splitAndOffRes.hiddenAttrDisp, 'none', 'M1: scroll button with [hidden] must have display:none');
+        assert.equal(splitAndOffRes.offHiddenPad, '0px', 'B3+M1: mascot=off with hidden scroll button must reserve 0px');
+        assert.equal(splitAndOffRes.hiddenClassDisp, 'none', 'M1: scroll button with .hidden must have display:none');
+        assert.ok(splitAndOffRes.restoredDisp === 'flex' || splitAndOffRes.restoredDisp === 'inline-flex', `M1: visible scroll button must restore flex/inline-flex display (got ${splitAndOffRes.restoredDisp})`);
+
+        assert.ok(splitAndOffRes.afterBtnBottom >= splitAndOffRes.beforeBtnBottom + 32, `M2: translating composer up 36px must lift --ag-scroll-btn-bottom (${splitAndOffRes.beforeBtnBottom} -> ${splitAndOffRes.afterBtnBottom})`);
+        assert.ok(splitAndOffRes.afterClr >= splitAndOffRes.beforeClr + 32, `M2: translating composer up 36px must increase --ag-crab-clearance (${splitAndOffRes.beforeClr} -> ${splitAndOffRes.afterClr})`);
+        assert.ok(splitAndOffRes.translatedSbBottom <= splitAndOffRes.translatedCardTop - 6, `M2: scroll button (${splitAndOffRes.translatedSbBottom}) must stay above translated composer card (${splitAndOffRes.translatedCardTop})`);
 
         // ── 4. Legacy crab+cat config migration & Light mode anti-occlusion ──
         await waitReady(send, `${baseUrl}/?prism=1&theme=light&mascot=crab`, 1280, 820);
