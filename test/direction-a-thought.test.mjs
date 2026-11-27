@@ -823,6 +823,9 @@ test(
       };
       pairRemove.hostSpark.remove();
 
+      // Use immediate partials here. The previous Chromium test exercises animated delivery.
+      document.documentElement.setAttribute('data-ag-cs-motion', 'off');
+
       // --- B1: Exact main@191aba2 request text, _v3_ signatures, distinct code keys, and old-cache hit ---
       const makeB1Panel = (codeBody) => {
         const trig = document.createElement('button');
@@ -982,6 +985,77 @@ test(
 
       for (const item of [pOmit, pExtra, pUnequal]) { item.trig.remove(); item.panel.remove(); }
 
+      const addB2 = (name, code, reply) => {
+        const needle = 'B2_' + name;
+        b2Replies.set(needle, reply);
+        return makeCustomPanel([
+          { k: 'p', x: needle + ' source paragraph before the code.' },
+          { k: 'pre', x: code },
+          { k: 'p', x: 'Source paragraph after the code.' },
+        ]);
+      };
+      const tails = (body) => '译甲\\n\\n' + body + '\\n\\n译乙';
+      const fence = (code) => '\`\`\`js\\n' + code + '\\n\`\`\`';
+      const code = '    const original = 123;\\n\\n    return original;';
+      const b2Cases = {
+        twoUnknown: addB2('TWO_UNKNOWN', code, tails(fence('first unknown block') + '\\n' + fence('second unknown block'))),
+        oneUnknown: addB2('ONE_UNKNOWN', code, tails(fence('only unknown block'))),
+        bare: addB2('BARE', code, tails('const original = 123;\\n\\nreturn original;')),
+        similar: addB2('SIMILAR', code, tails(fence('const original = 124;\\nreturn original;'))),
+        unknownInline: addB2('INLINE', code, tails('\`unverifiedCall()\`')),
+      };
+      api.scanImmediate();
+      await waitFor(() => Object.values(b2Cases).every((item) => isSettled(item.panel)), 4000);
+      for (const [key, item] of Object.entries(b2Cases)) {
+        b2Res[key] = dumpPairs(item.panel);
+        if (key === 'unknownInline') b2Res.unverifiedInlineCodeCount = item.panel
+          .querySelectorAll('.ag-prism-thought-cell-dst p code').length;
+        item.trig.remove();
+        item.panel.remove();
+      }
+
+      // The original review fixture. main@191aba2 requests these exact bytes.
+      const originalCode = '    const alpha = 1;\\n\\n    const beta = 2;';
+      const makeParityPanel = (sourceCode) => {
+        const result = makeCustomPanel([
+          { k: 'p', x: 'Read the fixture before running validation.' },
+          { k: 'pre', x: sourceCode },
+          { k: 'p', x: 'After code keep the result.' },
+        ]);
+        const ol = document.createElement('ol');
+        ol.start = 5;
+        ol.type = 'A';
+        ol.reversed = true;
+        ol.appendChild(document.createElement('li')).textContent = 'Verify the cache.';
+        const bq = document.createElement('blockquote');
+        bq.appendChild(document.createElement('p')).textContent = 'Quote the result.';
+        result.panel.querySelector('pre').before(ol, bq);
+        return result;
+      };
+      const parityRequests = [];
+      const parityReply = '检查夹具。\\n1. 验证缓存。\\n> 引用结果。\\n' + fence(originalCode) + '\\n保留结果。';
+      window.__agPrismThoughtBridge.translateStream = async (req) => {
+        if (String(req?.mode || '').startsWith('tool-batch')) return { ok: true, items: [] };
+        parityRequests.push(req.text);
+        return { ok: true, text: parityReply, engine: 'ai' };
+      };
+      const parity = makeParityPanel(originalCode);
+      api.scanImmediate();
+      await waitFor(() => isSettled(parity.panel), 4000);
+      const sharedCacheCode = originalCode.replace('alpha = 1', 'alpha += 1');
+      const sharedCache = makeParityPanel(sharedCacheCode);
+      api.scanImmediate();
+      await waitFor(() => isSettled(sharedCache.panel), 4000);
+      const previewList = parity.panel.querySelector('.ag-prism-thought-cell-src ol');
+      const parityResult = {
+        requests: parityRequests,
+        signature: parity.panel.getAttribute('data-op-zh-sig'),
+        reusedSignature: sharedCache.panel.getAttribute('data-op-zh-sig'),
+        reusedDstCode: sharedCache.panel.querySelector('.ag-prism-thought-cell-dst pre')?.textContent,
+        originalList: [previewList?.start, previewList?.type, previewList?.reversed],
+      };
+      for (const item of [parity, sharedCache]) { item.trig.remove(); item.panel.remove(); }
+
       // --- M1: Partial incremental diff preserves src DOM nodes, user selection, unchanged pending nodes, and skips hidden views ---
       const m1Flights = [];
       window.__agPrismThoughtBridge = {
@@ -1054,23 +1128,36 @@ test(
 
       // Switch back to bilingual and resolve final so we can test M2 cancel-on-retranslate next
       m1Ov.querySelector('[data-thought-seg="bilingual"]').click();
-      flight1.resolve({ ok: true, text: '第一段终版旧译文。\\n\\n第二段终版旧译文。\\n\\n第三段终版旧译文。', engine: 'ai' });
+      flight1.resolve({ ok: true, text: '第一段终版旧译文。\\n\\n第二段终版旧译文。\\n\\n第三段终版旧译文。',
+        engine: 'machine-fallback', truncated: true, originalLength: 16000, translatedLength: 8000 });
       await waitFor(() => !m1Ov.hasAttribute('data-streaming') && (m1Grid.querySelectorAll('.ag-prism-thought-cell-dst')[2]?.textContent || '').includes('第三段终版旧译文'), 3000);
 
       // --- M2a: Cancel during Retranslate on already-ready panel preserves old translation, clears dot, re-enables button ---
       const rb = m1Ov.querySelector('.ag-prism-thought-retranslate-btn');
       const dot1 = m1Ov.querySelector('.ag-prism-thought-stream-dot');
+      const fallbackBadge = m1Ov.querySelector('[data-testid="thought-fallback-badge"]');
+      const truncBadge = m1Ov.querySelector('[data-testid="thought-truncated-badge"]');
+      const sigBeforeRetry = pM1.panel.getAttribute('data-op-zh-sig');
       const prevFlightLen = m1Flights.length;
       rb.click();
-      await waitFor(() => m1Flights.length > prevFlightLen, 2000);
-      const retryFlight = m1Flights[m1Flights.length - 1];
+      const getRetryFlight = () => m1Flights.slice(prevFlightLen)
+        .find((flight) => flight.req.force && flight.req.text.includes('M1_ALPHA'));
+      await waitFor(getRetryFlight, 2000);
+      const retryFlight = getRetryFlight();
       const duringRetry = { dotHidden: dot1.hidden, rbDisabled: rb.disabled };
       retryFlight.onPartial('半截被取消的新译文');
-      await wait(60);
+      const retryPartialRendered = await waitFor(() => fallbackBadge.hidden && m1Grid.textContent.includes('半截被取消的新译文'));
+      const fallbackDuringPartial = pM1.panel.hasAttribute('data-op-zh-fallback');
       retryFlight.resolve({ ok: false, cancelled: true });
       await wait(80);
       const m2RetranslateCancel = {
         duringRetry,
+        fallbackDuringPartial,
+        retryPartialRendered,
+        fallbackBadgeVisible: !fallbackBadge.hidden && getComputedStyle(fallbackBadge).display !== 'none',
+        fallbackAttr: pM1.panel.getAttribute('data-op-zh-fallback'),
+        truncation: [truncBadge.hidden, truncBadge.getAttribute('data-sent-k'), truncBadge.getAttribute('data-total-k')],
+        signatureRestored: pM1.panel.getAttribute('data-op-zh-sig') === sigBeforeRetry && sigBeforeRetry.endsWith(':fallback'),
         dotHiddenAfter: dot1.hidden,
         dataStreamingAfter: m1Ov.hasAttribute('data-streaming'),
         rbDisabledAfter: rb.disabled,
@@ -1083,10 +1170,10 @@ test(
         { k: 'p', x: 'M2_FRESH_A First paragraph streamed before cancel.' },
         { k: 'p', x: 'M2_FRESH_B Second paragraph never finished.' },
       ]);
-      const prevLen2 = m1Flights.length;
+      const getFreshCancelFlight = () => m1Flights.find((flight) => flight.req.text.includes('M2_FRESH_A'));
       api.scanImmediate();
-      await waitFor(() => m1Flights.length > prevLen2, 2000);
-      const freshCancelFlight = m1Flights[m1Flights.length - 1];
+      await waitFor(getFreshCancelFlight, 2000);
+      const freshCancelFlight = getFreshCancelFlight();
       const ov2 = pM2.panel.querySelector('.ag-prism-thought-overlay');
       const dot2 = ov2.querySelector('.ag-prism-thought-stream-dot');
       const rb2 = ov2.querySelector('.ag-prism-thought-retranslate-btn');
@@ -1108,7 +1195,42 @@ test(
         keptPartialDst0: ov2.querySelectorAll('.ag-prism-thought-cell-dst')[0]?.textContent || '',
       };
 
-      return { m5AfterInject, m5AfterRemove, b1Res, b2Res, m1AfterPartial2, m2RetranslateCancel, m2PartialCancel };
+      pM2.trig.remove();
+      pM2.panel.remove();
+      const reflow = makeCustomPanel([
+        { k: 'p', x: 'M1_REFLOW_FIRST Original paragraph before the inserted row.' },
+        { k: 'p', x: 'M1_REFLOW_SECOND The selection survives an inserted row.' },
+      ]);
+      const getReflowFlight = () => m1Flights.find((flight) => flight.req.text.includes('M1_REFLOW_FIRST'));
+      api.scanImmediate();
+      await waitFor(getReflowFlight, 2000);
+      const reflowFlight = getReflowFlight();
+      const firstPartial = '第一段译文。\\n' + fence('extra fenced text');
+      reflowFlight.onPartial(firstPartial);
+      const firstReflowSettled = await waitFor(() => dumpPairs(reflow.panel)[2]?.dst === 'extra fenced text');
+      const beforeRows = dumpPairs(reflow.panel);
+      const selectedCell = reflow.panel.querySelectorAll('.ag-prism-thought-cell-src')[1];
+      const selectedNode = selectedCell.querySelector('p').firstChild;
+      const reflowRange = document.createRange();
+      reflowRange.selectNodeContents(selectedNode);
+      sel.removeAllRanges();
+      sel.addRange(reflowRange);
+      const beforeSelection = sel.toString();
+      reflowFlight.onPartial(firstPartial + '\\n第二段译文。');
+      const secondReflowSettled = await waitFor(() => dumpPairs(reflow.panel)[2]?.dst === '第二段译文。');
+      const m1Insertion = {
+        firstReflowSettled,
+        secondReflowSettled,
+        beforeRows,
+        afterRows: dumpPairs(reflow.panel),
+        beforeSelection,
+        afterSelection: sel.toString(),
+        sameAnchor: sel.anchorNode === selectedNode,
+        sameCell: reflow.panel.querySelectorAll('.ag-prism-thought-cell-src')[2] === selectedCell,
+        extraRow: dumpPairs(reflow.panel)[1],
+      };
+      reflowFlight.resolve({ ok: true, text: firstPartial + '\\n第二段译文。', engine: 'ai' });
+      return { m5AfterInject, m5AfterRemove, b1Res, parityResult, b2Res, m1AfterPartial2, m1Insertion, m2RetranslateCancel, m2PartialCancel };
     })()`;
 
     const res = await runInHeadlessChromium(evalSrc, CHROMIUM_BIN, { requestTimeoutMs: 20000 });
@@ -1131,6 +1253,14 @@ test(
     assert.equal(res.b1Res.cachedHasBq, true, 'B1: presentation layer must still read <blockquote> from host DOM');
     assert.equal(res.b1Res.cachedPreText, '  const alpha = 1;\n\n  return alpha + 2;', 'B1: presentation layer must preserve indented <pre> & blank lines verbatim');
 
+    assert.deepEqual(res.parityResult.requests, [
+      'Read the fixture before running validation.\nVerify the cache.\nQuote the result.\nconst alpha = 1;\nconst beta = 2;\nAfter code keep the result.',
+    ], 'B1: original fixture must send the main request and reuse its cache for the operator-only edit');
+    assert.equal(res.parityResult.signature, 'ai_technical:sig_v3_1l07ekj_108');
+    assert.equal(res.parityResult.reusedSignature, res.parityResult.signature);
+    assert.equal(res.parityResult.reusedDstCode, '    const alpha += 1;\n\n    const beta = 2;');
+    assert.deepEqual(res.parityResult.originalList, [5, 'A', true], 'Source ordered list must preserve start, type and reversed');
+
     // B2 assertions
     assert.equal(res.b2Res.omit.length, 3, 'B2 omitted fence: expected 3 aligned rows');
     assert.ok(res.b2Res.omit[0].dst.includes('译文A'), 'B2 omitted fence: row 0 aligns P_A with Tr_A');
@@ -1148,6 +1278,26 @@ test(
     assert.equal(res.b2Res.unequal[2].dst, '段3补充译文');
     assert.equal(res.b2Res.unequal[3].dst, '段4尾声译文');
 
+    for (const [name, extra] of [
+      ['twoUnknown', ['first unknown block', 'second unknown block']],
+      ['oneUnknown', ['only unknown block']],
+      ['bare', []],
+      ['similar', []],
+    ]) {
+      const rows = res.b2Res[name];
+      assert.deepEqual(rows.map((row) => row.dst), [
+        '译甲', 'const original = 123;\n\n    return original;', ...extra, '译乙',
+      ], name);
+      assert.equal(rows[1].dstHasPre, true, name + ' uses the source DOM code');
+      assert.equal(rows.at(-1).src, 'Source paragraph after the code.', name);
+      for (const row of rows.slice(2, -1)) {
+        assert.equal(row.src, '', name);
+        assert.equal(row.dstHasPre, false, name + ' preserves unknown fence as plain text');
+      }
+    }
+    assert.ok(res.b2Res.unknownInline.some((row) => row.dst.includes('unverifiedCall()')));
+    assert.equal(res.b2Res.unverifiedInlineCodeCount, 0);
+
     // M1 assertions
     assert.equal(res.m1AfterPartial2.selectedBefore, 'Keep user selection');
     assert.equal(res.m1AfterPartial2.selectedAfter, 'Keep user selection', 'M1: partial update must preserve user selection in original column');
@@ -1157,9 +1307,23 @@ test(
     assert.equal(res.m1AfterPartial2.hiddenBodyMutations, 0, 'M1: hidden immersive body must not mutate during bilingual partials');
     assert.equal(res.m1AfterPartial2.hiddenDstMutationsInRaw, 0, 'M1: hidden dst column must not mutate during raw-view partials');
 
+    assert.equal(res.m1Insertion.firstReflowSettled, true, JSON.stringify(res.m1Insertion.beforeRows));
+    assert.equal(res.m1Insertion.secondReflowSettled, true, JSON.stringify(res.m1Insertion.afterRows));
+    assert.equal(res.m1Insertion.beforeSelection, 'M1_REFLOW_SECOND The selection survives an inserted row.');
+    assert.equal(res.m1Insertion.afterSelection, res.m1Insertion.beforeSelection);
+    assert.equal(res.m1Insertion.sameAnchor, true);
+    assert.equal(res.m1Insertion.sameCell, true, JSON.stringify(res.m1Insertion));
+    assert.deepEqual(res.m1Insertion.extraRow, { src: '', dst: 'extra fenced text', dstHasPre: false });
+
     // M2 assertions
     assert.equal(res.m2RetranslateCancel.duringRetry.dotHidden, false);
     assert.equal(res.m2RetranslateCancel.duringRetry.rbDisabled, true);
+    assert.equal(res.m2RetranslateCancel.retryPartialRendered, true, JSON.stringify(res.m2RetranslateCancel));
+    assert.equal(res.m2RetranslateCancel.fallbackDuringPartial, false);
+    assert.equal(res.m2RetranslateCancel.fallbackBadgeVisible, true);
+    assert.equal(res.m2RetranslateCancel.fallbackAttr, '1');
+    assert.equal(res.m2RetranslateCancel.signatureRestored, true);
+    assert.deepEqual(res.m2RetranslateCancel.truncation, [false, '8', '16']);
     assert.equal(res.m2RetranslateCancel.dotHiddenAfter, true, 'M2: cancel on retranslate must hide breathing dot');
     assert.equal(res.m2RetranslateCancel.dataStreamingAfter, false, 'M2: cancel on retranslate must clear data-streaming');
     assert.equal(res.m2RetranslateCancel.rbDisabledAfter, false, 'M2: cancel on retranslate must re-enable retranslate button');

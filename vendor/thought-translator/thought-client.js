@@ -1404,7 +1404,6 @@
       if (!isFailed) {
         const st = panelRenderState.get(panel) || {
           text: '',
-          lastFinalText: '',
           isStreaming: ga(panel, A_PND) === '1',
           isPending: ga(panel, A_PND) === '1',
           isFailed: false,
@@ -1547,19 +1546,7 @@
   }
 
   function isTriggerStreaming(btn) {
-    if (!btn) return false;
-    if (ga(btn, 'data-op-thought-state') === 'streaming') return true;
-    try {
-      if (
-        btn.querySelector &&
-        btn.querySelector(
-          '.animate-shimmer-text, .animate-spin, .animate-pulse, [class*="animate-shimmer"]'
-        )
-      ) return true;
-    } catch (_) {}
-    const txt = (tc(btn) || '').trim();
-    if (!txt || /已思考|Thought\s+for|Thought\s+process/i.test(txt)) return false;
-    return /thinking|正在思考|思考中|推演中|諗緊/i.test(txt) && !/\d+\s*(s|sec|秒|m|min|分)/i.test(txt);
+    return Boolean(W.__agPrismStreamChoreography?.isThoughtTriggerStreaming?.(btn));
   }
 
   function isOverlayOrIgnoredElement(el) {
@@ -1867,7 +1854,11 @@
           }
         }
       }
-      if (items.length) out.push({ k: tag === 'OL' ? 'ol' : 'ul', items });
+      if (items.length) {
+        const block = { k: tag === 'OL' ? 'ol' : 'ul', items };
+        if (tag === 'OL') block.numbering = ['start', 'type', 'reversed'].map((attr) => ga(node, attr) ?? null);
+        out.push(block);
+      }
       return;
     }
     if (tag === 'BLOCKQUOTE') {
@@ -2184,7 +2175,7 @@
     if (last < plainSlice.length) ap(parent, ctn(doc, plainSlice.slice(last)));
   }
 
-  function appendInlineFormatted(parent, lineText, doc, fm, panel, depth = 0) {
+  function appendInlineFormatted(parent, lineText, doc, fm, panel, depth = 0, sourceInlineCode = null) {
     const tokenRe = /(\[([^\[\]\n]+)\]\(((?:\([^()\s]*\)|[^()\s])+)\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*)/g;
     let lastIdx = 0;
     let m;
@@ -2208,9 +2199,11 @@
           ap(parent, ctn(doc, cleanLabel));
         }
       } else if (m[4] !== undefined) {
-        const codeInner = m[4];
-        const hit = lookupFileTarget(fm, codeInner);
-        if (hit && (hit.u || hit.r)) {
+        const codeInner = sourceInlineCode ? sourceInlineCode.get(m[4]) : m[4];
+        const hit = codeInner && lookupFileTarget(fm, codeInner);
+        if (codeInner === undefined) {
+          ap(parent, ctn(doc, m[0]));
+        } else if (hit && (hit.u || hit.r)) {
           ap(parent, createFilePill(doc, codeInner.trim(), hit.u, hit.e, panel, hit.r));
         } else {
           const code = ce(doc, 'code', 'ag-prism-thought-code');
@@ -2219,7 +2212,7 @@
         }
       } else if (m[5] !== undefined) {
         const strong = ce(doc, 'strong');
-        if (depth < 2) appendInlineFormatted(strong, m[5], doc, fm, panel, depth + 1);
+        if (depth < 2) appendInlineFormatted(strong, m[5], doc, fm, panel, depth + 1, sourceInlineCode);
         else stc(strong, m[5]);
         ap(parent, strong);
       }
@@ -2306,7 +2299,7 @@
     return `${c}:${totalLen}:${(h >>> 0).toString(36)}`;
   }
 
-  function splitMarkdownBlocks(markdownText, isStreaming = false, metaOut = null) {
+  function splitMarkdownBlocks(markdownText, isStreaming = false, metaOut = null, sourceCodeLines = null) {
     const src = String(markdownText || '');
     const lines = src.split('\n');
     const lastLineIdx = lines.length - 1;
@@ -2322,6 +2315,20 @@
       const rawLine = origLine.endsWith('\r') ? origLine.slice(0, -1) : origLine;
       const trimmed = rawLine.trim();
       const isTailLine = isStreaming && i === lastLineIdx;
+      const sourceCandidates = !inFence && !trimmed.startsWith('```')
+        ? sourceCodeLines?.get(trimmed.replace(/[ \t]+/g, ' '))
+        : null;
+      const bareCodeEnd = sourceCandidates ? findBareCodeEnd(lines, i, sourceCandidates) : i;
+      if (bareCodeEnd > i) {
+        blocks.push({ k: 'pre', x: lines.slice(i, bareCodeEnd).join('\n') });
+        for (; i < bareCodeEnd; i++) cursor += lines[i].length + Number(i < lastLineIdx);
+        i--;
+        if (i !== lastLineIdx) {
+          safeEnd = cursor;
+          safeCount = blocks.length;
+        }
+        continue;
+      }
       let commitSafe = false;
       if (!inFence && trimmed.startsWith('```')) {
         inFence = true;
@@ -2428,151 +2435,79 @@
     return out;
   }
 
-  function alignProseSegment(srcSeg, dstSeg, isStreamingOrPending, outPairs) {
-    const maxLen = Math.max(srcSeg.length, dstSeg.length);
-    for (let i = 0; i < maxLen; i++) {
-      const s = i < srcSeg.length ? srcSeg[i] : null;
-      const d = i < dstSeg.length ? dstSeg[i] : null;
-      if (s && !d && isStreamingOrPending) {
-        outPairs.push({ src: s, dst: null, pending: true });
-      } else {
-        outPairs.push({ src: s, dst: d, pending: false });
+  function findBareCodeEnd(lines, start, candidates) {
+    let bestEnd = start;
+    for (const sourceLines of candidates) {
+      let end = start;
+      for (let i = 0; i < sourceLines.length; i++) {
+        if (i > 0) while (end < lines.length && !lines[end].trim()) end++;
+        if (lines[end]?.trim().replace(/[ \t]+/g, ' ') !== sourceLines[i]) break;
+        end++;
+        if (i === sourceLines.length - 1) bestEnd = Math.max(bestEnd, end);
       }
     }
+    return bestEnd;
   }
 
-  function normalizeDstForCodeAlignment(srcBlocks, dstBlocks) {
-    if (!srcBlocks.length || !dstBlocks.length) return dstBlocks;
-    let srcPreCount = 0;
-    let dstPreCount = 0;
-    const srcPreNorms = new Set();
-    for (let i = 0; i < srcBlocks.length; i++) {
-      if (srcBlocks[i].k === 'pre') {
-        srcPreCount++;
-        const norm = normalizeTextKey(srcBlocks[i].x);
-        if (norm) srcPreNorms.add(norm);
-      }
-    }
-    for (let i = 0; i < dstBlocks.length; i++) {
-      if (dstBlocks[i].k === 'pre') dstPreCount++;
-    }
-    if (srcPreCount === 0 || dstPreCount >= srcPreCount) return dstBlocks;
-    const promoted = [];
-    for (let i = 0; i < dstBlocks.length; i++) {
-      const blk = dstBlocks[i];
-      if (blk && blk.k === 'p' && dstPreCount < srcPreCount) {
-        const norm = normalizeTextKey(blk.x);
-        if (norm && srcPreNorms.has(norm)) {
-          promoted.push({ k: 'pre', x: blk.x });
-          dstPreCount++;
+  function isSimilarCode(source, target) {
+    const length = Math.min(source.length, target.length);
+    if (length < 24) return false;
+    let prefix = 0;
+    while (prefix < length && source[prefix] === target[prefix]) prefix++;
+    let suffix = 0;
+    while (prefix + suffix < length &&
+           source[source.length - 1 - suffix] === target[target.length - 1 - suffix]) suffix++;
+    return prefix + suffix >= 0.9 * Math.max(source.length, target.length);
+  }
+
+  function alignThoughtBlocks(srcBlocks, dstBlocks, pending) {
+    const pairs = [];
+    const dstCode = dstBlocks.flatMap((block, index) =>
+      block.k === 'pre' ? [{ index, norm: normalizeTextKey(block.x) }] : []
+    );
+    let si = 0;
+    let di = 0;
+    let codeCursor = 0;
+
+    const addUnmatched = (block) => {
+      pairs.push({ src: null, dst: block.k === 'pre' ? { k: 'literal', x: block.x } : block });
+    };
+    const alignGap = (srcEnd, dstEnd) => {
+      let proseLeft = 0;
+      for (let i = di; i < dstEnd; i++) if (dstBlocks[i].k !== 'pre') proseLeft++;
+      while (si < srcEnd) {
+        const src = srcBlocks[si++];
+        if (src.k === 'pre') {
+          const wait = pending && di === dstEnd && dstEnd === dstBlocks.length && codeCursor === 0;
+          pairs.push({ src, dst: wait ? null : src, pending: wait });
           continue;
         }
+        while (proseLeft && dstBlocks[di].k === 'pre') addUnmatched(dstBlocks[di++]);
+        const dst = proseLeft ? dstBlocks[di++] : null;
+        if (dst) proseLeft--;
+        pairs.push({ src, dst, pending: pending && !dst });
       }
-      promoted.push(blk);
-    }
-    return promoted;
-  }
+      while (di < dstEnd) addUnmatched(dstBlocks[di++]);
+    };
 
-  function alignThoughtBlocks(srcBlocks, rawDstBlocks, isStreamingOrPending) {
-    const pairs = [];
-    const dstBlocks = normalizeDstForCodeAlignment(srcBlocks, rawDstBlocks);
-    if (!srcBlocks.length) {
-      for (let i = 0; i < dstBlocks.length; i++) pairs.push({ src: null, dst: dstBlocks[i], pending: false });
-      return pairs;
-    }
-    const srcPreIdx = [];
-    const dstPreIdx = [];
-    for (let i = 0; i < srcBlocks.length; i++) if (srcBlocks[i].k === 'pre') srcPreIdx.push(i);
-    for (let i = 0; i < dstBlocks.length; i++) if (dstBlocks[i].k === 'pre') dstPreIdx.push(i);
-
-    // Exact fence-count match: anchor code blocks verbatim and align non-code segments cleanly
-    if (srcPreIdx.length > 0 && srcPreIdx.length === dstPreIdx.length) {
-      let sCur = 0;
-      let dCur = 0;
-      for (let k = 0; k < srcPreIdx.length; k++) {
-        const sp = srcPreIdx[k];
-        const dp = dstPreIdx[k];
-        alignProseSegment(srcBlocks.slice(sCur, sp), dstBlocks.slice(dCur, dp), isStreamingOrPending, pairs);
-        const sPre = srcBlocks[sp];
-        pairs.push({ src: sPre, dst: { k: 'pre', x: sPre.x }, pending: false });
-        sCur = sp + 1;
-        dCur = dp + 1;
-      }
-      alignProseSegment(srcBlocks.slice(sCur), dstBlocks.slice(dCur), isStreamingOrPending, pairs);
-      return pairs;
-    }
-
-    // Mismatched fence counts (omitted fences, extra fences, or streaming):
-    // Match up to srcPreIdx.length code blocks in dst to avoid duplicating already-represented source code,
-    // keep ALL non-code prose and any extra unmatched dst code blocks so ZERO translation text is ever lost.
-    const matchedDstPreSet = new Set();
-    if (srcPreIdx.length > 0 && dstPreIdx.length > 0) {
-      const srcPreNormList = srcPreIdx.map((idx) => normalizeTextKey(srcBlocks[idx].x));
-      const usedSrcSlot = new Set();
-      for (let j = 0; j < dstPreIdx.length; j++) {
-        const dIdx = dstPreIdx[j];
-        const dNorm = normalizeTextKey(dstBlocks[dIdx].x);
-        const matchSlot = srcPreNormList.findIndex((sn, slot) => !usedSrcSlot.has(slot) && sn && sn === dNorm);
-        if (matchSlot >= 0) {
-          usedSrcSlot.add(matchSlot);
-          matchedDstPreSet.add(dIdx);
-        }
-      }
-      for (let j = 0; j < dstPreIdx.length && matchedDstPreSet.size < srcPreIdx.length; j++) {
-        const dIdx = dstPreIdx[j];
-        if (!matchedDstPreSet.has(dIdx)) matchedDstPreSet.add(dIdx);
-      }
-    }
-
-    const dstQueue = [];
-    for (let i = 0; i < dstBlocks.length; i++) {
-      if (!matchedDstPreSet.has(i)) dstQueue.push(dstBlocks[i]);
-    }
-
-    let remainingSrcProse = 0;
     for (let i = 0; i < srcBlocks.length; i++) {
-      if (srcBlocks[i].k !== 'pre') remainingSrcProse++;
+      if (srcBlocks[i].k !== 'pre') continue;
+      const norm = normalizeTextKey(srcBlocks[i].x);
+      if (!norm) continue;
+      let match = dstCode.findIndex((code, slot) => slot >= codeCursor && code.norm === norm);
+      if (match < 0) match = dstCode.findIndex((code, slot) => slot >= codeCursor && isSimilarCode(norm, code.norm));
+      if (match < 0) continue;
+      alignGap(i, dstCode[match].index);
+      const src = srcBlocks[si++];
+      pairs.push({ src, dst: src });
+      di++;
+      codeCursor = match + 1;
     }
-    let remainingDstProse = 0;
-    for (let i = 0; i < dstQueue.length; i++) {
-      if (dstQueue[i].k !== 'pre') remainingDstProse++;
-    }
-
-    let di = 0;
-    for (let i = 0; i < srcBlocks.length; i++) {
-      const s = srcBlocks[i];
-      if (s.k === 'pre') {
-        if (isStreamingOrPending && di >= dstQueue.length && matchedDstPreSet.size === 0) {
-          pairs.push({ src: s, dst: null, pending: true });
-        } else {
-          pairs.push({ src: s, dst: { k: 'pre', x: s.x }, pending: false });
-        }
-        continue;
-      }
-      // If dst has an extra unmatched fenced code block before prose while prose remains, preserve it in-band
-      while (di < dstQueue.length && dstQueue[di].k === 'pre' && remainingDstProse >= remainingSrcProse) {
-        pairs.push({ src: null, dst: dstQueue[di++], pending: false });
-      }
-      remainingSrcProse--;
-      if (di < dstQueue.length) {
-        const d = dstQueue[di++];
-        if (d.k !== 'pre') remainingDstProse--;
-        pairs.push({ src: s, dst: d, pending: false });
-      } else if (isStreamingOrPending) {
-        pairs.push({ src: s, dst: null, pending: true });
-      } else {
-        pairs.push({ src: s, dst: null, pending: false });
-      }
-    }
-
-    // Never drop any trailing translated prose or extra code blocks
-    while (di < dstQueue.length) {
-      pairs.push({ src: null, dst: dstQueue[di++], pending: false });
-    }
+    alignGap(srcBlocks.length, dstBlocks.length);
     return pairs;
   }
 
-  function renderGroupedBlockIntoCell(cell, blk, doc, fm, panel) {
+  function renderGroupedBlockIntoCell(cell, blk, doc, fm, panel, sourceInlineCode = null) {
     if (!cell || !blk) return;
     if (blk.k === 'pre') {
       const pre = ce(doc, 'pre', 'ag-prism-thought-pre');
@@ -2584,9 +2519,14 @@
     }
     if (blk.k === 'ul' || blk.k === 'ol') {
       const listEl = ce(doc, blk.k, blk.k === 'ul' ? 'ag-prism-thought-ul' : 'ag-prism-thought-ol');
+      if (blk.numbering) {
+        for (const [i, attr] of ['start', 'type', 'reversed'].entries()) {
+          if (blk.numbering[i] !== null) sa(listEl, attr, blk.numbering[i]);
+        }
+      }
       for (let i = 0; i < blk.items.length; i++) {
         const li = ce(doc, 'li', 'ag-prism-thought-li');
-        appendInlineFormatted(li, blk.items[i], doc, fm, panel, 0);
+        appendInlineFormatted(li, blk.items[i], doc, fm, panel, 0, sourceInlineCode);
         ap(listEl, li);
       }
       ap(cell, listEl);
@@ -2596,20 +2536,25 @@
       const bq = ce(doc, 'blockquote', C_BQ);
       for (let i = 0; i < blk.lines.length; i++) {
         const p = ce(doc, 'p', 'ag-prism-thought-p');
-        appendInlineFormatted(p, blk.lines[i], doc, fm, panel, 0);
+        appendInlineFormatted(p, blk.lines[i], doc, fm, panel, 0, sourceInlineCode);
         ap(bq, p);
       }
       ap(cell, bq);
       return;
     }
     const p = ce(doc, 'p', 'ag-prism-thought-p');
-    appendInlineFormatted(p, blk.x, doc, fm, panel, 0);
+    if (blk.k === 'literal') {
+      p.style.whiteSpace = 'pre-wrap';
+      stc(p, blk.x);
+    } else {
+      appendInlineFormatted(p, blk.x, doc, fm, panel, 0, sourceInlineCode);
+    }
     ap(cell, p);
   }
 
   function groupedBlockSig(blk) {
     if (!blk) return '';
-    if (blk.items) return `${blk.k}:${blk.items.join('\x1f')}`;
+    if (blk.items) return `${blk.k}:${JSON.stringify(blk.numbering)}:${blk.items.join('\x1f')}`;
     if (blk.lines) return `${blk.k}:${blk.lines.join('\x1f')}`;
     return `${blk.k}:${blk.x || ''}`;
   }
@@ -2618,57 +2563,77 @@
     if (!panel || !ov) return;
     const grid = findChildByClass(ov, C_GD);
     if (!grid) return;
-    const inf = extractPanelInfo(panel);
     const activeLang = resolveActiveLang();
     const isRawView = cardView === 'raw';
     const trStr = typeof translatedText === 'string' ? translatedText : '';
-    const gridSig = `${inf.s}|${isStreamingOrPending ? '1' : '0'}|${activeLang}|${cardView}|${isRawView ? '' : trStr}`;
-    if (ga(grid, 'data-grid-sig') === gridSig) return;
-    sa(grid, 'data-grid-sig', gridSig);
-
-    const doc = docOf(panel);
-    const fm = ensurePanelFileMap(panel);
-    const t = getClientPack();
     const srcBlocks = extractPresentationSourceBlocks(panel);
-    const dstBlocks = !isRawView && trStr ? groupMarkdownBlocks(splitMarkdownBlocks(trStr, Boolean(isStreamingOrPending))) : [];
-    const pairs = isRawView
-      ? srcBlocks.map((s) => ({ src: s, dst: null, pending: false }))
-      : alignThoughtBlocks(srcBlocks, dstBlocks, Boolean(isStreamingOrPending));
-
+    const gridSig = JSON.stringify([srcBlocks, isStreamingOrPending, activeLang, cardView, isRawView ? '' : trStr]);
     let cache = gridCellCache.get(grid);
     const childLen = grid.children ? grid.children.length : (grid[K_CN] ? grid[K_CN].length : 0);
-    if (!cache || childLen !== cache.rows.length * 2) {
+    if (!cache || childLen !== cache.rows.size * 2) {
       clearEl(grid);
-      cache = { rows: [] };
+      cache = { rows: new Map() };
       gridCellCache.set(grid, cache);
     }
+    if (cache.sig === gridSig) return;
+    cache.sig = gridSig;
 
-    const rows = cache.rows;
+    const doc = docOf(panel);
+    extractPanelInfo(panel);
+    const fm = ensurePanelFileMap(panel);
+    const t = getClientPack();
+    const sourceCodeLines = new Map();
+    const sourceInlineCode = new Map();
+    for (const block of srcBlocks) {
+      if (block.k !== 'pre') {
+        for (const line of block.items || block.lines || [block.x]) {
+          for (const [, code] of line.matchAll(/`([^`\n]+)`/g)) sourceInlineCode.set(code, code);
+        }
+        continue;
+      }
+      const norm = normalizeTextKey(block.x);
+      if (!norm) continue;
+      const lines = norm.split('\n');
+      if (!sourceCodeLines.has(lines[0])) sourceCodeLines.set(lines[0], []);
+      sourceCodeLines.get(lines[0]).push(lines);
+    }
+    const dstBlocks = !isRawView && trStr
+      ? groupMarkdownBlocks(splitMarkdownBlocks(trStr, Boolean(isStreamingOrPending), null, sourceCodeLines))
+      : [];
+    const pairs = isRawView
+      ? srcBlocks.map((src) => ({ src }))
+      : alignThoughtBlocks(srcBlocks, dstBlocks, Boolean(isStreamingOrPending));
+
+    const inlineCodeSig = JSON.stringify(Array.from(sourceInlineCode.keys()));
+    const rows = new Map();
+    let sourceIndex = 0;
+    let extraIndex = 0;
     for (let i = 0; i < pairs.length; i++) {
       const pair = pairs[i];
-      const srcKey = `${inf.s}|${groupedBlockSig(pair.src)}`;
-      const dstKey = isRawView
-        ? null
-        : pair.dst
-        ? `d|${groupedBlockSig(pair.dst)}`
+      const id = pair.src ? sourceIndex++ : --extraIndex;
+      const srcKey = groupedBlockSig(pair.src);
+      const dstKey = pair.dst
+        ? `d|${groupedBlockSig(pair.dst)}|${inlineCodeSig}`
         : pair.pending
         ? `p|${activeLang}|${t[27]}`
         : 'e';
 
-      let row = i < rows.length ? rows[i] : null;
+      let row = cache.rows.get(id);
       if (!row) {
-        const srcCell = ce(doc, 'div', `${C_CL} ${C_CS}`);
-        sa(srcCell, 'data-col', 'src');
-        sa(srcCell, 'data-pair-idx', String(i));
-        ap(grid, srcCell);
-
-        const dstCell = ce(doc, 'div', `${C_CL} ${C_CD}`);
-        sa(dstCell, 'data-col', 'dst');
-        sa(dstCell, 'data-pair-idx', String(i));
-        ap(grid, dstCell);
-
-        row = { srcEl: srcCell, dstEl: dstCell, srcKey: '', dstKey: '' };
-        rows.push(row);
+        const srcEl = ce(doc, 'div', `${C_CL} ${C_CS}`);
+        sa(srcEl, 'data-col', 'src');
+        const dstEl = ce(doc, 'div', `${C_CL} ${C_CD}`);
+        sa(dstEl, 'data-col', 'dst');
+        row = { srcEl, dstEl, srcKey: '', dstKey: '' };
+        if (pair.src) {
+          ap(grid, srcEl);
+          ap(grid, dstEl);
+        }
+      }
+      rows.set(id, row);
+      if (ga(row.srcEl, 'data-pair-idx') !== String(i)) {
+        sa(row.srcEl, 'data-pair-idx', String(i));
+        sa(row.dstEl, 'data-pair-idx', String(i));
       }
 
       if (row.srcKey !== srcKey) {
@@ -2680,7 +2645,7 @@
       if (!isRawView && row.dstKey !== dstKey) {
         clearEl(row.dstEl);
         if (pair.dst) {
-          renderGroupedBlockIntoCell(row.dstEl, pair.dst, doc, fm, panel);
+          renderGroupedBlockIntoCell(row.dstEl, pair.dst, doc, fm, panel, sourceInlineCode);
         } else if (pair.pending) {
           const pendingEl = ce(doc, 'span', C_CP);
           sa(pendingEl, 'data-testid', 'thought-cell-translating');
@@ -2691,13 +2656,22 @@
       }
     }
 
-    while (rows.length > pairs.length) {
-      const extra = rows.pop();
-      if (extra) {
-        try { extra.srcEl.remove(); } catch (_) {}
-        try { extra.dstEl.remove(); } catch (_) {}
-      }
+    for (const [id, row] of cache.rows) {
+      if (rows.has(id)) continue;
+      row.srcEl.remove();
+      row.dstEl.remove();
     }
+
+    // Source rows keep their DOM positions and selection. Only target-only rows move.
+    let before = null;
+    for (const [id, row] of Array.from(rows).reverse()) {
+      if (id < 0 && (row.dstEl.parentNode !== grid || row.dstEl.nextSibling !== before)) {
+        grid.insertBefore(row.srcEl, before);
+        grid.insertBefore(row.dstEl, before);
+      }
+      before = row.srcEl;
+    }
+    cache.rows = rows;
   }
 
   const INLINE_MD_HINT_RE = /[`*\[]|file:\/\/|[A-Za-z0-9_.-]+\.[A-Za-z0-9]{1,8}/;
@@ -3239,32 +3213,22 @@
     ra(panel, A_PND);
     const ov = findDirectOverlay(panel);
     const st = panelRenderState.get(panel);
-    const prevFinal = st && st.lastFinalText ? st.lastFinalText : '';
-    const keepText = prevFinal || (st && st.text ? st.text : '');
-    if (ov && (ga(panel, A_RDY) === '1' || prevFinal)) {
+    const final = st?.lastFinal;
+    const keepText = final?.text || st?.text || '';
+    if (ov && (ga(panel, A_RDY) === '1' || final)) {
       setOverlayStreamingDot(ov, false);
       ra(ov, 'data-pending');
-      const rb = findOverlayPart(ov, C_RB);
-      if (rb) {
-        rb.disabled = false;
-        rb.hidden = false;
-        if (rb[K_ST]) rb[K_ST].display = '';
-      }
+      const engine = final?.engine || st?.engine || '';
+      syncOverlayBadges(ov, panel, engine === 'machine-fallback', true, final?.truncInfo);
       panelRenderState.set(panel, {
         text: keepText,
-        lastFinalText: prevFinal,
+        engine,
+        lastFinal: final,
         isStreaming: false,
         isPending: false,
         isFailed: false,
       });
-      if (keepText) {
-        sa(panel, A_RDY, '1');
-        const body = findChildByClass(ov, C_BD);
-        if (body) {
-          renderSafeMarkdownDom(body, keepText, ensurePanelFileMap(panel), panel, null);
-          sa(body, 'data-body-sig', `f:${resolveActiveLang()}:${keepText}`);
-        }
-      }
+      if (keepText) sa(panel, A_RDY, '1');
       applyPanelViewMode(panel);
       return;
     }
@@ -3289,8 +3253,10 @@
       setOverlayStreamingDot(existingOv, false);
       const st = panelRenderState.get(panel);
       if (st) {
-        const keep = st.lastFinalText || st.text || '';
-        panelRenderState.set(panel, { text: keep, lastFinalText: st.lastFinalText || '', isStreaming: false, isPending: false, isFailed: false });
+        const final = st.lastFinal;
+        if (final) syncOverlayBadges(existingOv, panel, final.engine === 'machine-fallback', true, final.truncInfo);
+        panelRenderState.set(panel, { ...st, text: final?.text || st.text, engine: final?.engine || st.engine,
+          isStreaming: false, isPending: false, isFailed: false });
         applyPanelViewMode(panel);
       }
       return;
@@ -3352,14 +3318,14 @@
       (ga(panel, A_FBK) === '1') === isFallback;
 
     const prevState = panelRenderState.get(panel);
-    const prevFinalText = prevState && prevState.lastFinalText ? prevState.lastFinalText : '';
     const cv = resolveCardView(panel);
     const activeLang = resolveActiveLang();
 
     if (isPartial) {
       panelRenderState.set(panel, {
         text,
-        lastFinalText: prevFinalText,
+        engine,
+        lastFinal: prevState?.lastFinal,
         isStreaming: true,
         isPending: false,
         isFailed: false,
@@ -3381,7 +3347,8 @@
     } else {
       panelRenderState.set(panel, {
         text,
-        lastFinalText: text,
+        engine,
+        lastFinal: { text, engine, truncInfo: streamOpts?.truncInfo || null },
         isStreaming: false,
         isPending: false,
         isFailed: false,

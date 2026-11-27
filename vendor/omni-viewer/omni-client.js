@@ -120,7 +120,7 @@
     '#antigravity-translation-audit',
   ].join(', ');
   const STREAMING_EXCLUDED_SELECTOR =
-    '[data-ag-thought-streaming="1"], [data-ag-cs-spark-streaming="1"], [data-ag-cs-thought-streaming="1"]';
+    '[data-ag-thought-streaming="1"]';
   const EXCLUDED_ANCESTOR_SELECTOR = `${STATIC_EXCLUDED_SELECTOR}, ${STREAMING_EXCLUDED_SELECTOR}`;
 
   const FILE_PILL_SELECTOR = [
@@ -3038,14 +3038,9 @@
               }
             } else if (m.type === 'attributes') {
               const attrName = m.attributeName;
-              if (
-                (attrName === 'data-ag-thought-streaming' ||
-                  attrName === 'data-ag-cs-spark-streaming' ||
-                  attrName === 'data-ag-cs-thought-streaming') &&
-                m.target &&
-                !m.target.hasAttribute?.(attrName)
-              ) {
-                scheduleIncrementalScan(m.target);
+              if (attrName === 'data-ag-thought-streaming' && m.target) {
+                if (m.target.hasAttribute?.(attrName)) pruneDisconnectedHighlights(true);
+                else scheduleIncrementalScan(m.target);
               } else if (
                 (attrName === 'data-active-file-uri' ||
                   attrName === 'data-file-uri' ||
@@ -3068,8 +3063,6 @@
             attributes: true,
             attributeFilter: [
               'data-ag-thought-streaming',
-              'data-ag-cs-spark-streaming',
-              'data-ag-cs-thought-streaming',
               'data-active-file-uri',
               'data-file-uri',
               'data-uri',

@@ -46,6 +46,15 @@
   const ST = (fn, ms) => setTimeout(fn, ms);
   const CT = (id) => clearTimeout(id), AF = Array.from, isFin = Number.isFinite;
 
+  function isThoughtTriggerStreaming(trigger, isLast = true) {
+    if (ga(trigger, 'data-op-thought-state') === 'streaming') return true;
+    if (!trigger || !isLast) return false;
+    if (qs(trigger, '.animate-shimmer-text, .animate-spin, .animate-pulse, [class*="animate-shimmer"]')) return true;
+    const text = String(trigger.textContent || '').trim();
+    if (/已思考|(?:Thought|Thinking) (?:for|process)|\d+\s*(?:s|sec|秒|m|min|分)/i.test(text)) return false;
+    return /(?:\.\.\.|…)\s*$|^(?:Thinking\b|正在思考|思考中|正在推演|推演中|諗緊|考え中|생각\s*중|Pensando\b|Réflexion\b|Denkt nach\b)/i.test(text);
+  }
+
   const createStreamChoreographyController = ({
     motionEngine,
     isDestroyed,
@@ -1326,7 +1335,6 @@
           }
         }
         if (!d) return;
-        for (const el of qsa(d, '[data-ag-cs-thought-streaming]')) ra(el, 'data-ag-cs-thought-streaming');
         if (clearSemanticStreaming) {
           for (const el of qsa(d, '[data-ag-thought-streaming]')) ra(el, 'data-ag-thought-streaming');
         }
@@ -1350,13 +1358,6 @@
     };
 
     const PROSE_SEL = '[data-testid="planner-response-text"],[data-testid="agent-response"] [data-markdown-root]';
-
-    const STREAM_THOUGHT_RE = /(?:\.\.\.|…)\s*$|正在思考|思考中/i;
-    const isStreamingThoughtTrigger = (trig, isLast) => {
-      if (ga(trig, 'data-op-thought-state') === 'streaming') return true;
-      if (!isLast) return false;
-      return STREAM_THOUGHT_RE.test(String(trig.textContent || '').trim());
-    };
 
     const findStreamingThoughtBody = (node) => {
       const body = docOf()?.body;
@@ -1578,12 +1579,10 @@
           if (!bodyDiv || tagOf(bodyDiv) !== 'DIV') continue;
           const streaming =
             ga(trig, 'aria-expanded') === 'true' &&
-            isStreamingThoughtTrigger(trig, i === triggers.length - 1);
+            isThoughtTriggerStreaming(trig, i === triggers.length - 1);
           if (streaming) {
             liveStreamingBodies.add(bodyDiv);
             runGuardedMut(() => setAttrIfChanged(bodyDiv, 'data-ag-thought-streaming', '1'));
-          } else if (ha(bodyDiv, 'data-ag-thought-streaming')) {
-            runGuardedMut(() => ra(bodyDiv, 'data-ag-thought-streaming'));
           }
         }
       }
@@ -1802,7 +1801,7 @@
     };
   };
 
-  const api = { STREAM_BATCH_MS, STREAM_FADE_MS, SIDEBAR_RUN_HOLD_MS, HIGHLIGHT_NAMES, createStreamChoreographyController };
+  const api = { STREAM_BATCH_MS, STREAM_FADE_MS, SIDEBAR_RUN_HOLD_MS, HIGHLIGHT_NAMES, isThoughtTriggerStreaming, createStreamChoreographyController };
   if (typeof module === 'object' && module.exports) module.exports = api;
   G.__agPrismStreamChoreography = api;
 })(typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : this);

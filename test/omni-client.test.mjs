@@ -1009,7 +1009,7 @@ test('CSS.highlights engine highlights bare URLs & paths with ZERO TextNode spli
   resp.setAttribute('data-testid', 'planner-response-text');
 
   const streamingPara = document.createElement('p');
-  streamingPara.setAttribute('data-ag-cs-spark-streaming', '1');
+  streamingPara.setAttribute('data-ag-thought-streaming', '1');
   streamingPara.textContent = 'Streaming https://partial.example.org';
   resp.appendChild(streamingPara);
 
@@ -1118,6 +1118,27 @@ test('M4: stream-choreography stamps zero-visual data-ag-thought-streaming for O
   const getUrlHighlightCount = () => window.CSS.highlights.get('ag-omni-url')?.size || 0;
   assert.equal(getUrlHighlightCount(), 0, 'Omni CSS.highlights must skip partial URLs inside data-ag-thought-streaming="1"');
 
+  for (const [runningLabel, doneLabel] of [
+    ['推演中', '已思考 4 秒'],
+    ['諗緊', '已思考 4 秒'],
+    ['考え中', '思考時間 4 秒'],
+    ['생각 중', '4초 동안 생각함'],
+    ['Pensando', 'Pensó durante 4 s'],
+    ['Réflexion', 'Réflexion pendant 4 s'],
+    ['Denkt nach', '4 Sekunden nachgedacht'],
+  ]) {
+    trig.textContent = runningLabel;
+    choreo.syncDualStreamEngine();
+    assert.equal(thoughtBody.getAttribute('data-ag-thought-streaming'), '1', runningLabel);
+    assert.equal(getUrlHighlightCount(), 0, runningLabel);
+    trig.textContent = doneLabel;
+    choreo.syncDualStreamEngine();
+    assert.equal(thoughtBody.hasAttribute('data-ag-thought-streaming'), false, doneLabel);
+  }
+
+  // A legacy-only marker must not inhibit rescans or remove current highlights.
+  thoughtBody.setAttribute('data-ag-cs-thought-streaming', '1');
+  thoughtBody.setAttribute('data-ag-cs-spark-streaming', '1');
   // 2) Once thinking completes, stream-choreography removes data-ag-thought-streaming and Omni automatically rescans
   trig.textContent = 'Thought for 4s';
   stopBtn.remove();
@@ -1126,6 +1147,12 @@ test('M4: stream-choreography stamps zero-visual data-ag-thought-streaming for O
 
   await new Promise((r) => setTimeout(r, 140));
   assert.equal(getUrlHighlightCount(), 1, 'Omni must rescan and highlight completed URL once data-ag-thought-streaming is removed');
+
+  conv.appendChild(stopBtn);
+  trig.textContent = '推演中';
+  choreo.syncDualStreamEngine();
+  await flushMicrotasks();
+  assert.equal(getUrlHighlightCount(), 0, 'Starting a new stream must clear an existing URL highlight');
 
   client.destroy();
   assert.equal(window.CSS.highlights.size, 0);
