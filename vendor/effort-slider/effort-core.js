@@ -326,6 +326,22 @@
     return resolveEffortStrings(doc, win).title;
   }
 
+  function formatEffortLabel(effortKey, strings, fallbackRaw) {
+    var st = strings || EFFORT_STRINGS_I18N.en;
+    var k = String(effortKey || "").trim().toLowerCase();
+    if (k === "extra") k = "xhigh";
+    if (k === "auto") return st.auto || "Auto";
+    if (k === "minimal") return st.minimal || "Minimal";
+    if (k === "low") return st.low || "Low";
+    if (k === "medium") return st.medium || "Medium";
+    if (k === "high") return st.high || "High";
+    if (k === "xhigh") return st.xhigh || "Extra high";
+    if (k === "max") return st.max || "Max";
+    if (k === "off") return st.off || "Off";
+    if (k === "fixed") return st.fixed || "Fixed";
+    return fallbackRaw || AG_EFFORT_LABELS[k] || effortKey || st.fixed || "Fixed";
+  }
+
   function isClaudeModel(name) {
     if (!name || typeof name !== "string") return false;
     return /claude/i.test(name);
@@ -787,8 +803,8 @@
           }
         }
       }
-      if (activeSlotId) {
-        displayValue = st[activeSlotId] || curRawLabel;
+      if (!isCustomLabel && curEff) {
+        displayValue = formatEffortLabel(curEff, st, curRawLabel);
       } else {
         displayValue = curRawLabel || AG_EFFORT_LABELS[curEff] || curEff || st.fixed;
       }
@@ -819,7 +835,7 @@
       slots: slots,
       activeSlotId: activeSlotId,
       displayValue: displayValue,
-      displayKey: activeSlotId || rawLblKey || (!isCustomLabel ? curEff : "") || String(displayValue || "").trim().toLowerCase(),
+      displayKey: (!isCustomLabel && curEff) || activeSlotId || rawLblKey || String(displayValue || "").trim().toLowerCase(),
       groupDisabled: groupDisabled,
       isFixedOnly: isFixedOnly,
       isOrchAutoOnly: isOrchAutoOnly
@@ -978,6 +994,7 @@
     _normSliderLang: _normSliderLang,
     resolveEffortStrings: resolveEffortStrings,
     resolveEffortTitle: resolveEffortTitle,
+    formatEffortLabel: formatEffortLabel,
     isClaudeModel: isClaudeModel,
     isOffLevel: isOffLevel,
     parseModelLabel: parseModelLabel,

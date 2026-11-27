@@ -557,10 +557,10 @@ test('3. upstream-client (Direction A): 5-level segmented control commits on cli
   assert.equal(container.hasAttribute('data-theme'), false, 'container must not be double-written with data-theme');
   assert.equal(container.style.getPropertyValue('--ces-energy'), '', 'container must not be double-written with --ces-energy');
 
-  // Clicking slot 4 (极高 -> xhigh) commits once immediately with 0 offsetWidth reflows & 0 rAFs
+  // Clicking slot 4 (xhigh) commits once immediately with 0 offsetWidth reflows & 0 rAFs, displaying real tier 超高
   btns[4].dispatchEvent({ type: 'click', button: 0 });
   assert.deepEqual(commits, ['xhigh']);
-  assert.equal(valEl.textContent, '极高');
+  assert.equal(valEl.textContent, '超高');
   assert.equal(valEl._offsetWidthReads, 0, 'tier switch must trigger 0 synchronous offsetWidth forced reflows');
   assert.equal(env.rafs.size, 0, 'Direction A segmented control must schedule 0 rAFs');
 

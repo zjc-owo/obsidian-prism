@@ -376,7 +376,7 @@ test('5-level effort mapping covers auto, minimal/low, medium, high, xhigh/max, 
     ['max', 'max', false, false],
   ]);
 
-  // 2) Model without auto, max slot maps to xhigh
+  // 2) Model without auto, max slot maps to xhigh; displayValue shows real host tier (超高, not merged 极高)
   const mXHigh = effortCore.mapEffortProfileTo5Slots({
     levels: [
       { effort: 'low', label: 'Low' },
@@ -388,13 +388,13 @@ test('5-level effort mapping covers auto, minimal/low, medium, high, xhigh/max, 
     locked: false,
   }, zh);
   assert.equal(mXHigh.activeSlotId, 'max');
-  assert.equal(mXHigh.displayValue, '极高');
+  assert.equal(mXHigh.displayValue, '超高');
   assert.equal(mXHigh.slots[0].disabled, true);
   assert.equal(mXHigh.slots[0].title, '该模型不支持');
   assert.equal(mXHigh.slots[4].targetEffort, 'xhigh');
   assert.equal(mXHigh.slots[4].active, true);
 
-  // 3) Model with BOTH xhigh and max -> max slot prefers max; active=xhigh falls outside 5 slots
+  // 3) Model with BOTH xhigh and max -> max slot prefers max; active=xhigh falls outside 5 slots & displays localized 超高
   const mBothTop = effortCore.mapEffortProfileTo5Slots({
     levels: [
       { effort: 'low', label: 'Low' },
@@ -409,9 +409,9 @@ test('5-level effort mapping covers auto, minimal/low, medium, high, xhigh/max, 
   }, zh);
   assert.equal(mBothTop.slots[4].targetEffort, 'max', '极高 must prefer max over xhigh when both exist');
   assert.equal(mBothTop.activeSlotId, null, 'Out-of-5-slot active xhigh selects 0 segments');
-  assert.equal(mBothTop.displayValue, 'Extra', 'Right value shows host label faithfully when active tier is outside 5 slots');
+  assert.equal(mBothTop.displayValue, '超高', 'Right value shows real localized xhigh tier');
 
-  // 4) Model with minimal only (no low) -> low slot maps to minimal
+  // 4) Model with minimal only (no low) -> low slot maps to minimal; displayValue shows real host tier (最低)
   const mMinOnly = effortCore.mapEffortProfileTo5Slots({
     levels: [
       { effort: 'minimal', label: 'Minimal' },
@@ -422,13 +422,13 @@ test('5-level effort mapping covers auto, minimal/low, medium, high, xhigh/max, 
     locked: false,
   }, zh);
   assert.equal(mMinOnly.activeSlotId, 'low');
-  assert.equal(mMinOnly.displayValue, '低');
+  assert.equal(mMinOnly.displayValue, '最低');
   assert.equal(mMinOnly.slots[1].targetEffort, 'minimal');
   assert.equal(mMinOnly.slots[1].disabled, false);
   assert.equal(mMinOnly.slots[4].disabled, true);
   assert.equal(mMinOnly.slots[4].title, '该模型不支持');
 
-  // 5) Model with BOTH minimal and low -> low slot maps to low; active=minimal selects 0 segments & shows host label
+  // 5) Model with BOTH minimal and low -> low slot maps to low; active=minimal selects 0 segments & displays localized 最低
   const mMinAndLow = effortCore.mapEffortProfileTo5Slots({
     levels: [
       { effort: 'minimal', label: 'Minimal' },
@@ -442,9 +442,9 @@ test('5-level effort mapping covers auto, minimal/low, medium, high, xhigh/max, 
   }, zh);
   assert.equal(mMinAndLow.slots[1].targetEffort, 'low');
   assert.equal(mMinAndLow.activeSlotId, null);
-  assert.equal(mMinAndLow.displayValue, 'Minimal');
+  assert.equal(mMinAndLow.displayValue, '最低');
 
-  // 6) Host has off -> off NEVER appears in 5 segments; active=off selects 0 segments & displays Off faithfully
+  // 6) Host has off -> off NEVER appears in 5 segments; active=off selects 0 segments & displays localized 关闭
   const mOff = effortCore.mapEffortProfileTo5Slots({
     levels: [
       { effort: 'off', label: 'Off' },
@@ -459,7 +459,7 @@ test('5-level effort mapping covers auto, minimal/low, medium, high, xhigh/max, 
   assert.equal(mOff.slots.length, 5);
   assert.equal(mOff.slots.some((s) => s.targetEffort === 'off' || s.id === 'off'), false);
   assert.equal(mOff.activeSlotId, null);
-  assert.equal(mOff.displayValue, 'Off');
+  assert.equal(mOff.displayValue, '关闭');
 
   // 7) Fixed-only model -> entire group disabled, 0 active, right displays 固定
   const mFixed = effortCore.mapEffortProfileTo5Slots({
@@ -781,12 +781,14 @@ test('trigger presentation-layer effort label keeps host English text node intac
     opusHigh: { label: 'Claude Opus 5.5 (High)', modelId: 'opus-h', value: 11 },
     opusMax: { label: 'Claude Opus 5.5 (Max)', modelId: 'opus-x', value: 12 },
     neonOff: { label: 'Gemini 4 Neon (Off)', modelId: 'neon-o', value: 20 },
+    neonMin: { label: 'Gemini 4 Neon (Minimal)', modelId: 'neon-min', value: 19 },
     neonLow: { label: 'Gemini 4 Neon (Low)', modelId: 'neon-l', value: 21 },
     neonHigh: { label: 'Gemini 4 Neon (High)', modelId: 'neon-h', value: 22 },
+    neonXHigh: { label: 'Gemini 4 Neon (XHigh)', modelId: 'neon-xh', value: 23 },
   };
   const effIdx = new Map([
     ['Claude Opus 5.5', new Map([['high', OPT.opusHigh], ['max', OPT.opusMax]])],
-    ['Gemini 4 Neon', new Map([['off', OPT.neonOff], ['low', OPT.neonLow], ['high', OPT.neonHigh]])],
+    ['Gemini 4 Neon', new Map([['off', OPT.neonOff], ['minimal', OPT.neonMin], ['low', OPT.neonLow], ['high', OPT.neonHigh], ['xhigh', OPT.neonXHigh]])],
   ]);
   let selectedModel = OPT.neonHigh;
   const orchPick = { model: OPT.opusHigh.value, select(v) { orchPick.model = v; } };
@@ -794,7 +796,7 @@ test('trigger presentation-layer effort label keeps host English text node intac
     effortIndex: effIdx,
     modelOptions: Object.values(OPT),
     get selectedModel() { return selectedModel; },
-    orchestratorPlanners: [OPT.opusHigh, OPT.opusMax],
+    orchestratorPlanners: [OPT.opusHigh, OPT.opusMax, OPT.neonXHigh],
     orchestratorPlannerIndex: effIdx,
     orchestratorDefaultPlanner: OPT.opusHigh,
     orchestratorPick: orchPick,
@@ -831,15 +833,39 @@ test('trigger presentation-layer effort label keeps host English text node intac
   assert.equal(effSpan.textContent, ' High');
   assert.equal(effSpan.getAttribute('data-ces-eff-label'), locales.getUiStrings('ja').effortHigh);
 
-  // 3) Out-of-range value ('off') on normal model displays faithful host label
+  // 3) Out-of-range ('off'), minimal, xhigh, and max on normal model use real card tier names (not merged 5-slot names)
   env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
   selectedModel = OPT.neonOff;
   effSpan.textContent = ' Off';
   obs.rescan();
   assert.equal(effSpan.textContent, ' Off');
-  assert.equal(effSpan.getAttribute('data-ces-eff-label'), 'Off');
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), '关闭');
+
+  selectedModel = OPT.neonMin;
+  effSpan.textContent = ' Minimal';
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), '最低');
+
+  selectedModel = OPT.neonXHigh;
+  effSpan.textContent = ' Extra';
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), '超高');
+  env.html.setAttribute('data-ag-cs-lang', 'en');
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), 'Extra high');
+
+  env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
+  selectedModel = OPT.opusMax;
+  outer.firstChild.nodeValue = 'Claude Opus 5.5';
+  effSpan.textContent = ' Max';
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), '极高');
+  env.html.setAttribute('data-ag-cs-lang', 'en');
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), 'Max');
 
   // 4) Orchestrator with planner-name-only span (' Opus 5.5'): uses data-ces-orch-eff-label so planner name stays visible
+  env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
   selectedModel = OPT.orch;
   outer.firstChild.nodeValue = 'Orchestrator';
   effSpan.textContent = ' Opus 5.5';
@@ -848,7 +874,17 @@ test('trigger presentation-layer effort label keeps host English text node intac
   assert.equal(effSpan.hasAttribute('data-ces-eff-label'), false);
   assert.equal(effSpan.getAttribute('data-ces-orch-eff-label'), '高');
 
-  // Orchestrator planner switches to Max + language switch to en
+  // Orchestrator planner switches to XHigh -> 超高 / Extra high, then Max -> 极高 / Max
+  orchPick.model = OPT.neonXHigh.value;
+  effSpan.textContent = ' Neon';
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-orch-eff-label'), '超高');
+  env.html.setAttribute('data-ag-cs-lang', 'en');
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-orch-eff-label'), 'Extra high');
+
+  env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
+  effSpan.textContent = ' Opus 5.5';
   orchPick.model = OPT.opusMax.value;
   obs.rescan();
   assert.equal(effSpan.getAttribute('data-ces-orch-eff-label'), '极高');

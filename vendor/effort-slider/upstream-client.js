@@ -36,6 +36,7 @@
   var markNoTranslate = core.markNoTranslate;
   var resolveEffortStrings = core.resolveEffortStrings;
   var resolveEffortTitle = core.resolveEffortTitle;
+  var formatEffortLabel = core.formatEffortLabel;
   var isClaudeModel = core.isClaudeModel;
   var parseModelLabel = core.parseModelLabel;
   var _slug = core._slug;
@@ -113,6 +114,7 @@
   var _PANEL_CLEAN_ATTRS = [
     "data-ces-model-selected",
     "data-ces-card-open",
+    "data-ces-card-hide-tip",
     "data-ag-ui-model-row",
     "data-ag-ui-effort-group-row",
     "data-ag-ui-row-check",
@@ -154,6 +156,7 @@
   }
 
   function _cardEffortLabel(effortKey, strings, fallbackRaw) {
+    if (typeof formatEffortLabel === "function") return formatEffortLabel(effortKey, strings, fallbackRaw);
     var st = strings || {};
     var k = String(effortKey || "").trim().toLowerCase();
     if (k === "extra") k = "xhigh";
@@ -393,6 +396,7 @@
       for (var m = 0; m < ms.length; m += 1) ms[m].removeAttribute(attr);
     }
     doc.documentElement && doc.documentElement.removeAttribute && doc.documentElement.removeAttribute("data-ces-slider-ready");
+    doc.documentElement && doc.documentElement.removeAttribute && doc.documentElement.removeAttribute("data-ces-card-open");
   }
 
   /**
@@ -653,13 +657,8 @@
     }
     rootEl.addEventListener("keydown", onKeyDown);
 
-    function _sameDisplayVal(a, b, activeSlotId) {
-      if (_sameEffTxt(a, b)) return true;
-      if (activeSlotId === "max") {
-        var ka = _normEffTxt(a), kb = _normEffTxt(b);
-        if ((ka === "max" || ka === "xhigh") && (kb === "max" || kb === "xhigh")) return true;
-      }
-      return false;
+    function _sameDisplayVal(a, b) {
+      return _sameEffTxt(a, b);
     }
 
     function syncValueLabel(mapped, lang) {
@@ -676,13 +675,14 @@
       var langChanged = Boolean(lang && typeof valEl.__cesLastLang === "string" && valEl.__cesLastLang !== lang);
       var curVal = valEl.textContent || "";
       var nk = mapped.displayKey || _normEffTxt(label) || String(label).trim().toLowerCase();
-      var chg = langChanged || (Boolean(label) && !(had && (_sameDisplayVal(valEl.__cesLastLabel, label, mapped.activeSlotId) || (valEl.__cesLastKey && nk && valEl.__cesLastKey === nk))));
+      var keyChanged = Boolean(valEl.__cesLastKey && nk && valEl.__cesLastKey !== nk);
+      var chg = langChanged || keyChanged || (Boolean(label) && !(had && (_sameDisplayVal(valEl.__cesLastLabel, label) || (valEl.__cesLastKey && nk && valEl.__cesLastKey === nk))));
       var ka = _normEffTxt(curVal);
-      if (chg || (label && (!curVal.trim() || (ka && !_sameDisplayVal(curVal, label, mapped.activeSlotId))))) {
+      if (chg || (label && (!curVal.trim() || (ka && !_sameDisplayVal(curVal, label))))) {
         valEl.__cesLastLabel = label;
         valEl.__cesLastKey = nk;
         if (lang) valEl.__cesLastLang = lang;
-        if (langChanged ? curVal !== label : !_sameDisplayVal(curVal, label, mapped.activeSlotId)) valEl.textContent = label;
+        if ((langChanged || keyChanged) ? curVal !== label : !_sameDisplayVal(curVal, label)) valEl.textContent = label;
       }
       if (valEl.style && valEl.style.color) valEl.style.color = "";
     }
@@ -875,6 +875,7 @@
     var _boundSubs = new Set();
     var _hiddenL3 = new Map();
     var _hiddenEffSubs = new Map();
+    var _hiddenCardTips = new Set();
     var observer = null;
     var _intMut = false;
     var trackedTrigger = null;
@@ -1005,16 +1006,23 @@
         var trigEffSpan = triggerBtn.querySelector("span.opacity-70, [data-ces-part='trigger-effort']");
         var trigOuterSpan = triggerBtn.querySelector("span.min-w-0");
         var effStrs = resolveEffortStrings(doc, win);
-        var trigMapped = mapEffortProfileTo5Slots(profile, effStrs, { triggerLocked: _isTrigLocked(doc, triggerBtn) });
+        var trigLockedNow = _isTrigLocked(doc, triggerBtn);
+        var profEff = String(profile.currentEffort || "").trim().toLowerCase();
+        if (profEff === "extra") profEff = "xhigh";
         var effDisp = "";
-        if (!profile.locked && trigMapped && trigMapped.displayValue) {
-          effDisp = trigMapped.displayValue;
-        } else if (profile.isOrchestrator && trigMapped && trigMapped.isOrchAutoOnly && trigMapped.displayValue) {
-          effDisp = trigMapped.displayValue;
-        } else if (profile.locked && profile.modelOption) {
+        if (!profile.locked) {
+          effDisp = _cardEffortLabel(profEff, effStrs, profile.currentLabel);
+        } else if (profile.isOrchestrator) {
+          var orchParsed = profile.modelOption && parseModelLabel(profile.modelOption.label);
+          if (orchParsed && orchParsed.effort) {
+            effDisp = _cardEffortLabel(orchParsed.effort, effStrs, orchParsed.effortLabel);
+          } else if (!profile.orchestratorTunable && !trigLockedNow && (profEff === "fixed" || profEff === "auto" || !profEff)) {
+            effDisp = effStrs.auto || "Auto";
+          }
+        } else if (profile.modelOption) {
           var lockedParsed = parseModelLabel(profile.modelOption.label);
           if (lockedParsed && lockedParsed.effort) {
-            effDisp = effStrs[lockedParsed.effort] || lockedParsed.effortLabel || "";
+            effDisp = _cardEffortLabel(lockedParsed.effort, effStrs, lockedParsed.effortLabel);
           }
         }
         if (trigOuterSpan && trigOuterSpan !== trigEffSpan) {
@@ -1029,7 +1037,7 @@
           }
           var rawEffTxt = String(trigEffSpan.textContent || "").trim();
           var isPureEff = Boolean(rawEffTxt && _normEffTxt(rawEffTxt));
-          var hasTailEff = /(?:^|[\s(])(?:auto|off|minimal|low|medium|high|xhigh|extra|max|\u81ea\u52a8|\u4f4e|\u4e2d|\u9ad8|\u6781\u9ad8|\u8d85\u9ad8)\)?$/i;
+          var hasTailEff = /(?:^|[\s(])(?:auto|off|minimal|low|medium|high|xhigh|extra(?:\s+high)?|max|\u81ea\u52a8|\u5173\u95ed|\u95dc\u9589|\u6700\u4f4e|\u4f4e|\u4e2d|\u9ad8|\u6781\u9ad8|\u8d85\u9ad8)\)?$/i;
           if (!profile.isOrchestrator) {
             trigEffSpan.removeAttribute && trigEffSpan.removeAttribute("data-ces-orch-eff-label");
             if (effDisp && (rawEffTxt || !profile.locked)) {
@@ -1051,7 +1059,7 @@
           }
         } else if (profile.isOrchestrator && effDisp && trigOuterSpan) {
           var outerRaw = String(trigOuterSpan.textContent || "").trim();
-          if (outerRaw && !/(?:^|[\s(])(?:auto|off|minimal|low|medium|high|xhigh|extra|max|\u81ea\u52a8|\u4f4e|\u4e2d|\u9ad8|\u6781\u9ad8|\u8d85\u9ad8)\)?$/i.test(outerRaw)) {
+          if (outerRaw && !/(?:^|[\s(])(?:auto|off|minimal|low|medium|high|xhigh|extra(?:\s+high)?|max|\u81ea\u52a8|\u5173\u95ed|\u95dc\u9589|\u6700\u4f4e|\u4f4e|\u4e2d|\u9ad8|\u6781\u9ad8|\u8d85\u9ad8)\)?$/i.test(outerRaw)) {
             _sa(trigOuterSpan, "data-ces-orch-eff-label", effDisp);
             _sa(trigOuterSpan, "data-ces-eff-src", _effSrcKey(outerRaw));
           } else {
@@ -2251,6 +2259,100 @@
       } catch (e) {}
     }
 
+    function _findTooltipElsById(tipId) {
+      var out = [];
+      if (!tipId || !doc) return out;
+      try {
+        var byId = typeof doc.getElementById === "function" ? doc.getElementById(tipId) : null;
+        if (byId) out.push(byId);
+      } catch (e) {}
+      try {
+        var tips = doc.querySelectorAll ? doc.querySelectorAll('[role="tooltip"],.react-tooltip,.reactTooltipComponenttooltip') : [];
+        for (var i = 0; i < tips.length; i += 1) {
+          var el = tips[i];
+          if (el && el.id === tipId && out.indexOf(el) === -1) out.push(el);
+        }
+      } catch (e) {}
+      return out;
+    }
+
+    function _collectTriggerTooltipIds(trig) {
+      var ids = [];
+      if (!trig) return ids;
+      var add = function (raw) {
+        var s = String(raw || "").trim();
+        if (s && ids.indexOf(s) === -1) ids.push(s);
+      };
+      var direct = trig.getAttribute && trig.getAttribute("data-tooltip-id");
+      if (direct) {
+        add(direct);
+      } else {
+        var childTip = trig.querySelector && trig.querySelector("[data-tooltip-id]");
+        if (childTip) {
+          add(childTip.getAttribute && childTip.getAttribute("data-tooltip-id"));
+        } else if (trig.closest) {
+          var wrap = trig.closest("[data-tooltip-id]");
+          if (wrap && wrap !== doc.body && wrap !== doc.documentElement) {
+            var btns = wrap.querySelectorAll ? wrap.querySelectorAll("button") : [];
+            if (btns.length <= 1) add(wrap.getAttribute("data-tooltip-id"));
+          }
+        }
+      }
+      var desc = trig.getAttribute && trig.getAttribute("aria-describedby");
+      if (desc) {
+        var parts = String(desc).trim().split(/\s+/);
+        for (var i = 0; i < parts.length; i += 1) {
+          var tid = parts[i];
+          if (!tid) continue;
+          var els = _findTooltipElsById(tid);
+          for (var j = 0; j < els.length; j += 1) {
+            var el = els[j];
+            var role = el && el.getAttribute && el.getAttribute("role");
+            var cls = String((el && el.className) || "");
+            if (role === "tooltip" || /tooltip/i.test(cls)) add(tid);
+          }
+        }
+      }
+      return ids;
+    }
+
+    function _restoreCardHiddenTooltips() {
+      _hiddenCardTips.forEach(function (el) {
+        try { el && el.removeAttribute && el.removeAttribute("data-ces-card-hide-tip"); } catch (e) {}
+      });
+      _hiddenCardTips.clear();
+    }
+
+    function _syncCardHiddenTooltips(trig) {
+      var nextSet = new Set();
+      if (activeCard && trig) {
+        var ids = _collectTriggerTooltipIds(trig);
+        for (var i = 0; i < ids.length; i += 1) {
+          var els = _findTooltipElsById(ids[i]);
+          for (var j = 0; j < els.length; j += 1) {
+            var el = els[j];
+            if (!el || el === trig || (el.contains && el.contains(trig))) continue;
+            if (activeCard && (el === activeCard || (activeCard.contains && activeCard.contains(el)))) continue;
+            nextSet.add(el);
+          }
+        }
+      }
+      _hiddenCardTips.forEach(function (prev) {
+        if (!nextSet.has(prev)) {
+          try { prev && prev.removeAttribute && prev.removeAttribute("data-ces-card-hide-tip"); } catch (e) {}
+          _hiddenCardTips.delete(prev);
+        }
+      });
+      nextSet.forEach(function (el) {
+        try {
+          if (el.getAttribute && el.getAttribute("data-ces-card-hide-tip") !== "1") {
+            el.setAttribute("data-ces-card-hide-tip", "1");
+          }
+        } catch (e) {}
+        _hiddenCardTips.add(el);
+      });
+    }
+
     function _closeEffortCard(closeOpts) {
       var restoreFocus = Boolean(closeOpts && closeOpts.restoreFocus);
       var prevTrig = cardTrigger;
@@ -2267,6 +2369,10 @@
         try { ctrl.destroy(); } catch (e) {}
       }
       _withMut(function () {
+        _restoreCardHiddenTooltips();
+        if (doc && doc.documentElement && doc.documentElement.removeAttribute) {
+          try { doc.documentElement.removeAttribute("data-ces-card-open"); } catch (e) {}
+        }
         if (prevTrig && prevTrig.removeAttribute) {
           try { prevTrig.removeAttribute("data-ces-card-open"); } catch (e) {}
         }
@@ -2615,13 +2721,14 @@
               var hadLv = typeof lvEl.__cesLastLabel === "string";
               var langChanged = Boolean(strings.lang && typeof lvEl.__cesLastLang === "string" && lvEl.__cesLastLang !== strings.lang);
               var curLvTxt = lvEl.textContent || "";
-              var lvChanged = langChanged || (Boolean(titleText) && !(hadLv && (_sameEffTxt(lvEl.__cesLastLabel, titleText) || (lvEl.__cesLastKey && titleKey && lvEl.__cesLastKey === titleKey))));
+              var keyChanged = Boolean(lvEl.__cesLastKey && titleKey && lvEl.__cesLastKey !== titleKey);
+              var lvChanged = langChanged || keyChanged || (Boolean(titleText) && !(hadLv && (_sameEffTxt(lvEl.__cesLastLabel, titleText) || (lvEl.__cesLastKey && titleKey && lvEl.__cesLastKey === titleKey))));
               var curLvKey = _normEffTxt(curLvTxt);
               if (lvChanged || (titleText && (!curLvTxt.trim() || (curLvKey && !_sameEffTxt(curLvTxt, titleText))))) {
                 lvEl.__cesLastLabel = titleText;
                 lvEl.__cesLastKey = titleKey;
                 if (strings.lang) lvEl.__cesLastLang = strings.lang;
-                if (langChanged ? curLvTxt !== titleText : !_sameEffTxt(curLvTxt, titleText)) lvEl.textContent = titleText;
+                if ((langChanged || keyChanged) ? curLvTxt !== titleText : !_sameEffTxt(curLvTxt, titleText)) lvEl.textContent = titleText;
               }
               if (st.isFixedOnly || (st.isOrchNonTunable && !st.isOrchAutoOnly)) _sa(lvEl, "data-fixed", "true");
               else _ra(lvEl, "data-fixed");
@@ -3007,7 +3114,9 @@
         if (destroyed) return false;
         _withMut(function () {
           doc.body.appendChild(card);
+          if (doc.documentElement) _sa(doc.documentElement, "data-ces-card-open", "1");
           _sa(trig, "data-ces-card-open", "1");
+          _syncCardHiddenTooltips(trig);
           _positionCard(card, trig);
         });
         if (openOpts && openOpts.focusInitial) {
@@ -3345,6 +3454,7 @@
               _focusTriggerIfVisible(_resolveCurTrigger());
             }
           } else {
+            _syncCardHiddenTooltips(cardTrigger);
             if (cardCtrl && typeof cardCtrl.render === "function") cardCtrl.render(false, false);
             if (cardCtrl && typeof cardCtrl.position === "function") cardCtrl.position();
           }
@@ -3471,7 +3581,7 @@
         subtree: true,
         characterData: true,
         attributes: true,
-        attributeFilter: ["aria-expanded", "data-state", "hidden", "data-closed", "data-ending-style", "data-closing", "data-open", "aria-hidden", "style", "data-selected", "disabled", "aria-disabled", "data-disabled"]
+        attributeFilter: ["aria-expanded", "aria-describedby", "data-tooltip-id", "data-state", "hidden", "data-closed", "data-ending-style", "data-closing", "data-open", "aria-hidden", "style", "data-selected", "disabled", "aria-disabled", "data-disabled"]
       });
     }
 

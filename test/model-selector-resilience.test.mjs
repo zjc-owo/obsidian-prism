@@ -1049,7 +1049,7 @@ test('Scenario 7 (R1~R5 防风控加固): 拖动松手单次提交 + 零原型�
   assert.equal(commits.length, 0, 'R1: clicking disabled or already-active slot must trigger 0 commits');
 
   segBtns[4].dispatchEvent({ type: 'click', button: 0 }); // Max -> xhigh
-  assert.equal(valEl.textContent, 'Max');
+  assert.equal(valEl.textContent, 'Extra high');
   assert.deepEqual(commits, ['xhigh'], 'R1: clicking target segmented button must commit exactly 1 time');
 
   // 再次点击当前已激活的 Max 档 -> 0 次额外提交

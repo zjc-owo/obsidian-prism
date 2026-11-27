@@ -12195,6 +12195,7 @@ const REMOVE_EXPRESSION = `(() => {
     'data-ces-orch-row',
     'data-ces-model-selected',
     'data-ces-card-open',
+    'data-ces-card-hide-tip',
     'data-ces-eff-label',
     'data-ces-orch-eff-label',
     'data-ces-eff-src',

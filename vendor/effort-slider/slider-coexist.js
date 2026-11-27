@@ -144,6 +144,30 @@
     return false;
   }
 
+  const TIP_SEL = '[role="tooltip"],.react-tooltip,.reactTooltipComponenttooltip';
+  function cardTipAdded(recs, doc) {
+    if (ga(doc?.documentElement, 'data-ces-card-open') !== '1' || !Array.isArray(recs)) return false;
+    const openTrig = qs(doc, '[data-testid="model-selector-trigger"][data-ces-card-open="1"],button[aria-label^="Select model"][data-ces-card-open="1"]');
+    const tipId = (openTrig && (ga(openTrig, 'data-tooltip-id') || ga(qs(openTrig, '[data-tooltip-id]'), 'data-tooltip-id') || ga(openTrig.closest?.('[data-tooltip-id]'), 'data-tooltip-id'))) || '';
+    for (const rec of recs) {
+      if (isIgnRec(rec)) continue;
+      if (rec?.type === 'attributes' && openTrig && (rec.target === openTrig || openTrig.contains?.(rec.target)) && (rec.attributeName === 'aria-describedby' || rec.attributeName === 'data-tooltip-id')) {
+        return true;
+      }
+      for (const n of rec?.addedNodes || []) {
+        if (!n || n.nodeType !== 1 || isIgnTarget(n)) continue;
+        if (ga(n, 'role') === 'tooltip' || n.classList?.contains?.('react-tooltip') || n.classList?.contains?.('reactTooltipComponenttooltip')) return true;
+        if (tipId && n.id === tipId) return true;
+        if (qs(n, TIP_SEL)) return true;
+        if (tipId && typeof doc.getElementById === 'function') {
+          const hit = doc.getElementById(tipId);
+          if (hit && n.contains?.(hit)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   function mkThrottledMO(BaseMO, doc, stats) {
     if (typeof BaseMO !== 'function') return null;
     return function TMO(cb) {
@@ -161,7 +185,7 @@
         const batch = q;
         q = [];
         const open = isMenu(doc), closed = wasOpen && !open;
-        if (!(fSync || closed) && !touchesModel(batch)) {
+        if (!(fSync || closed) && !touchesModel(batch) && !cardTipAdded(batch, doc)) {
           wasOpen = open;
           stats.skippedIrrelevant += 1;
           return;
@@ -184,7 +208,8 @@
         stats.rawMutations += 1;
         if (allIgn(recs)) { stats.skippedIrrelevant += 1; return; }
         const open = isMenu(doc), closed = wasOpen && !open;
-        if (!closed && !touchesModel(recs)) { stats.skippedIrrelevant += 1; return; }
+        const tipAdded = cardTipAdded(recs, doc);
+        if (!closed && !tipAdded && !touchesModel(recs)) { stats.skippedIrrelevant += 1; return; }
         if (Array.isArray(recs)) for (let i = 0; i < recs.length && q.length < 48; i++) q.push(recs[i]);
         const el = Date.now() - lastAt, wMs = open ? MENU_THROTTLE_MS : THROTTLE_MS;
         let subAdded = false;
@@ -200,9 +225,9 @@
             if (subAdded) break;
           }
         }
-        if (closed || subAdded || (open && !wasOpen) || (el >= wMs && tm === null)) {
+        if (closed || subAdded || tipAdded || (open && !wasOpen) || (el >= wMs && tm === null)) {
           if (tm !== null) { clearTimeout(tm); tm = null; }
-          flush(closed);
+          flush(closed || tipAdded);
         } else if (tm === null) {
           tm = setTimeout(() => flush(false), Math.max(16, wMs - el));
           tm?.unref?.();
@@ -265,6 +290,7 @@
       for (const attr of [
         'data-ces-model-selected',
         'data-ces-card-open',
+        'data-ces-card-hide-tip',
         'data-ag-ui-model-row',
         'data-ag-ui-effort-group-row',
         'data-ag-ui-row-check',
@@ -283,6 +309,7 @@
         for (const it of qa(doc, `[${attr}]`)) ra(it, attr);
       }
       ra(doc.documentElement, 'data-ces-slider-ready');
+      ra(doc.documentElement, 'data-ces-card-open');
     }
 
     function stopInst() {

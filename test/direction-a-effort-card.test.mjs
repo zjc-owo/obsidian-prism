@@ -2154,3 +2154,258 @@ test('Built-in controller observes pending close on the positioning wrapper and 
     assert.deepEqual(cases[name], { reopened: false, commits: 1 }, name);
   }
 });
+
+test('Live polish #1: trigger data-ces-eff-label / data-ces-orch-eff-label matches Effort Card real tier names (xhigh -> 超高/Extra high, max -> 极高/Max, minimal -> 最低/Minimal, off -> 关闭/Off)', () => {
+  const fx = buildCardFixture({ initialModel: 'neonXHigh' });
+  const effSpan = fx.trig.querySelector('span.opacity-70');
+  const outer = fx.trig.querySelector('span.min-w-0');
+  outer.firstChild.nodeValue = 'Gemini 4 Neon';
+  effSpan.textContent = ' Extra';
+
+  const obs = upstreamClient.installAntigravityObserver({
+    document: fx.env.doc,
+    window: fx.env.win,
+    MutationObserver: fx.env.win.MutationObserver,
+  });
+
+  // 1) xhigh -> 超高 (zh-CN) / Extra high (en) on BOTH trigger and card
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), '超高');
+  fx.trig.click();
+  const card = fx.env.doc.querySelector('.ces-eff-card');
+  assert.ok(card);
+  assert.equal(card.querySelector('.ces-eff-lv').textContent, '超高');
+
+  fx.env.html.setAttribute('data-ag-cs-lang', 'en');
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), 'Extra high');
+  assert.equal(card.querySelector('.ces-eff-lv').textContent, 'Extra high');
+
+  // 2) Switch to Claude Opus 5.5 (Max) -> 极高 (zh-CN) / Max (en) on BOTH trigger and card
+  fx.state.selectedModel = fx.OPT.opusMax;
+  outer.firstChild.nodeValue = 'Claude Opus 5.5';
+  effSpan.textContent = ' Max';
+  fx.env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), '极高');
+  assert.equal(card.querySelector('.ces-eff-lv').textContent, '极高');
+
+  fx.env.html.setAttribute('data-ag-cs-lang', 'en');
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), 'Max');
+  assert.equal(card.querySelector('.ces-eff-lv').textContent, 'Max');
+
+  // 3) Switch directly from Max (极高) back to XHigh (超高) -> card title and trigger MUST both update to 超高
+  fx.env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
+  obs.rescan();
+  assert.equal(card.querySelector('.ces-eff-lv').textContent, '极高');
+  fx.state.selectedModel = fx.OPT.neonXHigh;
+  outer.firstChild.nodeValue = 'Gemini 4 Neon';
+  effSpan.textContent = ' Extra';
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-eff-label'), '超高');
+  assert.equal(card.querySelector('.ces-eff-lv').textContent, '超高', 'Switching max -> xhigh must update card title from 极高 to 超高');
+
+  // 4) Minimal / Off / Auto / Low / Medium / High all match card tier table
+  const cases = [
+    ['neonMin', ' Minimal', '最低', 'Minimal'],
+    ['neonLow', ' Low', '低', 'Low'],
+    ['neonMed', ' Medium', '中', 'Medium'],
+    ['neonHigh', ' High', '高', 'High'],
+    ['neonOff', ' Off', '关闭', 'Off'],
+    ['opusAuto', ' Auto', '自动', 'Auto'],
+  ];
+  for (const [key, rawTxt, zhExp, enExp] of cases) {
+    fx.state.selectedModel = fx.OPT[key];
+    effSpan.textContent = rawTxt;
+    fx.env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
+    obs.rescan();
+    assert.equal(effSpan.getAttribute('data-ces-eff-label'), zhExp, `${key} zh-CN trigger label`);
+    assert.equal(card.querySelector('.ces-eff-lv').textContent, zhExp, `${key} zh-CN card title`);
+    fx.env.html.setAttribute('data-ag-cs-lang', 'en');
+    obs.rescan();
+    assert.equal(effSpan.getAttribute('data-ces-eff-label'), enExp, `${key} en trigger label`);
+    assert.equal(card.querySelector('.ces-eff-lv').textContent, enExp, `${key} en card title`);
+  }
+
+  // 5) Orchestrator planner XHigh vs Max uses real tier names on data-ces-orch-eff-label
+  fx.state.orchPlanners.push(fx.OPT.neonXHigh);
+  fx.state.selectedModel = fx.OPT.orch;
+  fx.state.orchPickModel = fx.OPT.neonXHigh.value;
+  outer.firstChild.nodeValue = 'Orchestrator';
+  effSpan.textContent = ' Neon';
+  fx.env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-orch-eff-label'), '超高');
+  assert.equal(card.querySelector('.ces-eff-lv').textContent, '超高');
+  fx.env.html.setAttribute('data-ag-cs-lang', 'en');
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-orch-eff-label'), 'Extra high');
+
+  fx.state.orchPickModel = fx.OPT.opusMax.value;
+  effSpan.textContent = ' Opus 5.5';
+  fx.env.html.setAttribute('data-ag-cs-lang', 'zh-CN');
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-orch-eff-label'), '极高');
+  fx.env.html.setAttribute('data-ag-cs-lang', 'en');
+  obs.rescan();
+  assert.equal(effSpan.getAttribute('data-ces-orch-eff-label'), 'Max');
+  obs.stop();
+});
+
+test('Live polish #2: opening Effort Card hides only this trigger tooltip (pre-existing & late-mounted), preserves other tooltips, and restores cleanly on close', async (t) => {
+  // 1) Unit test: data-tooltip-id & wrapper tooltip hiding + selective isolation + cleanup
+  const fx = buildCardFixture();
+  fx.trig.setAttribute('data-tooltip-id', 'model-selector-tip');
+  const trigTip = new fx.env.MiniEl('div', { id: 'model-selector-tip', role: 'tooltip', class: 'react-tooltip' }, '选择模型 ⌘/');
+  const otherTip = new fx.env.MiniEl('div', { id: 'send-btn-tip', role: 'tooltip', class: 'react-tooltip' }, '发送');
+  fx.env.body.appendChild(trigTip);
+  fx.env.body.appendChild(otherTip);
+
+  const obs = upstreamClient.installAntigravityObserver({
+    document: fx.env.doc,
+    window: fx.env.win,
+    MutationObserver: fx.env.win.MutationObserver,
+  });
+
+  assert.equal(fx.env.html.hasAttribute('data-ces-card-open'), false);
+  assert.equal(trigTip.hasAttribute('data-ces-card-hide-tip'), false);
+  assert.equal(otherTip.hasAttribute('data-ces-card-hide-tip'), false);
+
+  fx.trig.click();
+  assert.ok(fx.env.doc.querySelector('.ces-eff-card'));
+  assert.equal(fx.env.html.getAttribute('data-ces-card-open'), '1', 'html must carry data-ces-card-open="1" while card is open');
+  assert.equal(trigTip.getAttribute('data-ces-card-hide-tip'), '1', 'Trigger tooltip must be marked hidden while card is open');
+  assert.equal(otherTip.hasAttribute('data-ces-card-hide-tip'), false, 'Unrelated tooltips must NEVER be hidden');
+
+  // Late-mounted tooltip replacement (e.g. react-tooltip remounts node while card stays open)
+  trigTip.remove();
+  const lateTip = new fx.env.MiniEl('div', { id: 'model-selector-tip', role: 'tooltip', class: 'react-tooltip' }, '选择模型 ⌘/');
+  fx.env.body.appendChild(lateTip);
+  obs.rescan();
+  assert.equal(lateTip.getAttribute('data-ces-card-hide-tip'), '1', 'Late-mounted trigger tooltip must also be hidden');
+  assert.equal(otherTip.hasAttribute('data-ces-card-hide-tip'), false);
+
+  // Closing card restores html and tooltip cleanly
+  fx.env.body.dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true, cancelable: true });
+  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null);
+  assert.equal(fx.env.html.hasAttribute('data-ces-card-open'), false);
+  assert.equal(lateTip.hasAttribute('data-ces-card-hide-tip'), false, 'Closing card must restore trigger tooltip');
+  assert.equal(otherTip.hasAttribute('data-ces-card-hide-tip'), false);
+  obs.stop();
+
+  // 2) Real Chromium E2E with slider-coexist controller + real style.css computed styles
+  const chromeBin = findChromiumBinary();
+  if (!chromeBin) {
+    const reason = 'No Chromium/Chrome/Edge binary found';
+    if (shouldRequireBrowser()) assert.fail(`${reason}; refusing to skip under CI/PRISM_REQUIRE_BROWSER=1`);
+    return;
+  }
+
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const effortCoreSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'effort-core.js'), 'utf8');
+  const upstreamClientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
+  const coexistSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'slider-coexist.js'), 'utf8');
+
+  const script = `(async () => {
+    window.__agCodexEffortSliderDisableAutoBoot = true;
+    const style = document.createElement('style');
+    style.textContent = ${JSON.stringify(css)};
+    document.head.appendChild(style);
+    document.documentElement.setAttribute('data-ag-cs-style', '1');
+    document.documentElement.setAttribute('data-ag-cs-theme', 'dark');
+    document.documentElement.setAttribute('data-ag-cs-lang', 'zh-CN');
+    (0, eval)(${JSON.stringify(effortCoreSrc)});
+    (0, eval)(${JSON.stringify(upstreamClientSrc)});
+    (0, eval)(${JSON.stringify(coexistSrc)});
+
+    const OPT = {
+      neonHigh: { label: 'Gemini 4 Neon (High)', modelId: 'n-high', value: 1 },
+      neonXHigh: { label: 'Gemini 4 Neon (XHigh)', modelId: 'n-xh', value: 2 },
+    };
+    const effortIndex = new Map([['Gemini 4 Neon', new Map([['high', OPT.neonHigh], ['xhigh', OPT.neonXHigh]])]]);
+    let selectedModel = OPT.neonXHigh;
+    const fiber = {
+      memoizedProps: { value: { effortIndex, modelOptions: Object.values(OPT), get selectedModel() { return selectedModel; } } },
+      return: {
+        memoizedProps: { modelOptions: Object.values(OPT), get selectedModel() { return selectedModel; }, open: false, setIsOpen() {}, setSelectedModel(o) { selectedModel = o; } },
+        return: {
+          memoizedProps: { conversationId: 'conv-tip', placement: 'top-start' },
+          return: { memoizedProps: { value: { setModelConfigByLabelForConversation() {} } }, return: null },
+        },
+      },
+    };
+
+    const trig = document.createElement('button');
+    trig.type = 'button';
+    trig.setAttribute('data-testid', 'model-selector-trigger');
+    trig.setAttribute('data-tooltip-id', 'base-ui-:model-tip:');
+    trig.style.cssText = 'position:fixed;left:80px;bottom:60px;height:28px;';
+    const sp = document.createElement('span');
+    sp.className = 'min-w-0';
+    sp.appendChild(document.createTextNode('Gemini 4 Neon'));
+    const eff = document.createElement('span');
+    eff.className = 'opacity-70';
+    eff.textContent = ' Extra';
+    sp.appendChild(eff);
+    trig.appendChild(sp);
+    trig.__reactFiber$tip = fiber;
+    document.body.appendChild(trig);
+
+    const otherTip = document.createElement('div');
+    otherTip.id = 'other-button-tip';
+    otherTip.setAttribute('role', 'tooltip');
+    otherTip.style.cssText = 'position:fixed;left:240px;bottom:96px;z-index:9999;display:block;opacity:1;visibility:visible;';
+    otherTip.textContent = '其他提示';
+    document.body.appendChild(otherTip);
+
+    const ctl = window.__agPrismEffortSlider.createEffortSliderController({ document, window });
+    ctl.sync({ effortSliderModule: 'on' });
+
+    const trigLabelZh = eff.getAttribute('data-ces-eff-label');
+
+    // Open card first, THEN dynamically mount the host tooltip (worst-case hover race with z-index:9999)
+    trig.click();
+    const cardOpenAttr = document.documentElement.getAttribute('data-ces-card-open');
+
+    const trigTip = document.createElement('div');
+    trigTip.id = 'base-ui-:model-tip:';
+    trigTip.setAttribute('role', 'tooltip');
+    trigTip.className = 'react-tooltip';
+    trigTip.style.cssText = 'position:fixed;left:80px;bottom:96px;z-index:9999;display:block;opacity:1;visibility:visible;';
+    trigTip.textContent = '选择模型 ⌘/';
+    document.body.appendChild(trigTip);
+
+    // Wait microtask + one animation frame (must hide immediately via throttled MO fast path without 120ms delay)
+    await new Promise((r) => setTimeout(r, 20));
+    const whileOpen = {
+      trigTipDisplay: getComputedStyle(trigTip).display,
+      trigTipHiddenAttr: trigTip.getAttribute('data-ces-card-hide-tip'),
+      otherTipDisplay: getComputedStyle(otherTip).display,
+      otherTipHiddenAttr: otherTip.getAttribute('data-ces-card-hide-tip'),
+    };
+
+    // Close card -> trigger tooltip must become visible again immediately
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    const afterClose = {
+      cardOpenAttr: document.documentElement.getAttribute('data-ces-card-open'),
+      trigTipDisplay: getComputedStyle(trigTip).display,
+      trigTipHiddenAttr: trigTip.getAttribute('data-ces-card-hide-tip'),
+      otherTipDisplay: getComputedStyle(otherTip).display,
+    };
+
+    ctl.destroy();
+    return { trigLabelZh, cardOpenAttr, whileOpen, afterClose };
+  })()`;
+
+  const res = await runInHeadlessChromium(script, chromeBin);
+  assert.equal(res.trigLabelZh, '超高', 'Real Chromium trigger label for xhigh must be 超高');
+  assert.equal(res.cardOpenAttr, '1');
+  assert.equal(res.whileOpen.trigTipHiddenAttr, '1');
+  assert.equal(res.whileOpen.trigTipDisplay, 'none', 'Host trigger tooltip must have computed display:none while card is open');
+  assert.equal(res.whileOpen.otherTipHiddenAttr, null);
+  assert.equal(res.whileOpen.otherTipDisplay, 'block', 'Unrelated tooltip must stay visible while card is open');
+  assert.equal(res.afterClose.cardOpenAttr, null);
+  assert.equal(res.afterClose.trigTipHiddenAttr, null);
+  assert.equal(res.afterClose.trigTipDisplay, 'block', 'Trigger tooltip must recover immediately after card closes');
+  assert.equal(res.afterClose.otherTipDisplay, 'block');
+});
