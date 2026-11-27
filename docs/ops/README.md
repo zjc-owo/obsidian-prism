@@ -141,6 +141,13 @@ The host exposes `off / minimal / low / medium / high / xhigh / max` plus `auto 
   - Total Ch1 (`Buffer.byteLength(buildInjectExpression(DEFAULT_CONFIG))`) measures **`427,814 B`** (well under the unchanged **`< 450,000 B`** cap).
   - Same-hash config refresh payloads remain **`2,631 B`** (small, `< 4,096 B`) and **`5,587 B`** (full default config max `ja`, `< 6,600 B`), since all new popover and effort-card i18n keys live across 8 languages + `yue` in [i18n-locales.js](../../i18n-locales.js) and module fallback tables without expanding `CH1_RUNTIME_UI_KEYS`.
 
+## 上下文用量口径
+
+- 底栏和浮窗共用当前会话的主上下文快照。占用率由宿主估计的已用 token 除以同一读数对应的宿主窗口上限得出。浮窗显示已用 token 和窗口上限，两个界面的百分比均取整。模型供应商公布的容量仅作参考。
+- 优先采用当前会话、锚点未落后于主请求的 `AgentState.contextWindowUsage`。例如宿主和最新主请求同指向第 141 个生成记录、第 533 步时，使用宿主的当前水位。没有可用的当前水位时，使用轨迹里最新主请求的 `chatStartMetadata.contextWindowMetadata`。只关联 checkpoint 的生成记录是辅助摘要请求，跳过其起始估计。只发出工具调用的主 Agent 请求仍然计入。
+- 同一运行轮次内，起始估计上涨或下降至少 3 个百分点时直接显示。下降不足 3 个百分点时，等待下一次独立轨迹采样继续低于当前读数。同一客户端缓存的重复读取只算一次。进入新一轮、切换会话或模型窗口时采用新读数。已完成的 `/compact` 或宿主压缩信号直接更新，可用时采用宿主水位，其次采用 checkpoint 水位，最后使用压缩后的估算。
+- 同会话的新快照到达时立即绘制该底栏和已打开的浮窗。前台底栏和浮窗仍分别按 3 秒和 2 秒请求更新，失焦时暂停主动轮询，已收到的同会话回复仍可更新读数。完整轨迹、速度、额度和缓存统计沿用现有采集策略。
+
 ## Local Verification & Workbench Preview
 
 ```bash

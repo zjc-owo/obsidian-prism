@@ -56,6 +56,84 @@ function makeBaseChatGen(stepIdx, createdIso, estimatedTokensUsed, maxContextTok
   };
 }
 
+test('context selects the main planner across alternating checkpoint requests and prefers aligned live usage', () => {
+  const at = '2026-11-22T10:00:00.000Z';
+  const steps = [{ stepCase: 'userInput' }];
+  // Renderer projects chat requests and skips other generator variants. The
+  // context anchors must still refer to the original host generator indices.
+  const generatorMetadata = [{}, makeBaseChatGen(1, at, 400896)];
+  steps.push({ stepCase: 'plannerResponse', hasToolCalls: true });
+  const values = [trajectoryMetrics(normalizeRendererTrajectory({ trajectory: { steps, generatorMetadata } }, CID)).context.usedFraction];
+  for (const [fraction, stepCase] of [[0.843, 'checkpoint'], [0.785, 'plannerResponse'], [0.852, 'checkpoint']]) {
+    const step = stepCase === 'checkpoint'
+      ? { stepCase, checkpoint: { intentOnly: true } }
+      : { stepCase, hasToolCalls: true };
+    generatorMetadata.push(makeBaseChatGen(steps.length, at, Math.round(fraction * 512000), 512000, {}, stepCase + steps.length));
+    steps.push(step);
+    const sample = normalizeRendererTrajectory({
+      trajectory: { steps, generatorMetadata },
+      contextWindowUsage: {
+        generatorMetadataIndex: generatorMetadata.length - 1, lastStepIndex: steps.length - 1,
+        estimatedTokensUsed: Math.round(fraction * 512000), maxContextTokens: 512000,
+      },
+    }, CID);
+    const context = trajectoryMetrics(sample).context;
+    if (stepCase === 'plannerResponse') assert.equal(context.source, 'Antigravity context window usage');
+    values.push(context.usedFraction);
+  }
+  assert.deepEqual(values, [0.783, 0.783, 0.785, 0.785]);
+
+  const raw = normalizeRendererTrajectory({
+    trajectory: { steps, generatorMetadata },
+    contextWindowUsage: { generatorMetadataIndex: 3, lastStepIndex: 3, estimatedTokensUsed: 462596, maxContextTokens: 512000 },
+  }, CID);
+  assert.equal(trajectoryMetrics(raw).context.usedTokens, 462596, 'The aligned live window supersedes the main request start estimate');
+  raw.contextWindowUsage.generatorMetadataIndex = 1;
+  assert.equal(trajectoryMetrics(raw).context.usedFraction, 0.785, 'An older host generation cannot displace the latest main request');
+});
+
+test('MetricsStore confirms small unclassified drops once per distinct trajectory and resets at run, conversation and compaction boundaries', async () => {
+  const at = '2026-11-22T10:00:00.000Z';
+  const other = '00000000-0000-4000-8000-000000000001';
+  const makeTrajectory = (fraction, rounds = 1) => ({
+    status: 'CASCADE_RUN_STATUS_RUNNING',
+    trajectory: {
+      steps: Array.from({ length: rounds }, () => ({ type: 'CORTEX_STEP_TYPE_USER_INPUT' })),
+      generatorMetadata: [makeBaseChatGen(rounds, at, Math.round(fraction * 512000))],
+    },
+  });
+  let raw = makeTrajectory(0.843);
+  const store = new MetricsStore({
+    client: { trajectory: async () => raw },
+    history: { load: async () => null, save: async () => null },
+    transcripts: null,
+  });
+  const context = async (cid = CID) => (await store.session(cid, true)).context;
+  try {
+    assert.equal((await context()).usedFraction, 0.843);
+    raw = makeTrajectory(0.825);
+    assert.equal((await context()).usedFraction, 0.843, 'First small dip is provisional');
+    assert.equal((await context()).usedFraction, 0.843, 'Client cache reuse does not confirm the dip');
+    assert.equal((await context(other)).usedFraction, 0.825, 'Another conversation starts with its own occupancy');
+    raw = makeTrajectory(0.824);
+    assert.equal((await context()).usedFraction, 0.824);
+    raw = makeTrajectory(0.852);
+    assert.equal((await context()).usedFraction, 0.852);
+    raw = makeTrajectory(0.839, 2);
+    assert.equal((await context()).usedFraction, 0.839, 'First sample of a new run can immediately drop');
+    raw = makeTrajectory(0.82, 2);
+    raw.contextWindowUsage = {
+      generatorMetadataIndex: 0, lastStepIndex: 3, estimatedTokensUsed: 419840,
+      maxContextTokens: 512000, estimatedAfterCompaction: true,
+    };
+    assert.equal((await context()).usedFraction, 0.82, 'Even a sub-3-point host compaction drop must be immediate');
+    raw = makeTrajectory(0.72, 2);
+    assert.equal((await context()).usedFraction, 0.72, 'Large declines are displayed without debounce');
+  } finally {
+    store.dispose();
+  }
+});
+
 test('Issue #36: normal uncompacted turns, intentOnly checkpoints, in-progress/failed checkpoints keep lastChat contextWindowMetadata unchanged', () => {
   const t0 = '2026-11-22T10:00:00.000Z';
   const t1 = '2026-11-22T10:00:05.000Z';

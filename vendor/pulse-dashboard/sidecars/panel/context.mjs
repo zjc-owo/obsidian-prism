@@ -84,3 +84,20 @@ export function safeContext(value){
   {model:value.model,sampledAt:value.sampledAt,compacted:isCompacted,estimatedAfterCompaction:isCompacted,source}
  );
 }
+
+// This state belongs to the in-memory session. Saved metrics and repeat
+// reads of the client's cached trajectory do not confirm a lower estimate.
+export function stabilizeSessionContext(previous, fresh, trajectory) {
+ const context = fresh.context;
+ const running = /^(?:CASCADE_RUN_STATUS_)?(?:2|RUNNING|IN_PROGRESS|GENERATING|ACTIVE)$/.test(fresh.status);
+ const fraction = context?.usedFraction;
+ const sameRun = running && previous?.running && fresh.rounds === previous.rounds;
+ const prior = previous?.context;
+ const smallDrop = sameRun && context?.source === 'Antigravity context window metadata' &&
+  prior?.source === context.source && !prior.compacted && !context.compacted &&
+  context.model === prior.model && context.maxTokens === prior.maxTokens &&
+  fraction !== null && prior.usedFraction > fraction &&
+  (prior.usedTokens - context.usedTokens) * 100 < 3 * context.maxTokens;
+ const pending = smallDrop && (!previous.lower || previous.lower.deref() === trajectory);
+ return {running, rounds:fresh.rounds, context:pending ? prior : context, lower:pending ? new WeakRef(trajectory) : null};
+}
