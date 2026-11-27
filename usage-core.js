@@ -2,9 +2,10 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.__agCsUsageCore = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : window, function () {
-  const HOME_HEAT_WEEKS = 26;
+  const HOME_HEAT_WEEKS = 52;
   const HOME_HEAT_RAMP = [8, 28, 52, 76, 100];
   const HOME_HEAT_STEPS = HOME_HEAT_RAMP.length;
+  const HOME_HEAT_TIERS = 4;
   const HOME_CHART_DAYS = 30;
   const HOME_MODEL_ROWS = 6;
   const HOME_MODEL_COLOUR_COUNT = 10;
@@ -354,24 +355,84 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
     };
   }
 
+  function homeHeatTier(tokens, peak) {
+    const t = toNum(tokens);
+    const p = toNum(peak);
+    if (!(t > 0) || !(p > 0)) return 0;
+    return Math.max(1, Math.min(HOME_HEAT_TIERS, Math.ceil((t / p) * HOME_HEAT_TIERS)));
+  }
+
+  function homeDayKeyToUtcNum(dayKey) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dayKey || ''));
+    if (!m) return NaN;
+    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    const utc = Date.UTC(y, mo - 1, d);
+    const check = new Date(utc);
+    if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) return NaN;
+    return Math.floor(utc / 86400000);
+  }
+
+  function computeHomeStreaks(dayTotalsOrCells, nowDate) {
+    const today = nowDate ? new Date(nowDate.getTime()) : new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayNum = homeDayKeyToUtcNum(homeDayKey(today));
+    const activeNums = new Set();
+    if (Array.isArray(dayTotalsOrCells)) {
+      for (let i = 0; i < dayTotalsOrCells.length; i++) {
+        const c = dayTotalsOrCells[i];
+        if (!c || !(toNum(c.tokens) > 0)) continue;
+        const n = homeDayKeyToUtcNum(c.date);
+        if (Number.isFinite(n) && n <= todayNum) activeNums.add(n);
+      }
+    } else if (dayTotalsOrCells && typeof dayTotalsOrCells === 'object') {
+      for (const [k, v] of Object.entries(dayTotalsOrCells)) {
+        if (!(toNum(v) > 0)) continue;
+        const n = homeDayKeyToUtcNum(k);
+        if (Number.isFinite(n) && n <= todayNum) activeNums.add(n);
+      }
+    }
+    if (activeNums.size === 0) return { current: 0, longest: 0 };
+
+    const sorted = Array.from(activeNums).sort((a, b) => a - b);
+    let longest = 0;
+    let run = 0;
+    let prev = NaN;
+    for (let i = 0; i < sorted.length; i++) {
+      const cur = sorted[i];
+      run = cur === prev + 1 ? run + 1 : 1;
+      if (run > longest) longest = run;
+      prev = cur;
+    }
+
+    let cursor = activeNums.has(todayNum) ? todayNum : activeNums.has(todayNum - 1) ? todayNum - 1 : NaN;
+    let current = 0;
+    while (Number.isFinite(cursor) && activeNums.has(cursor)) {
+      current += 1;
+      cursor -= 1;
+    }
+    return { current, longest };
+  }
+
   function homeHeatGrid(dayTotalsMap, nowDate) {
     const today = nowDate ? new Date(nowDate.getTime()) : new Date();
     today.setHours(0, 0, 0, 0);
     const start = new Date(today);
-    start.setDate(start.getDate() - (HOME_HEAT_WEEKS * 7 - 1));
-    start.setDate(start.getDate() - start.getDay());
+    start.setDate(start.getDate() - start.getDay() - (HOME_HEAT_WEEKS - 1) * 7);
     const cells = [];
     let peak = 0;
     for (const cursor = new Date(start); cursor <= today; cursor.setDate(cursor.getDate() + 1)) {
       const key = homeDayKey(cursor);
-      const tokens = toNum(dayTotalsMap[key]);
+      const tokens = toNum(dayTotalsMap?.[key]);
       if (tokens > peak) peak = tokens;
-      cells.push({ date: key, tokens, level: 0 });
+      cells.push({ date: key, tokens, level: 0, tier: 0 });
     }
     for (const cell of cells) {
-      if (cell.tokens > 0 && peak > 0) cell.level = Math.max(1, Math.min(HOME_HEAT_STEPS, Math.ceil((cell.tokens / peak) * HOME_HEAT_STEPS)));
+      if (cell.tokens > 0 && peak > 0) {
+        cell.level = Math.max(1, Math.min(HOME_HEAT_STEPS, Math.ceil((cell.tokens / peak) * HOME_HEAT_STEPS)));
+        cell.tier = homeHeatTier(cell.tokens, peak);
+      }
     }
-    return { cells, peak };
+    return { cells, peak, weeks: HOME_HEAT_WEEKS };
   }
 
   function aggregateUsageRollup(records, rangeId, bookPick, zh, nowDate, options = {}) {
@@ -530,6 +591,9 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
       .sort()
       .map((dk) => ({ date: dk, models: allDayModels[dk] }));
 
+    const grid = homeHeatGrid(allDayTotals, nowDate);
+    const streaks = computeHomeStreaks(grid.cells, nowDate);
+
     return {
       sessions: sessionSet.size,
       activeSessions: actSet.size,
@@ -544,9 +608,11 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
       cacheReadTokens: totalCacheRead,
       cacheHitRate: totalInput > 0 ? totalCacheRead / totalInput : null,
       activeDays: activeDaySet.size,
+      currentStreak: streaks.current,
+      longestStreak: streaks.longest,
       peakHour,
       model: favModel,
-      grid: homeHeatGrid(allDayTotals, nowDate),
+      grid,
       funBook,
       models,
       modelDays,
@@ -801,6 +867,7 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
     HOME_HEAT_WEEKS,
     HOME_HEAT_RAMP,
     HOME_HEAT_STEPS,
+    HOME_HEAT_TIERS,
     HOME_CHART_DAYS,
     HOME_MODEL_ROWS,
     HOME_RANGES,
@@ -819,6 +886,8 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
     extractWorkspaceId,
     analyzeTrajectoryForUsage,
     mergeUsageRecordDelta,
+    homeHeatTier,
+    computeHomeStreaks,
     homeHeatGrid,
     aggregateUsageRollup,
     quotaGroupKind,

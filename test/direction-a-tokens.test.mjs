@@ -589,14 +589,14 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
     assert.equal(/mono|jetbrains|cascadia/i.test(v.fontFamily), false, `home.${k} must not use monospace font`);
     assert.ok(v.fontVariantNumeric.includes('tabular-nums'), `home.${k} must use tabular-nums`);
   }
-  assert.equal(h.statValue.fontSize, '13px');
+  assert.equal(h.statValue.fontSize, '15px');
   assert.equal(h.statValue.fontWeight, '550');
   assert.equal(h.statValue.letterSpacing, 'normal');
-  assert.equal(h.statModelValue.fontSize, '12px');
-  assert.equal(h.statModelValue.fontWeight, '500');
+  assert.equal(h.statModelValue.fontSize, '15px');
+  assert.equal(h.statModelValue.fontWeight, '550');
   assert.equal(h.statModelValue.letterSpacing, 'normal');
-  assert.equal(h.statLabel.fontSize, '10.5px');
-  assert.equal(h.statLabel.fontWeight, '450');
+  assert.equal(h.statLabel.fontSize, '11px');
+  assert.equal(h.statLabel.fontWeight, '400');
   assert.equal(h.statLabel.opacity, '1');
   assert.equal(h.tabActive.fontSize, '12px');
   assert.equal(h.tabActive.fontWeight, '500');
@@ -610,9 +610,9 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
   assert.equal(h.modelsEmpty.fontSize, '11px');
   assert.equal(h.heatHint.fontSize, '11px');
   assert.equal(h.scopeBadge.fontWeight, '500');
-  assert.equal(h.stats.gap, '5px');
-  assert.equal(h.stat.paddingTop, '7px');
-  assert.equal(h.stat.paddingLeft, '9px');
+  assert.equal(h.stats.gap, '10px');
+  assert.equal(h.stat.paddingTop, '8px');
+  assert.equal(h.stat.paddingLeft, '10px');
   assert.equal(res.blurredAnimation, 'paused');
   assert.equal(res.awakeAnimation, 'running');
 });

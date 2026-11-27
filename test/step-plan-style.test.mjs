@@ -60,16 +60,16 @@ test('step-plan checklist card and home-panel align with Obsidian Prism floating
   assert.ok(baseSection.includes('@media (prefers-reduced-motion:reduce){html[data-ag-cs-style]{--_sa:none;}'), 'prefers-reduced-motion must disable step-plan state animations via --_sa:none');
   assert.ok(baseSection.includes('--ag-cs-run-core:#FFFFFF;--_si:#000;'), 'light theme must flip inner glyph tint polarity via --_si:#000');
 
-  // Home panel upgraded to floating overview-shell material while preserving backdrop-filter:none & zero blur(
+  // Home panel uses Direction A card material while preserving backdrop-filter:none & zero blur(
   const homePanelLine = css.split('\n').find((l) => l.startsWith('.ag-cs-home-panel{')) || '';
-  assert.ok(homePanelLine.includes('border-radius:13px;'), '.ag-cs-home-panel must share overview-shell 13px radius');
-  assert.ok(homePanelLine.includes('var(--ag-cs-menu-bg,'), '.ag-cs-home-panel must share overview-shell obsidian surface');
-  assert.ok(homePanelLine.includes('var(--ag-cs-menu-sheen)'), '.ag-cs-home-panel must share overview-shell top-light sheen');
+  assert.ok(homePanelLine.includes('border-radius:var(--ag-ui-r-xl);'), '.ag-cs-home-panel must use Direction A --ag-ui-r-xl (16px) radius');
+  assert.ok(homePanelLine.includes('background-color:var(--ag-ui-surface-1);'), '.ag-cs-home-panel must use Direction A --ag-ui-surface-1 surface');
+  assert.ok(homePanelLine.includes('background-image:none;'), '.ag-cs-home-panel must have zero top sheen / gradient');
   assert.ok(homePanelLine.includes('backdrop-filter:none') && !homePanelLine.includes('blur('), '.ag-cs-home-panel must keep backdrop-filter:none with zero blur(');
 
-  // Light theme crystal floating surface alignment
+  // Light theme crystal floating surface alignment for step-plan and Direction A light tokens for home-panel
   assert.ok(lightSection.includes('& [data-testid="step-plan"]{background-color:var(--ag-cs-menu-bg-l,'), 'light theme must align step-plan with crystal overview-shell');
-  assert.ok(lightSection.includes('& .ag-cs-home-panel{background-color:var(--ag-cs-menu-bg-l,'), 'light theme must align home-panel with crystal overview-shell');
+  assert.ok(lightSection.includes('& .ag-cs-home-panel{--_ht:rgba(0,0,0,.07);--_hu:#FFFFFF;}'), 'light theme must set Direction A light segmented track/thumb on home-panel');
 
   // CSS hygiene & brace balance & Channel 1 budget
   assert.equal(/:has\(/.test(css), false, 'style.css must have 0 :has() selectors');
