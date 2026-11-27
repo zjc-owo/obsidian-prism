@@ -22,29 +22,36 @@
       color: #18181b;
     }
     .mock-stage {
-      position: fixed;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
-      align-items: center;
-      padding: 32px 24px 48px;
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: flex-end !important;
+      align-items: center !important;
+      padding: 32px 24px 48px !important;
     }
     .mock-conv {
       width: 100%;
       max-width: 680px;
+      height: 100%;
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
     }
+    .mock-viewport {
+      flex: 1 1 0%;
+      min-height: 0;
+    }
     [data-testid="agent-input-box"] {
-      position: relative;
+      position: relative !important;
       width: 100%;
     }
     .mock-popover-anchor {
-      position: absolute;
-      left: 12px;
-      bottom: calc(100% + 10px);
+      position: fixed;
+      left: 51px;
+      bottom: 100px;
       z-index: 60;
     }
     .agy-overlay {
@@ -213,8 +220,8 @@
 <body class="theme-dark dark">
   <div class="mock-stage">
     <div class="mock-conv" data-testid="conversation-view">
+      <div class="mock-viewport" data-testid="autoscroll-viewport"></div>
       <div data-testid="agent-input-box">
-        <div class="mock-popover-anchor" id="mock-popover-anchor"></div>
         <div class="surface-composer-card">
           <div class="relative w-full">
             <div class="mock-editor" contenteditable="true" data-lexical-editor="true">Ask anything...</div>
@@ -233,11 +240,13 @@
       </div>
     </div>
   </div>
+  <div class="mock-popover-anchor" id="mock-popover-anchor"></div>
   <script>
     (function () {
       const qs = new URLSearchParams(location.search);
       const theme = qs.get('theme') === 'light' ? 'light' : 'dark';
-      const initMode = qs.get('mode') === 'orchestrator' ? 'orchestrator' : 'model';
+      const initMode = qs.get('mode') || 'model';
+      const initOpen = qs.get('open') || 'card';
       const lang = qs.get('lang') || 'zh-CN';
 
       document.body.className = theme === 'light' ? 'theme-light light light-theme' : 'theme-dark dark dark-theme';
@@ -263,9 +272,7 @@
         flashMin: { label: 'Gemini 3.8 Flash (Minimal)', modelId: 'gemini-3-8-flash-min', value: 401 },
         flashMed: { label: 'Gemini 3.8 Flash (Medium)', modelId: 'gemini-3-8-flash-med', value: 402 },
         flashHigh: { label: 'Gemini 3.8 Flash (High)', modelId: 'gemini-3-8-flash-high', value: 403 },
-        gptLow: { label: 'GPT-OSS 120B (Low)', modelId: 'gpt-oss-120b-low', value: 500 },
-        gptMed: { label: 'GPT-OSS 120B (Medium)', modelId: 'gpt-oss-120b-medium', value: 501 },
-        gptHigh: { label: 'GPT-OSS 120B (High)', modelId: 'gpt-oss-120b-high', value: 502 },
+        gptFixed: { label: 'GPT-OSS 120B (Medium)', modelId: 'gpt-oss-120b-medium', value: 501 },
       };
 
       const effortIndex = new Map([
@@ -273,8 +280,13 @@
         ['Gemini 4 Neon', new Map([['low', OPT.neonLow], ['medium', OPT.neonMed], ['high', OPT.neonHigh], ['xhigh', OPT.neonXHigh]])],
         ['Gemini 4 Carbon', new Map([['medium', OPT.carbonMed], ['high', OPT.carbonHigh]])],
         ['Gemini 3.8 Flash', new Map([['minimal', OPT.flashMin], ['medium', OPT.flashMed], ['high', OPT.flashHigh]])],
-        ['GPT-OSS 120B', new Map([['low', OPT.gptLow], ['medium', OPT.gptMed], ['high', OPT.gptHigh]])],
       ]);
+      const groups = [
+        { baseName: 'Claude Opus 5.5', defaultEffort: 'medium' },
+        { baseName: 'Gemini 4 Neon', defaultEffort: 'medium' },
+        { baseName: 'Gemini 4 Carbon', defaultEffort: 'medium' },
+        { baseName: 'Gemini 3.8 Flash', defaultEffort: 'medium' },
+      ];
       const planners = [OPT.opusAuto, OPT.opusLow, OPT.opusMed, OPT.opusHigh, OPT.opusMax, OPT.neonLow, OPT.neonMed, OPT.neonHigh, OPT.neonXHigh];
       const modelOptions = [
         OPT.orch,
@@ -282,14 +294,21 @@
         OPT.neonLow, OPT.neonMed, OPT.neonHigh, OPT.neonXHigh,
         OPT.carbonMed, OPT.carbonHigh,
         OPT.flashMin, OPT.flashMed, OPT.flashHigh,
-        OPT.gptLow, OPT.gptMed, OPT.gptHigh,
+        OPT.gptFixed,
       ];
 
-      let selectedModel = initMode === 'orchestrator' ? OPT.orch : OPT.neonHigh;
+      let selectedModel = initMode === 'orchestrator'
+        ? OPT.orch
+        : initMode === 'auto'
+          ? OPT.opusAuto
+          : initMode === 'fixed'
+            ? OPT.gptFixed
+            : OPT.neonHigh;
+      let menuOpen = initOpen === 'menu';
       const orchPick = {
         model: OPT.opusHigh.value,
         select(v) {
-          orchPick.model = v === 0 ? OPT.opusHigh.value : v;
+          orchPick.model = v === 0 ? OPT.opusMed.value : v;
           renderTrigger();
           syncHostRowIcons();
           if (window.__agClaudeStyle && window.__agClaudeStyle.sync) window.__agClaudeStyle.sync();
@@ -298,11 +317,12 @@
 
       const selectorCtx = {
         effortIndex,
+        groups,
         modelOptions,
         get selectedModel() { return selectedModel; },
         orchestratorPlanners: planners,
         orchestratorPlannerIndex: effortIndex,
-        orchestratorDefaultPlanner: OPT.opusHigh,
+        orchestratorDefaultPlanner: OPT.opusMed,
         orchestratorPick: orchPick,
       };
       const globalModelCtx = {
@@ -314,15 +334,30 @@
           if (window.__agClaudeStyle && window.__agClaudeStyle.sync) window.__agClaudeStyle.sync();
         },
       };
+      function setHostMenuOpen(next) {
+        menuOpen = Boolean(next);
+        trig.setAttribute('aria-expanded', String(menuOpen));
+        if (menuOpen) {
+          buildPanel();
+        } else {
+          anchor.textContent = '';
+          rowRegistry.length = 0;
+        }
+        if (window.__agCodexEffortSliderInstance && window.__agCodexEffortSliderInstance.rescan) {
+          window.__agCodexEffortSliderInstance.rescan();
+        }
+        if (window.__agClaudeStyle && window.__agClaudeStyle.sync) window.__agClaudeStyle.sync();
+      }
       const popoverProps = {
         modelOptions,
         get selectedModel() { return selectedModel; },
-        open: true,
-        setIsOpen() {},
+        get open() { return menuOpen; },
+        setIsOpen(next) { setHostMenuOpen(next); },
         setSelectedModel(opt) {
           if (opt) selectedModel = opt;
           renderTrigger();
           syncHostRowIcons();
+          setHostMenuOpen(false);
         },
       };
 
@@ -363,17 +398,20 @@
         return wrap;
       }
 
-      function makeTrailingIcons(isSelected) {
+      function makeTrailingIcons(isSelected, isSingle) {
         const out = [];
         if (isSelected) {
           const checkSpan = document.createElement('span');
           checkSpan.className = 'ml-auto flex shrink-0 pl-1 can-hover:group-hover:hidden can-hover:group-data-[highlighted]:hidden can-hover:group-focus:hidden';
           checkSpan.appendChild(makeMaterialSvg(CHECK_PATH, 14, ''));
-          const chevSpan = document.createElement('span');
-          chevSpan.className = 'flex shrink-0 pl-1 opacity-50 can-hover:hidden can-hover:group-hover:flex can-hover:group-data-[highlighted]:flex can-hover:group-focus:flex';
-          chevSpan.appendChild(makeMaterialSvg(CHEVRON_PATH, 14, ''));
-          out.push(checkSpan, chevSpan);
-        } else {
+          out.push(checkSpan);
+          if (!isSingle) {
+            const chevSpan = document.createElement('span');
+            chevSpan.className = 'flex shrink-0 pl-1 opacity-50 can-hover:hidden can-hover:group-hover:flex can-hover:group-data-[highlighted]:flex can-hover:group-focus:flex';
+            chevSpan.appendChild(makeMaterialSvg(CHEVRON_PATH, 14, ''));
+            out.push(chevSpan);
+          }
+        } else if (!isSingle) {
           const chevSpan = document.createElement('span');
           chevSpan.className = 'flex shrink-0 pl-1 opacity-50';
           chevSpan.appendChild(makeMaterialSvg(CHEVRON_PATH, 14, ''));
@@ -426,7 +464,7 @@
           while (item.row.children.length > 1) {
             item.row.removeChild(item.row.lastElementChild);
           }
-          for (const iconSpan of makeTrailingIcons(isSel)) {
+          for (const iconSpan of makeTrailingIcons(isSel, item.isSingle)) {
             item.row.appendChild(iconSpan);
           }
         }
@@ -496,7 +534,26 @@
         listWrap.appendChild(mkRow({ base: 'Claude Opus 5.5', effort: 'High', badge: 'New' }));
         listWrap.appendChild(mkRow({ isOrch: true, base: 'Orchestrator', badge: 'New' }));
         listWrap.appendChild(mkRow({ base: 'Gemini 3.8 Flash', effort: 'Medium', badge: 'Leaving Soon' }));
-        listWrap.appendChild(mkRow({ base: 'GPT-OSS 120B', effort: 'Medium' }));
+        const gptRow = document.createElement('div');
+        gptRow.setAttribute('role', 'menuitem');
+        gptRow.setAttribute('tabindex', '-1');
+        gptRow.setAttribute('data-testid', 'model-selector-item');
+        gptRow.setAttribute('data-model-label', OPT.gptFixed.label);
+        gptRow.className = 'agy-overlay-item group w-full pr-2 pl-2';
+        const gptContent = document.createElement('span');
+        gptContent.className = 'flex items-center gap-1.5 min-w-0 flex-1 truncate';
+        const gptName = document.createElement('span');
+        gptName.className = 'truncate text-sm text-left';
+        gptName.textContent = OPT.gptFixed.label;
+        gptContent.appendChild(gptName);
+        gptRow.appendChild(gptContent);
+        gptRow.addEventListener('click', () => {
+          selectedModel = OPT.gptFixed;
+          renderTrigger();
+          setHostMenuOpen(false);
+        });
+        rowRegistry.push({ row: gptRow, base: 'GPT-OSS 120B', isOrch: false, isSingle: true, orchModelEl: null });
+        listWrap.appendChild(gptRow);
 
         syncHostRowIcons();
 
@@ -523,8 +580,13 @@
         anchor.appendChild(ov);
       }
 
+      trig.addEventListener('click', () => {
+        setHostMenuOpen(!menuOpen);
+      });
+
       renderTrigger();
-      buildPanel();
+      trig.setAttribute('aria-expanded', String(menuOpen));
+      if (menuOpen) buildPanel();
 
       const s = document.createElement('script');
       s.src = '/api/prism-inject.js?effortSliderModule=on&language=' + encodeURIComponent(lang) + '&mascot=off&telemetryModule=off&t=' + Date.now();
@@ -532,7 +594,15 @@
         document.documentElement.setAttribute('data-ag-cs-theme', theme);
         if (window.__agClaudeStyle && window.__agClaudeStyle.sync) {
           window.__agClaudeStyle.sync();
-          setTimeout(() => window.__agClaudeStyle.sync(), 80);
+          setTimeout(() => {
+            window.__agClaudeStyle.sync();
+            if (initOpen === 'card' && !document.querySelector('.ces-eff-card')) {
+              trig.click();
+            }
+            window.__mockReady = true;
+          }, 80);
+        } else {
+          window.__mockReady = true;
         }
       };
       document.head.appendChild(s);

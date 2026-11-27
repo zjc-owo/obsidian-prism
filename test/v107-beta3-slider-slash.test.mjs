@@ -244,8 +244,22 @@ function createDomEnv(opts = {}) {
         ev.preventDefault = ev.preventDefault || (() => { ev.defaultPrevented = true; });
         ev.stopPropagation = ev.stopPropagation || (() => { ev._stopped = true; });
         ev.stopImmediatePropagation = ev.stopImmediatePropagation || (() => { ev._stopped = ev._imm = true; });
-        for (const fn of [...(listeners.capture.get(ev.type) || [])]) fn(ev);
-        for (const fn of [...(listeners.bubble.get(ev.type) || [])]) fn(ev);
+        for (const fn of [...(docListeners.get(ev.type + ':cap') || [])]) {
+          if (ev._imm) break;
+          fn(ev);
+        }
+        if (!ev._stopped) {
+          for (const fn of [...(listeners.capture.get(ev.type) || [])]) {
+            if (ev._imm) break;
+            fn(ev);
+          }
+        }
+        if (!ev._stopped) {
+          for (const fn of [...(listeners.bubble.get(ev.type) || [])]) {
+            if (ev._imm) break;
+            fn(ev);
+          }
+        }
         return !ev.defaultPrevented;
       },
       click() { el.dispatchEvent({ type: 'click' }); },
@@ -285,8 +299,16 @@ function createDomEnv(opts = {}) {
     getElementById: (id) => html.querySelector(`#${id}`),
     querySelector: (sel) => html.querySelector(sel),
     querySelectorAll: (sel) => html.querySelectorAll(sel),
-    addEventListener(t, fn) { if (!docListeners.has(t)) docListeners.set(t, []); docListeners.get(t).push(fn); },
-    removeEventListener(t, fn) { const a = docListeners.get(t); if (a) { const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); } },
+    addEventListener(t, fn, opt) {
+      const k = (opt === true || opt?.capture) ? `${t}:cap` : t;
+      if (!docListeners.has(k)) docListeners.set(k, []);
+      docListeners.get(k).push(fn);
+    },
+    removeEventListener(t, fn, opt) {
+      const k = (opt === true || opt?.capture) ? `${t}:cap` : t;
+      const a = docListeners.get(k);
+      if (a) { const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); }
+    },
     getSelection: () => ({ isCollapsed: true, toString: () => '', removeAllRanges() {}, addRange() {} }),
     createRange: () => ({ selectNodeContents() {}, collapse() {} }),
     execCommand(cmd, ui, val) { execCalls.push({ cmd, ui, val }); return execCommandHandler(cmd, val); },
@@ -548,6 +570,9 @@ test('4. upstream-client: mounting emits 0 global window resize events; clicking
   let selected = optLow;
   let commitCalls = 0;
 
+  const trig = env.makeEl('button', { attrs: { 'data-testid': 'model-selector-trigger' }, text: 'Gemini 4 Carbon Low' });
+  env.body.appendChild(trig);
+
   const panel = env.makeEl('div', { attrs: { 'data-testid': 'model-selector-panel' } });
   const listWrap = env.makeEl('div');
   const rowItem = env.makeEl('div', { attrs: { role: 'menuitem' } });
@@ -574,6 +599,7 @@ test('4. upstream-client: mounting emits 0 global window resize events; clicking
     cur = { memoizedProps: {}, return: parent };
   }
   panel.__reactFiber$beta3 = cur;
+  trig.__reactFiber$beta3 = cur;
 
   env.winDispatched.length = 0;
   const inst = upstreamLib.installCodexEffortSlider({
@@ -582,23 +608,38 @@ test('4. upstream-client: mounting emits 0 global window resize events; clicking
     skipGenericMenuObserver: true,
   });
 
-  // 1) Mounting MUST emit ZERO global window resize events
+  // 1) Mounting MUST emit ZERO global window resize events, and host menu must NOT mount .ces-ag-section
   assert.equal(
     env.winDispatched.filter((t) => t === 'resize').length,
     0,
-    'Mounting effort segmented control must NEVER dispatch global window resize event'
+    'Mounting effort menu heading must NEVER dispatch global window resize event'
   );
+  assert.equal(panel.querySelector('.ces-ag-section'), null, 'Host model menu must NOT mount .ces-ag-section');
+  assert.ok(panel.querySelector('.ces-menu-heading'), 'Host model menu must mount .ces-menu-heading');
 
-  const btns = panel.querySelectorAll('.ces-seg-btn');
-  const valEl = panel.querySelector('.ces-ag-effort-value');
-  assert.equal(btns.length, 5);
-  assert.ok(valEl);
+  // 2) Close panel, click trigger to open Effort Card -> still 0 resize events, 3 committable tiers
+  panel.remove();
+  inst.rescan();
+  trig.dispatchEvent({ type: 'click', button: 0, bubbles: true, cancelable: true });
+  assert.equal(
+    env.winDispatched.filter((t) => t === 'resize').length,
+    0,
+    'Opening Effort Card must NEVER dispatch global window resize event'
+  );
+  const card = env.doc.querySelector('.ces-eff-card');
+  assert.ok(card, 'Effort Card must mount on trigger click');
+  const btns = card.querySelectorAll('.ces-seg-btn');
+  const lvEl = card.querySelector('.ces-eff-lv');
+  assert.equal(btns.length, 3);
+  assert.ok(lvEl);
 
-  // Clicking High segment (index 3) commits once and syncs menu row effort label
-  btns[3].dispatchEvent({ type: 'click', button: 0 });
+  // Clicking High segment (index 2) commits once; when menu reopens, row effort label syncs to High
+  btns[2].dispatchEvent({ type: 'click', button: 0 });
   assert.equal(commitCalls, 1, 'Segmented click must commit once');
   assert.equal(selected, optHigh);
-  assert.equal(valEl.textContent, '高');
+  assert.equal(lvEl.textContent, '高');
+  env.body.appendChild(panel);
+  inst.rescan();
   assert.equal(effSpan.textContent, 'High', 'Heavy _syncAgDom must sync menu row effort label on commit');
 
   inst.stop();
@@ -784,13 +825,12 @@ test('7. upstream-client (P1-2): Orchestrator L2 planner switch triggers __agPri
   panel.appendChild(listWrap);
   env.body.appendChild(panel);
   panel.__reactFiber$p12 = { memoizedProps: { value: selectorCtx }, return: null };
+  trigger.__reactFiber$p12 = { memoizedProps: { value: selectorCtx }, return: null };
 
   const inst = upstreamLib.installAntigravityObserver({ document: env.doc, window: env.win, MutationObserver: env.win.MutationObserver });
-  const activeRow = panel.querySelector('.ces-ag-effort-row');
-  assert.ok(activeRow, 'effort row must mount');
+  assert.equal(panel.querySelector('.ces-ag-section'), null, 'host model menu must not mount segmented effort section');
   assert.equal(trigger.getAttribute('data-ces-orch-b'), 'gemini');
   assert.equal(panel.getAttribute('data-ces-orch-tunable'), 'true');
-  assert.equal(activeRow.getAttribute('data-row-hidden'), 'false');
 
   // Mount L2 submenu with Claude planner and non-tunable Gemini Auto planner
   const subOverlay = env.makeEl('div', { className: 'agy-overlay' });
@@ -812,21 +852,39 @@ test('7. upstream-client (P1-2): Orchestrator L2 planner switch triggers __agPri
   assert.equal(panel.getAttribute('data-ces-orch-tunable'), 'true');
   assert.ok(prismSyncCalls > syncBeforeClaude, 'onCk must invoke win.__agPrism.sync() to refresh trigger badge');
 
-  // 2) Adjusting effort via selectEffort (keyboard Home) must also invoke win.__agPrism.sync()
+  // 2) Adjusting effort via Effort Card (keyboard Home) must also invoke win.__agPrism.sync()
+  panel.remove();
+  subOverlay.remove();
+  inst.rescan();
+  trigger.dispatchEvent({ type: 'click', button: 0, bubbles: true, cancelable: true });
+  const orchCard = env.doc.querySelector('.ces-eff-card');
+  assert.ok(orchCard, 'Orchestrator Effort Card must open on trigger click');
   const syncBeforeEff = prismSyncCalls;
-  const sliderRoot = panel.querySelector('.ces-root');
+  const sliderRoot = orchCard.querySelector('.ces-root');
   sliderRoot.dispatchEvent({ type: 'keydown', key: 'Home' });
-  assert.ok(prismSyncCalls > syncBeforeEff, 'selectEffort must invoke win.__agPrism.sync()');
+  assert.ok(prismSyncCalls > syncBeforeEff, 'Effort Card commit must invoke win.__agPrism.sync()');
 
-  // 3) Switch back from tunable Claude planner to non-tunable single-tier Gemini Auto planner -> segmented control remains visible in Auto-locked state
+  // 3) Reopen L2 submenu and switch back from tunable Claude planner to non-tunable single-tier Gemini Auto planner
+  env.body.appendChild(panel);
+  env.body.appendChild(subOverlay);
+  inst.rescan();
   const syncBeforeAuto = prismSyncCalls;
   subMenu.dispatchEvent({ type: 'click', target: subAuto });
   assert.equal(panel.hasAttribute('data-ces-orch-tunable'), false, 'data-ces-orch-tunable must be removed for non-tunable planner');
   assert.equal(panel.hasAttribute('data-ag-cs-orch-active'), false, 'retired data-ag-cs-orch-active must not be set');
-  assert.equal(activeRow.getAttribute('data-row-hidden'), 'false', 'Direction A 5-level section remains visible for Orchestrator Auto planner');
-  assert.equal(sliderRoot.getAttribute('data-ces-active-slot'), 'auto');
-  assert.equal(sliderRoot.getAttribute('data-ces-locked'), 'true');
   assert.ok(prismSyncCalls > syncBeforeAuto, 'switching to Auto planner must invoke win.__agPrism.sync()');
+
+  // Opening Effort Card for non-tunable Gemini Auto planner shows locked state cleanly
+  panel.remove();
+  subOverlay.remove();
+  inst.rescan();
+  trigger.dispatchEvent({ type: 'click', button: 0, bubbles: true, cancelable: true });
+  const autoCard = env.doc.querySelector('.ces-eff-card');
+  assert.ok(autoCard);
+  const autoTrack = autoCard.querySelector('.ces-root');
+  assert.equal(autoTrack.getAttribute('data-ces-locked'), 'true');
+  assert.equal(autoTrack.getAttribute('aria-disabled'), 'true');
+  assert.equal(autoCard.querySelector('.ces-eff-lv').textContent, '自动');
 
   inst.stop();
 });
@@ -1021,22 +1079,35 @@ test('10. upstream-client (Issue #31): _mntSec stamps 5+1 no-translate attrs bef
       selected = [optLow, optMed, optHigh].find((o) => o.label === lbl) || selected;
     },
   };
+  const trig = env.makeEl('button', { attrs: { 'data-testid': 'model-selector-trigger' }, text: 'Gemini 4 Hydrogen Medium' });
+  env.body.appendChild(trig);
   panel.__reactFiber$issue31 = { memoizedProps: { value: selectorCtx }, return: null };
+  trig.__reactFiber$issue31 = { memoizedProps: { value: selectorCtx }, return: null };
 
   // Intercept insertBefore to assert first-frame attributes exist BEFORE external i18n MutationObserver can react
-  let insertedSnapshotOk = false;
+  let insertedHeadingOk = false;
   const origInsertBefore = panel.insertBefore.bind(panel);
   panel.insertBefore = (node, ref) => {
-    if (node.classList.contains('ces-ag-section')) {
-      assertNoTrComplete(node, '.ces-ag-section (pre-insert)');
-      assertNoTrComplete(node.querySelector('.ces-ag-effort-row'), '.ces-ag-effort-row (pre-insert)');
-      assertNoTrComplete(node.querySelector('.ces-ag-effort-head'), '.ces-ag-effort-head (pre-insert)');
-      assertNoTrComplete(node.querySelector('.ces-ag-effort-title'), '.ces-ag-effort-title (pre-insert)');
-      assertNoTrComplete(node.querySelector('.ces-ag-effort-value'), '.ces-ag-effort-value (pre-insert)');
-      assertNoTrComplete(node.querySelector('.ces-inline'), '.ces-inline (pre-insert)');
-      insertedSnapshotOk = true;
+    if (node.classList.contains('ces-menu-heading')) {
+      assertNoTrComplete(node, '.ces-menu-heading (pre-insert)');
+      insertedHeadingOk = true;
     }
     return origInsertBefore(node, ref);
+  };
+
+  let insertedCardOk = false;
+  const origAppendChild = env.body.appendChild.bind(env.body);
+  env.body.appendChild = (node) => {
+    if (node && node.classList && node.classList.contains('ces-eff-card')) {
+      assertNoTrComplete(node, '.ces-eff-card (pre-insert)');
+      assertNoTrComplete(node.querySelector('.ces-eff-top'), '.ces-eff-top (pre-insert)');
+      assertNoTrComplete(node.querySelector('.ces-eff-lv'), '.ces-eff-lv (pre-insert)');
+      assertNoTrComplete(node.querySelector('.ces-eff-model-link'), '.ces-eff-model-link (pre-insert)');
+      assertNoTrComplete(node.querySelector('.ces-seg-group'), '.ces-seg-group (pre-insert)');
+      assertNoTrComplete(node.querySelector('.ces-seg-btn'), '.ces-seg-btn (pre-insert)');
+      insertedCardOk = true;
+    }
+    return origAppendChild(node);
   };
 
   const agObs = upstreamLib.installAntigravityObserver({
@@ -1044,11 +1115,17 @@ test('10. upstream-client (Issue #31): _mntSec stamps 5+1 no-translate attrs bef
     window: env.win,
     MutationObserver: env.win.MutationObserver,
   });
-  assert.equal(insertedSnapshotOk, true, '_mntSec must stamp 5+1 anti-translation attributes synchronously before DOM insertion');
-  assert.equal(panel.firstElementChild.classList.contains('ces-ag-section'), true, 'Direction A mounts effort section at the top of model-selector-panel');
+  assert.equal(insertedHeadingOk, true, '_mntSec must stamp 5+1 anti-translation attributes on .ces-menu-heading synchronously before DOM insertion');
+  assert.equal(panel.firstElementChild.classList.contains('ces-menu-heading'), true, 'Direction A mounts menu heading at the top of model-selector-panel');
+  assert.equal(panel.querySelector('.ces-ag-section'), null, 'Host model menu must not mount .ces-ag-section');
+
+  panel.remove();
+  agObs.rescan();
+  trig.dispatchEvent({ type: 'click', button: 0, bubbles: true, cancelable: true });
+  assert.equal(insertedCardOk, true, 'Effort Card must stamp 5+1 anti-translation attributes synchronously before DOM insertion');
   assert.equal(env.doc.getElementById('ag-codex-effort-slider-styles'), null, 'Direction A injects 0 inline <style id="ag-codex-effort-slider-styles"> tags');
   const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
-  assert.ok(styleCss.includes('.ces-seg-group') && styleCss.includes('.ces-seg-btn'), 'Direction A segmented styles live in style.css');
+  assert.ok(styleCss.includes('.ces-seg-group') && styleCss.includes('.ces-seg-btn') && styleCss.includes('.ces-eff-card'), 'Direction A card & segmented styles live in style.css');
 
   agObs.stop();
 

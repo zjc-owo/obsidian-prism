@@ -488,12 +488,14 @@ test('Scenario 1 (Jio / 普通会员): 3.8 Flash 4档(含Minimal)联动保活，
   const gptRow = env.addSingleRow(listWrap, gptOss.label);
   env.body.appendChild(panel);
   env.attachFiberChain(panel, { selectorCtx, popoverProps, convId: 'conv-jio', globalModelCtx });
+  env.attachFiberChain(trigger, { selectorCtx, popoverProps, convId: 'conv-jio', globalModelCtx });
 
   const agObs = upstreamLib.installAntigravityObserver({ document: env.doc, window: env.win, MutationObserver: env.win.MutationObserver });
   assert.equal(env.html.getAttribute('data-ces-slider-ready'), '1', 'Valid ctx + open panel must set data-ces-slider-ready="1"');
-  assert.ok(panel.querySelector('.ces-ag-section'), 'Must mount effort slider section');
+  assert.equal(panel.querySelector('.ces-ag-section'), null, 'Host model menu must not mount segmented effort section');
+  assert.ok(panel.querySelector('.ces-menu-heading'), 'Host model menu must mount .ces-menu-heading');
 
-  // 1) 从 Claude Sonnet 4.6 (Thinking) 点击切换到 Gemini 3.8 Flash -> 拦截单次提交并关闭菜单（Codex 交互），顶部分段联动 5 档（低/中/高启用，自动/极高禁用）
+  // 1) 从 Claude Sonnet 4.6 (Thinking) 点击切换到 Gemini 3.8 Flash -> 拦截单次提交、关闭菜单并重开强度卡片（含 4 个可提交档位）
   const resSwitch = env.simulateNativeClick(flashRow.groupSpan, () => { isOpen = false; });
   assert.equal(resSwitch.pu._stopped, true);
   assert.equal(resSwitch.ck.defaultPrevented, true);
@@ -502,16 +504,23 @@ test('Scenario 1 (Jio / 普通会员): 3.8 Flash 4档(含Minimal)联动保活，
   assert.equal(committed.length, 1);
   assert.equal(committed[0].label, 'Gemini 3.8 Flash (Medium)');
   assert.equal(committed[0].keepOpen, false);
-  isOpen = true;
-  const segBtns = panel.querySelectorAll('.ces-seg-btn');
-  assert.equal(segBtns.length, 5, 'Direction A segmented control must always show 5 slots');
-  assert.equal(segBtns.filter((b) => b.getAttribute('aria-disabled') === 'false').length, 3, '3.8 Flash enables Low/Medium/High slots (Auto & Max disabled)');
 
-  // 键盘切到首启用档位 Low 验证联动
-  const sliderRoot = panel.querySelector('.ces-root');
+  const card = env.doc.querySelector('.ces-eff-card');
+  assert.ok(card, 'Normal model switch via carry-over must reopen Effort Card');
+  const segBtns = card.querySelectorAll('.ces-seg-btn');
+  assert.equal(segBtns.length, 4, 'Effort Card must display exact 4 committable tiers for 3.8 Flash');
+  assert.deepEqual(segBtns.map((b) => b.getAttribute('data-ces-tier')), ['minimal', 'low', 'medium', 'high']);
+
+  // 键盘切到首启用档位 Minimal 验证联动
+  const sliderRoot = card.querySelector('.ces-root');
   sliderRoot.dispatchEvent({ type: 'keydown', key: 'Home' });
-  assert.equal(selectedModel.label, 'Gemini 3.8 Flash (Low)');
-  assert.equal(panel.querySelector('.ces-ag-effort-value').textContent, 'Low');
+  assert.equal(selectedModel.label, 'Gemini 3.8 Flash (Minimal)');
+  assert.equal(card.querySelector('.ces-eff-lv').textContent, 'Minimal');
+
+  // 点卡片里的模型名回到宿主模型菜单
+  card.querySelector('.ces-eff-model-link').dispatchEvent({ type: 'click', button: 0, bubbles: true, cancelable: true });
+  assert.equal(env.doc.querySelector('.ces-eff-card'), null);
+  assert.equal(isOpen, true);
 
   // 2) 再次点击当前已选中的 Gemini 3.8 Flash -> 100% 放行原生事件让菜单关闭
   const resSecond = env.simulateNativeClick(flashRow.groupSpan, () => { isOpen = false; });
@@ -588,15 +597,27 @@ test('Scenario 2 (Ultra 20x + v2.34.0): slug effortIndex + 无 eKa.Provider + �
   const opusRow = env.addGroupRow(listWrap, 'Claude Opus 5.5', 'High');
   env.body.appendChild(panel);
   env.attachFiberChain(panel, { selectorCtx, popoverProps, convId: 'conv-ultra' }); // 无 globalModelCtx (无 eKa.Provider)
+  env.attachFiberChain(trigger, { selectorCtx, popoverProps, convId: 'conv-ultra' });
 
   const agObs = upstreamLib.installAntigravityObserver({ document: env.doc, window: env.win, MutationObserver: env.win.MutationObserver });
   assert.equal(env.html.getAttribute('data-ces-slider-ready'), '1');
   assert.equal(panel.getAttribute('data-ces-orch-tunable'), 'true');
+  assert.equal(panel.querySelector('.ces-ag-section'), null);
 
-  // 拖动/按键调整 Orchestrator planner 档位
-  const sliderRoot = panel.querySelector('.ces-root');
+  // 关闭菜单后点触发器打开强度卡片，按键调整 Orchestrator planner 档位
+  panel.remove();
+  agObs.rescan();
+  trigger.dispatchEvent({ type: 'click', button: 0, bubbles: true, cancelable: true });
+  const card = env.doc.querySelector('.ces-eff-card');
+  assert.ok(card, 'Orchestrator Effort Card must open on trigger click');
+  const sliderRoot = card.querySelector('.ces-root');
   sliderRoot.dispatchEvent({ type: 'keydown', key: 'Home' });
-  assert.equal(orchSelectCalls[0], neonLow.value, 'Orchestrator slider must invoke orchestratorPick.select');
+  assert.equal(orchSelectCalls[0], neonLow.value, 'Orchestrator card must invoke orchestratorPick.select');
+
+  // 关闭卡片重新打开宿主菜单继续校验模型行点击
+  card.querySelector('.ces-eff-model-link').dispatchEvent({ type: 'click', button: 0, bubbles: true, cancelable: true });
+  env.body.appendChild(panel);
+  agObs.rescan();
 
   // 点击 Orchestrator 行本身不吞原生事件
   const rOrch = env.simulateNativeClick(orchRow, () => { isOpen = false; });
@@ -907,17 +928,29 @@ test('Scenario 6 (Pro 会员矩阵): 含 Argon/Flash/Claude/GPT-OSS 与只含 Ar
   dataDisabledRow.row.setAttribute('data-disabled', '');
   env.body.appendChild(panel);
   env.attachFiberChain(panel, { selectorCtx, popoverProps, convId: 'conv-pro', globalModelCtx });
+  env.attachFiberChain(trigger, { selectorCtx, popoverProps, convId: 'conv-pro', globalModelCtx });
 
   const agObs = upstreamLib.installAntigravityObserver({ document: env.doc, window: env.win, MutationObserver: env.win.MutationObserver });
   assert.equal(env.html.getAttribute('data-ces-slider-ready'), '1');
+  assert.equal(panel.querySelector('.ces-ag-section'), null);
 
-  // 1) 只含 Argon 的 Orchestrator 5档分段联动正常（Low/Medium/High 启用，Auto/Max 禁用），无 Carbon 不触发空引用异常
-  const sliderRoot = panel.querySelector('.ces-root');
-  const orchSegs = panel.querySelectorAll('.ces-seg-btn');
-  assert.equal(orchSegs.length, 5);
+  // 1) 只含 Argon 的 Orchestrator 在强度卡片里分段联动正常（Low/Medium/High 3 档），无 Carbon 不触发空引用异常
+  panel.remove();
+  agObs.rescan();
+  trigger.dispatchEvent({ type: 'click', button: 0, bubbles: true, cancelable: true });
+  const orchCard = env.doc.querySelector('.ces-eff-card');
+  assert.ok(orchCard);
+  const sliderRoot = orchCard.querySelector('.ces-root');
+  const orchSegs = orchCard.querySelectorAll('.ces-seg-btn');
+  assert.equal(orchSegs.length, 3);
   assert.equal(orchSegs.filter((b) => b.getAttribute('aria-disabled') === 'false').length, 3);
   sliderRoot.dispatchEvent({ type: 'keydown', key: 'End' });
   assert.equal(orchPicks[0], argHigh.value);
+
+  // 回到宿主菜单验证禁用态模型和带档位切换
+  orchCard.querySelector('.ces-eff-model-link').dispatchEvent({ type: 'click', button: 0, bubbles: true, cancelable: true });
+  env.body.appendChild(panel);
+  agObs.rescan();
 
   // 2) 禁用态行（aria-disabled="true" / targetOption.disabled===true / data-disabled）绝不调用 _commitAgOpt 且 100% 放行原生事件
   const commitsBeforeDisabled = commits.length;
@@ -930,7 +963,7 @@ test('Scenario 6 (Pro 会员矩阵): 含 Argon/Flash/Claude/GPT-OSS 与只含 Ar
   }
   assert.equal(commits.length, commitsBeforeDisabled, 'Disabled/restricted models must NEVER call _commitAgOpt');
 
-  // 3) 切到可调 Gemini 4 Argon 与 Gemini 3.8 Flash 时带入当前分段档位（High）、单次提交并真实关闭菜单
+  // 3) 切到可调 Gemini 4 Argon 与 Gemini 3.8 Flash 时带入当前档位（High）、单次提交、关闭菜单并重开强度卡片
   isOpen = true;
   const rArg = env.simulateNativeClick(argonRow.groupSpan);
   assert.equal(rArg.ck.defaultPrevented, true);
@@ -942,8 +975,10 @@ test('Scenario 6 (Pro 会员矩阵): 含 Argon/Flash/Claude/GPT-OSS 与只含 Ar
   assert.equal(rFlash.ck.defaultPrevented, true);
   assert.equal(selectedModel.label, 'Gemini 3.8 Flash (High)');
   assert.equal(isOpen, false, 'Scenario 6: clicking Flash must close menu via setIsOpen(false)');
-  const flashSegs = panel.querySelectorAll('.ces-seg-btn');
-  assert.equal(flashSegs.length, 5);
+  const flashCard = env.doc.querySelector('.ces-eff-card');
+  assert.ok(flashCard, 'Scenario 6: switching to Flash must reopen Effort Card');
+  const flashSegs = flashCard.querySelectorAll('.ces-seg-btn');
+  assert.equal(flashSegs.length, 2);
   assert.equal(flashSegs.filter((b) => b.getAttribute('aria-disabled') === 'false').length, 2);
 
   agObs.stop();
@@ -1251,6 +1286,7 @@ test('Scenario 8 (Orchestrator 集群切入 + 右侧子菜单选型保持常开)
   listWrap.appendChild(orchRow);
   env.body.appendChild(panel);
   env.attachFiberChain(panel, { selectorCtx, popoverProps, convId: 'conv-orch-8', globalModelCtx });
+  env.attachFiberChain(trigger, { selectorCtx, popoverProps, convId: 'conv-orch-8', globalModelCtx });
 
   const agObs = upstreamLib.installAntigravityObserver({ document: env.doc, window: env.win, MutationObserver: env.win.MutationObserver });
 
@@ -1351,9 +1387,20 @@ test('Scenario 8 (Orchestrator 集群切入 + 右侧子菜单选型保持常开)
   assert.equal(subNeon.getAttribute('data-ces-model-selected'), 'false');
   assert.equal(trigger.getAttribute('data-ces-orch-b'), 'claude');
 
-  // 立即拖动/按键调整刚刚切到的 Claude Opus 5.5 档位 (Home -> Low)
-  panel.querySelector('.ces-root').dispatchEvent({ type: 'keydown', key: 'Home' });
+  // 菜单不含分段区；打开强度卡片按键调整刚刚切到的 Claude Opus 5.5 档位 (Home -> Low)
+  assert.equal(panel.querySelector('.ces-ag-section'), null);
+  panel.remove();
+  subOverlay.remove();
+  agObs.rescan();
+  trigger.dispatchEvent({ type: 'click', button: 0, bubbles: true, cancelable: true });
+  const orchCard = env.doc.querySelector('.ces-eff-card');
+  assert.ok(orchCard, 'Orchestrator Effort Card must open on trigger click');
+  orchCard.querySelector('.ces-root').dispatchEvent({ type: 'keydown', key: 'Home' });
   assert.equal(orchPicks[orchPicks.length - 1], opusLow.value);
+  orchCard.querySelector('.ces-eff-model-link').dispatchEvent({ type: 'click', button: 0, bubbles: true, cancelable: true });
+  env.body.appendChild(panel);
+  env.body.appendChild(subOverlay);
+  agObs.rescan();
 
   // 5) 禁用 planner 与无关菜单 100% Fail-Open
   const picksBeforeDis = orchPicks.length;
@@ -1552,13 +1599,11 @@ test('Scenario 10 (PR #12 + Issue #16): 三处统一防乒乓 (valEl / effortSpa
     MutationObserver: env.win.MutationObserver,
   });
 
-  const valEl = panel.querySelector('.ces-ag-effort-value');
-  assert.ok(valEl, 'Slider value element must be mounted');
-  assert.equal(valEl.textContent, 'Medium');
-  assert.equal(valEl.classList.contains('ces-text-rise'), false, 'Panel mount must not replay ces-text-rise');
+  assert.equal(panel.querySelector('.ces-ag-section'), null, 'Host model menu must not mount segmented effort section');
+  const menuHeading = panel.querySelector('.ces-menu-heading');
+  assert.ok(menuHeading, 'Host model menu must mount .ces-menu-heading');
 
-  // Simulate external Chinese i18n rewriting all three sites simultaneously
-  valEl.textContent = '中等';
+  // Simulate external Chinese i18n rewriting trigger & menu rows simultaneously
   effortSpan.textContent = ' 中等';
   neonRow.effortSpan.textContent = '中等';
   carbRow.effortSpan.textContent = '中思考';
@@ -1572,21 +1617,33 @@ test('Scenario 10 (PR #12 + Issue #16): 三处统一防乒乓 (valEl / effortSpa
       set(v) { onWrite(v); desc.set.call(this, v); },
     });
   };
-  wrapTextWrite(valEl, () => { valWrites += 1; });
   wrapTextWrite(effortSpan, () => { trigWrites += 1; });
   wrapTextWrite(neonRow.effortSpan, () => { sibWrites += 1; });
 
-  // Multiple rescans with unchanged tier must cause ZERO overwrites on all 3 sites
+  // Multiple rescans with unchanged tier must cause ZERO overwrites on trigger & sib
   for (let i = 0; i < 5; i += 1) agObs.rescan();
-  assert.equal(valWrites, 0, 'valEl must have 0 ping-pong overwrites');
   assert.equal(trigWrites, 0, 'trigger effortSpan must have 0 ping-pong overwrites');
   assert.equal(sibWrites, 0, 'menu row sib must have 0 ping-pong overwrites');
-  assert.equal(valEl.textContent, '中等');
   assert.equal(effortSpan.textContent, ' 中等');
   assert.equal(neonRow.effortSpan.textContent, '中等');
   assert.equal(carbRow.effortSpan.textContent, '中思考');
 
-  // allInsideSlider self-trigger guard: mutations strictly inside .ces-ag-section must skip scan()
+  // Open Effort Card (with menu detached) to verify .ces-eff-lv anti-ping-pong + allInsideSlider MO guard
+  panel.remove();
+  agObs.rescan();
+  trigger.dispatchEvent({ type: 'click', button: 0, bubbles: true, cancelable: true });
+  const card = env.doc.querySelector('.ces-eff-card');
+  assert.ok(card, 'Effort Card must mount on trigger click');
+  const valEl = card.querySelector('.ces-eff-lv');
+  assert.ok(valEl, 'Card level title element must be mounted');
+  assert.equal(valEl.textContent, 'Medium');
+  valEl.textContent = '中等';
+  wrapTextWrite(valEl, () => { valWrites += 1; });
+  for (let i = 0; i < 5; i += 1) agObs.rescan();
+  assert.equal(valWrites, 0, 'card lvEl must have 0 ping-pong overwrites');
+  assert.equal(valEl.textContent, '中等');
+
+  // allInsideSlider self-trigger guard: mutations strictly inside .ces-eff-card must skip scan()
   const mo = env.observers[env.observers.length - 1];
   let getSelectedReads = 0;
   const origSelDesc = Object.getOwnPropertyDescriptor(selectorCtx, 'selectedModel');
@@ -1596,27 +1653,33 @@ test('Scenario 10 (PR #12 + Issue #16): 三处统一防乒乓 (valEl / effortSpa
   });
   const readsBeforeInsideMut = getSelectedReads;
   mo.trigger([{ type: 'characterData', target: valEl }]);
-  assert.equal(getSelectedReads, readsBeforeInsideMut, 'allInsideSlider mutation must skip scan() completely');
+  assert.equal(getSelectedReads, readsBeforeInsideMut, 'allInsideSlider mutation inside .ces-eff-card must skip scan() completely');
 
-  // Genuine tier switch Medium -> Extra (5th slot Max) must update all 3 sites cleanly
+  // Genuine tier switch Medium -> XHigh must update card lvEl & trigger cleanly
   selectedModel = neonXHigh;
   agObs.rescan();
-  assert.equal(valEl.textContent, 'Max');
+  assert.equal(valEl.textContent, 'Extra high');
   assert.equal(effortSpan.textContent, ' Extra');
-  assert.equal(neonRow.effortSpan.textContent, 'Extra');
 
-  // External i18n translates Extra -> 極高 (Traditional Chinese) -> again 0 ping-pong overwrites
+  // External i18n translates XHigh -> 極高 -> again 0 ping-pong overwrites
   valEl.textContent = '極高';
   effortSpan.textContent = ' 極高';
-  neonRow.effortSpan.textContent = '極高思考';
-  const w1 = valWrites, w2 = trigWrites, w3 = sibWrites;
+  const w1 = valWrites, w2 = trigWrites;
   agObs.rescan();
   agObs.rescan();
   assert.equal(valWrites, w1);
   assert.equal(trigWrites, w2);
+
+  // Reopen menu panel: sib updates to Extra, external translation 極高思考 has 0 ping-pong, empty sib restores cleanly
+  env.body.appendChild(panel);
+  agObs.rescan();
+  assert.equal(neonRow.effortSpan.textContent, 'Extra');
+  neonRow.effortSpan.textContent = '極高思考';
+  const w3 = sibWrites;
+  agObs.rescan();
+  agObs.rescan();
   assert.equal(sibWrites, w3);
 
-  // Empty DOM on sib must still be restored when logical label is non-empty
   neonRow.effortSpan.textContent = '';
   agObs.rescan();
   assert.equal(neonRow.effortSpan.textContent, 'Extra', 'Empty sib must be restored even if __cesLastText matched');
@@ -1625,7 +1688,7 @@ test('Scenario 10 (PR #12 + Issue #16): 三处统一防乒乓 (valEl / effortSpa
   agObs.stop();
   assert.equal(effortSpan.__cesLastText, undefined, '_clrAgDom must clear effortSpan.__cesLastText');
   assert.equal(neonRow.effortSpan.__cesLastText, undefined, '_clrAgDom/_unmntSec must clear sib.__cesLastText');
-  assert.equal(valEl.__cesLastLabel, undefined, '_unmntSec must clear valEl.__cesLastLabel');
+  assert.equal(valEl.__cesLastLabel, undefined, 'card destroy / _clrAgDom must clear valEl.__cesLastLabel');
 });
 
 test('Scenario 11 (PR #35 / Issue #34 View Usage false-positive Orchestrator L2 regression): View Usage popup containing Gemini 4 Argon quota rows must never be bound as Orchestrator L2 submenu or switch model to Orchestrator on click', () => {

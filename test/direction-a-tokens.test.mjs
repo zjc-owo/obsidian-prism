@@ -101,7 +101,9 @@ test('style.css Direction A --ag-ui-* tokens cover dark/light dual selectors, ho
     '--ag-ui-r-sm:8px;',
     '--ag-ui-r-md:12px;',
     '--ag-ui-r-lg:14px;',
+    '--ag-ui-r-xl:16px;',
     '--ag-ui-shadow-pop:0 12px 32px rgba(0,0,0,.45);',
+    '--ag-ui-shadow-card:0 16px 40px rgba(0,0,0,.5);',
     '& .ag-ui-tabular{font-variant-numeric:tabular-nums;}',
   ];
   for (const tok of requiredTokens) {
@@ -131,6 +133,7 @@ test('style.css Direction A --ag-ui-* tokens cover dark/light dual selectors, ho
     '--ag-ui-warn:#A86200;',
     '--ag-ui-danger:#C93B3B;',
     '--ag-ui-shadow-pop:0 12px 32px rgba(0,0,0,.12);',
+    '--ag-ui-shadow-card:0 16px 40px rgba(0,0,0,.14);',
   ]) {
     assert.ok(lightBlock.includes(tok), `Direction A light block must define ${tok}`);
   }

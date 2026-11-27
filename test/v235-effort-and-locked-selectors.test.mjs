@@ -461,10 +461,17 @@ test('v2.35.0: locked model trigger during running turn locks effort slider, blo
       observedFilters.some((f) => f.includes('disabled') && f.includes('aria-disabled') && f.includes('data-disabled')),
       'observer must watch disabled/aria-disabled/data-disabled attribute changes on trigger'
     );
+    assert.equal(panel.querySelector('.ces-ag-section'), null, 'host model menu must not mount segmented effort section');
 
-    const sliderRoot = panel.querySelector('.ces-root');
-    const segBtns = panel.querySelectorAll('.ces-seg-btn');
-    assert.ok(sliderRoot && segBtns.length === 5);
+    // Close host menu and open Effort Card on trigger
+    panel.remove();
+    inst.rescan();
+    trig.dispatchEvent({ type: 'click', button: 0, bubbles: true, cancelable: true });
+    const card = doc.querySelector('.ces-eff-card');
+    assert.ok(card, 'clicking trigger must open Effort Card');
+    const sliderRoot = card.querySelector('.ces-root');
+    const segBtns = card.querySelectorAll('.ces-seg-btn');
+    assert.ok(sliderRoot && segBtns.length === 2);
     assert.equal(sliderRoot.getAttribute('aria-disabled'), 'false');
     assert.equal(sliderRoot.getAttribute('data-ces-locked'), 'false');
 
@@ -478,7 +485,7 @@ test('v2.35.0: locked model trigger during running turn locks effort slider, blo
       inst.rescan();
       assert.equal(sliderRoot.getAttribute('aria-disabled'), 'true');
       assert.equal(sliderRoot.getAttribute('data-ces-locked'), 'true');
-      assert.equal(segBtns.every((b) => b.getAttribute('aria-disabled') === 'true'), true, 'all 5 segmented buttons must disable when trigger is locked');
+      assert.equal(segBtns.every((b) => b.getAttribute('aria-disabled') === 'true'), true, 'all segmented buttons in card must disable when trigger is locked');
       commits.length = 0;
       sliderRoot.dispatchEvent({ type: 'keydown', key: 'ArrowLeft' });
       assert.deepEqual(commits, [], 'locked trigger must block keyboard effort commits mid-turn');

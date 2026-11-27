@@ -1429,6 +1429,8 @@ test('Issue #16 + PR #12 + Issue #11: React 19 multi-HostText [" ", "Medium"] ->
           if (s === '[data-ces-part="value"]') return attrMap.get('data-ces-part') === 'value';
           if (s === '.ces-ag-effort-value') return classes.has('ces-ag-effort-value');
           if (s === '.ces-ag-section') return classes.has('ces-ag-section');
+          if (s === '.ces-menu-heading') return classes.has('ces-menu-heading');
+          if (s === '.ces-eff-card') return classes.has('ces-eff-card');
           if (s === '.ces-ag-effort-title') return classes.has('ces-ag-effort-title');
           if (s === '.ces-ag-panel-enhanced') return classes.has('ces-ag-panel-enhanced');
           if (s === '.ces-set') return classes.has('ces-set');
@@ -1542,14 +1544,12 @@ test('Issue #16 + PR #12 + Issue #11: React 19 multi-HostText [" ", "Medium"] ->
   const ctrl = sliderCoexist.createEffortSliderController({ window: win, document: doc });
   try {
     ctrl.sync({ effortSliderModule: 'auto' });
-    const valEl = panel.querySelector('.ces-ag-effort-value');
-    assert.ok(valEl);
-    assert.equal(valEl.textContent, 'Medium');
+    assert.equal(panel.querySelector('.ces-ag-section'), null, 'host model menu must not mount segmented effort section');
+    assert.ok(panel.querySelector('.ces-menu-heading'), 'host model menu must mount .ces-menu-heading');
 
-    // Simulate external Chinese i18n translating React 19 HostText [" ", "Medium"] -> [" ", "中等"], sib -> "中等", valEl -> "中等"
+    // Simulate external Chinese i18n translating React 19 HostText [" ", "Medium"] -> [" ", "中等"], sib -> "中等"
     reactEffortText.nodeValue = '中等';
     sibText.nodeValue = '中等';
-    valEl.textContent = '中等';
     const trigWritesAfterZh = reactEffortText._writes;
     const sibWritesAfterZh = sibText._writes;
 
@@ -1562,17 +1562,15 @@ test('Issue #16 + PR #12 + Issue #11: React 19 multi-HostText [" ", "Medium"] ->
     assert.equal(sibText._writes, sibWritesAfterZh, 'Menu row sib HostText must have 0 ping-pong overwrites');
     assert.equal(outerSpan.textContent, 'Gemini 4 Argon 中等');
     assert.equal(sibSpan.textContent, '中等');
-    assert.equal(valEl.textContent, '中等');
     assert.equal(reactSpaceText.isConnected, true);
     assert.equal(reactEffortText.isConnected, true);
     assert.equal(extraNativeSpan.isConnected, true);
 
-    // Real tier change Medium -> Extra (5th slot Max) updates all 3 sites while keeping React 19 HostText nodes intact
+    // Real tier change Medium -> Extra updates trigger & menu sib while keeping React 19 HostText nodes intact
     currentSelected = argonXHigh;
     win.__agCodexEffortSliderInstance.rescan();
     assert.equal(outerSpan.textContent, 'Gemini 4 Argon Extra');
     assert.equal(sibSpan.textContent, 'Extra');
-    assert.equal(valEl.textContent, 'Max');
     assert.equal(reactSpaceText.nodeValue, ' ');
     assert.equal(reactSpaceText.isConnected, true);
     assert.equal(reactEffortText.isConnected, true);
@@ -1580,7 +1578,6 @@ test('Issue #16 + PR #12 + Issue #11: React 19 multi-HostText [" ", "Medium"] ->
     // Re-localize Extra -> 超高 -> still 0 ping-pong overwrites
     reactEffortText.nodeValue = '超高';
     sibText.nodeValue = '超高思考';
-    valEl.textContent = '超高';
     const tw2 = reactEffortText._writes;
     const sw2 = sibText._writes;
     await new Promise((r) => setTimeout(r, 160));
@@ -1596,7 +1593,7 @@ test('Issue #16 + PR #12 + Issue #11: React 19 multi-HostText [" ", "Medium"] ->
     assert.equal(reactSpaceText.isConnected, true);
     assert.equal(reactEffortText.isConnected, true);
 
-    // Toggle off clears __cesLastText / __cesLastLabel and lets React update freely; toggling back on must sync cleanly
+    // Toggle off clears __cesLastText and lets React update freely; toggling back on must sync cleanly
     ctrl.sync({ effortSliderModule: 'off' });
     assert.equal(effortSpan.__cesLastText, undefined, 'sync(off) must clear effortSpan.__cesLastText');
     assert.equal(sibSpan.__cesLastText, undefined, 'sync(off) must clear sibSpan.__cesLastText');
@@ -1606,10 +1603,10 @@ test('Issue #16 + PR #12 + Issue #11: React 19 multi-HostText [" ", "Medium"] ->
     reactEffortText.nodeValue = 'High';
     assert.equal(outerSpan.textContent, 'Gemini 4 Argon High', 'React 19 HostText updates must apply immediately while slider is off');
 
-    // Re-enable slider: stale cache must not prevent syncing sib & valEl to current High tier
+    // Re-enable slider: stale cache must not prevent syncing sib to current High tier
     ctrl.sync({ effortSliderModule: 'auto' });
     assert.equal(sibSpan.textContent, 'High', 'Re-enabling slider after off must sync sib to current High tier');
-    assert.equal(panel.querySelector('.ces-ag-effort-value').textContent, 'High');
+    assert.equal(panel.querySelector('.ces-ag-section'), null);
     assert.equal(outerSpan.textContent, 'Gemini 4 Argon High');
     assert.equal(reactSpaceText.isConnected, true);
     assert.equal(reactEffortText.isConnected, true);
