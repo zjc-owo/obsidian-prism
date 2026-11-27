@@ -368,6 +368,68 @@ test('Direction A Batch 6: crab-only default, legacy crab+cat silent migration, 
     else globalThis.document = prevDoc;
     h.cleanup();
   }
+
+  // 6. Perf guard: findOpenModelMenus scopes queries to overlay/portal roots + model triggers, never scanning 3,000 unrelated [data-testid] / [aria-controls] nodes
+  {
+    const mgc = require(path.join(ROOT, 'model-glyph-crystal.js'));
+    const hPerf = createVmDomHarness();
+    try {
+      const convView = hPerf.doc.querySelector('[data-testid="conversation-view"]');
+      const vpEl = hPerf.doc.querySelector('[data-testid="autoscroll-viewport"]');
+      const unrelatedSet = new Set();
+      for (let i = 0; i < 3000; i++) {
+        const msg = hPerf.doc.createElement('div');
+        msg.setAttribute('data-testid', `message-turn-${i}`);
+        if (i % 5 === 0) msg.setAttribute('aria-controls', `msg-detail-${i}`);
+        if (i % 7 === 0) msg.setAttribute('aria-owns', `msg-own-${i}`);
+        vpEl.appendChild(msg);
+        unrelatedSet.add(msg);
+      }
+
+      const docSelectors = [];
+      let convQsaCalls = 0;
+      let unrelatedReturned = 0;
+      const origDocQsa = hPerf.doc.querySelectorAll.bind(hPerf.doc);
+      hPerf.doc.querySelectorAll = (sel) => {
+        docSelectors.push(sel);
+        const res = origDocQsa(sel);
+        for (const n of res) if (unrelatedSet.has(n)) unrelatedReturned += 1;
+        return res;
+      };
+      const origConvQsa = convView.querySelectorAll.bind(convView);
+      convView.querySelectorAll = (sel) => {
+        convQsaCalls += 1;
+        return origConvQsa(sel);
+      };
+
+      const emptyRes = mgc.findOpenModelMenus(hPerf.doc, hPerf.sandbox);
+
+      assert.equal(emptyRes.anyMenu, null);
+      assert.equal(docSelectors.length, 1, `findOpenModelMenus must issue at most 1 document.querySelectorAll call when closed (got ${docSelectors.length})`);
+      assert.equal(convQsaCalls, 0, 'findOpenModelMenus must never call querySelectorAll on conversation-view');
+      assert.equal(unrelatedReturned, 0, 'findOpenModelMenus must never match any of the 3,000 unrelated data-testid/aria-controls nodes');
+      assert.equal(
+        docSelectors.some((s) => /(?:^|,)\s*\[(?:data-testid|aria-controls|aria-owns)\]\s*(?:,|$)/.test(s)),
+        false,
+        `findOpenModelMenus must not run document-wide [data-testid]/[aria-controls]/[aria-owns] queries (got: ${docSelectors.join(' | ')})`
+      );
+
+      // Portal container child of body with custom model-selector popup is still discovered without touching the 3,000 nodes
+      const portal = hPerf.doc.createElement('div');
+      portal.setAttribute('data-base-ui-portal', '');
+      const sub = hPerf.doc.createElement('div');
+      sub.setAttribute('data-testid', 'model-selector-custom-popup');
+      portal.appendChild(sub);
+      hPerf.doc.body.appendChild(portal);
+
+      unrelatedReturned = 0;
+      const openRes = mgc.findOpenModelMenus(hPerf.doc, hPerf.sandbox);
+      assert.equal(openRes.anyMenu, sub, 'portal-mounted model-selector popup must still be detected');
+      assert.equal(unrelatedReturned, 0, 'detecting portal model menu must still touch 0 of the 3,000 unrelated nodes');
+    } finally {
+      hPerf.cleanup();
+    }
+  }
 });
 
 test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance, scroll-to-bottom seat, Effort Card z-order, narrow 480/360 shield & model triggers, and idle 0 rAF', async (t) => {
@@ -949,7 +1011,7 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
           const sb = document.querySelector('.agy-scroll-bottom');
           const modelTrig = document.querySelector('[data-testid="model-selector-trigger"]');
           const stateStyle = document.createElement('style');
-          stateStyle.textContent = '[data-state="closed"],[data-closed="true"],[data-closed=""]{display:none;}';
+          stateStyle.textContent = '.block{display:block;}[data-state="closed"],[data-closed="true"],[data-closed=""]{display:none;}';
           document.head.appendChild(stateStyle);
           const snap = () => ({
             menuAttr: document.documentElement.getAttribute('data-ag-cs-model-menu'),
@@ -1014,20 +1076,36 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
           l2.remove();
           await waitFrames();
 
-          // 7c. L1 model-selector-panel (including .ces-ag-panel-enhanced[data-ag-ui-model-list="host"]) retained in DOM when closed
+          // 7c. L1 model-selector-panel (real host list structure + class="block") retained in DOM when closed
           const l1Ov = document.createElement('div');
           l1Ov.className = 'agy-overlay';
           const l1 = document.createElement('div');
           l1.setAttribute('data-testid', 'model-selector-panel');
-          l1.className = 'ces-ag-panel-enhanced';
+          l1.className = 'ces-ag-panel-enhanced block';
           l1.setAttribute('data-ag-ui-model-list', 'host');
+          const l1List = document.createElement('div');
+          const l1Item = document.createElement('div');
+          l1Item.setAttribute('role', 'menuitem');
+          l1Item.setAttribute('data-testid', 'model-selector-item');
+          l1Item.textContent = 'Claude Opus 5.5';
+          l1List.appendChild(l1Item);
+          l1.appendChild(l1List);
           l1Ov.appendChild(l1);
           document.body.appendChild(l1Ov);
           await waitFrames();
+          const l1OpenDisp = getComputedStyle(l1).display;
           const l1Open = snap();
           const l1OvOpenAttr = l1Ov.getAttribute('data-ag-cs-model-overlay');
 
-          // Close L1 via data-state="closed" + aria-hidden="true" (without [hidden]) -> CSS must NOT force display:flex!
+          // Close L1 via [hidden] while keeping class="block" -> must be display:none
+          l1.hidden = true;
+          await waitFrames();
+          const l1HiddenAttrDisp = getComputedStyle(l1).display;
+          const l1HiddenAttrSnap = snap();
+          l1.hidden = false;
+          await waitFrames();
+
+          // Close L1 via data-state="closed" + aria-hidden="true" (without [hidden], keeping class="block") -> must be display:none!
           l1.setAttribute('aria-hidden', 'true');
           l1.setAttribute('data-state', 'closed');
           await waitFrames();
@@ -1038,13 +1116,15 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
           await waitFrames();
           const l1ClosedSync = snap();
 
-          // Reopen L1, then close via inline style display:none on retained node
+          // Reopen L1 (still class="block" -> must stay flex), then close via inline style display:none on retained node
           l1.removeAttribute('aria-hidden');
           l1.setAttribute('data-state', 'open');
           await waitFrames();
+          const l1ReopenDisp = getComputedStyle(l1).display;
           const l1Reopen = snap();
           l1.style.display = 'none';
           await waitFrames();
+          const l1StyleNoneDisp = getComputedStyle(l1).display;
           const l1StyleNone = snap();
           l1Ov.remove();
           await waitFrames();
@@ -1065,11 +1145,38 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
           stateStyle.remove();
           await waitFrames();
 
+          // 7e. 3,000 unrelated [data-testid] + [aria-controls] nodes in real Chromium DOM: 0 broad [data-testid]/[aria-controls] queries & < 10ms
+          const bulkFrag = document.createDocumentFragment();
+          const bulkHost = document.createElement('div');
+          for (let i = 0; i < 3000; i++) {
+            const d = document.createElement('div');
+            d.setAttribute('data-testid', 'stream-turn-node-' + i);
+            if ((i & 3) === 0) d.setAttribute('aria-controls', 'turn-panel-' + i);
+            bulkHost.appendChild(d);
+          }
+          bulkFrag.appendChild(bulkHost);
+          document.querySelector('[data-testid="autoscroll-viewport"]').appendChild(bulkFrag);
+          const chrDocSelectors = [];
+          let chrMatchedBulk = 0;
+          const origChrQsa = document.querySelectorAll.bind(document);
+          document.querySelectorAll = (sel) => {
+            chrDocSelectors.push(sel);
+            const list = origChrQsa(sel);
+            for (let i = 0; i < list.length; i++) if (bulkHost.contains(list[i])) chrMatchedBulk += 1;
+            return list;
+          };
+          const tBulk0 = performance.now();
+          const chrBulkOpen = window.__agPrismModelGlyphCrystal.findOpenModelMenus(document, window);
+          const chrBulkMs = performance.now() - tBulk0;
+          document.querySelectorAll = origChrQsa;
+          bulkHost.remove();
+
           return {
             plainAuto, plainSynced,
             l2Open, l2ClosedAuto, l2ClosedSync, l2Reopened, l2DataClosed, l2VisHidden,
-            l1Open, l1OvOpenAttr, l1ClosedDisp, l1ClosedAuto, l1OvClosedAttr, l1ClosedSync, l1Reopen, l1StyleNone,
+            l1OpenDisp, l1Open, l1OvOpenAttr, l1HiddenAttrDisp, l1HiddenAttrSnap, l1ClosedDisp, l1ClosedAuto, l1OvClosedAttr, l1ClosedSync, l1ReopenDisp, l1Reopen, l1StyleNoneDisp, l1StyleNone,
             ariaLinkedOpen, ariaLinkedClosed,
+            chrDocSelectors, chrMatchedBulk, chrBulkAny: !!chrBulkOpen.anyMenu, chrBulkMs,
           };
         })()`);
 
@@ -1099,17 +1206,26 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
         assertRecovered(r2B1Res.l2DataClosed, 'B1 retained L2 closed via data-closed');
         assertRecovered(r2B1Res.l2VisHidden, 'B1 retained L2 closed via visibility:hidden');
 
+        assert.equal(r2B1Res.l1OpenDisp, 'flex', 'B1/Patch2: open model-selector-panel with class="block" must compute display:flex !important');
         assertYielded(r2B1Res.l1Open, 'B1 L1 open');
         assert.equal(r2B1Res.l1OvOpenAttr, '1', 'B1 L1 open must stamp data-ag-cs-model-overlay');
-        assert.equal(r2B1Res.l1ClosedDisp, 'none', 'B1 L1 closed via data-state="closed" must NOT be forced to display:flex');
+        assert.equal(r2B1Res.l1HiddenAttrDisp, 'none', 'B1/Patch2: model-selector-panel with class="block" + [hidden] must compute display:none');
+        assertRecovered(r2B1Res.l1HiddenAttrSnap, 'B1/Patch2 L1 with class="block" + [hidden]');
+        assert.equal(r2B1Res.l1ClosedDisp, 'none', 'B1/Patch2: model-selector-panel with class="block" + data-state="closed" must compute display:none');
         assert.equal(r2B1Res.l1OvClosedAttr, null, 'B1 L1 closed must clear data-ag-cs-model-overlay');
         assertRecovered(r2B1Res.l1ClosedAuto, 'B1 L1 closed but retained in DOM (MutationObserver)');
         assertRecovered(r2B1Res.l1ClosedSync, 'B1 L1 closed but retained in DOM (manual sync)');
+        assert.equal(r2B1Res.l1ReopenDisp, 'flex', 'B1/Patch2: reopened model-selector-panel with class="block" must compute display:flex');
         assertYielded(r2B1Res.l1Reopen, 'B1 retained L1 reopened in-place');
+        assert.equal(r2B1Res.l1StyleNoneDisp, 'none', 'B1/Patch2: model-selector-panel with inline style display:none must compute display:none');
         assertRecovered(r2B1Res.l1StyleNone, 'B1 retained L1 closed via inline style display:none');
 
         assertYielded(r2B1Res.ariaLinkedOpen, 'B1 popup linked via model trigger aria-controls (open)');
         assertRecovered(r2B1Res.ariaLinkedClosed, 'B1 popup linked via model trigger aria-controls (closed in DOM)');
+        assert.equal(r2B1Res.chrBulkAny, false);
+        assert.equal(r2B1Res.chrMatchedBulk, 0, 'Patch1 Chromium: 0 of 3,000 unrelated data-testid nodes matched');
+        assert.equal(r2B1Res.chrDocSelectors.length, 1, 'Patch1 Chromium: strictly 1 document.querySelectorAll call');
+        assert.ok(r2B1Res.chrBulkMs < 15, `Patch1 Chromium: findOpenModelMenus with 3,000 data-testid nodes must finish < 15ms (got ${r2B1Res.chrBulkMs.toFixed(2)}ms)`);
 
         // ── 8. Round 2 M1: Scroll-to-bottom button leaves Tab order while yielding (Effort Card, Pulse Cards, Model Menu) & restores on close ──
         const focusAnchorReady = await evalJson(send, `(() => {

@@ -75,6 +75,27 @@
 
   const MODEL_MENU_CAND_SEL =
     '[data-testid="model-selector-panel"], [data-ag-cs-model-submenu="1"], [data-ag-cs-orch-l2="1"], [data-testid="context-menu-submenu-popup"]';
+  const MODEL_TRIG_SEL =
+    '[data-testid="model-selector-trigger"], [data-testid="model-selector-orchestrator"], [data-testid="orchestrator-picker-row"], [data-ag-ui-model-row="1"], [data-ces-orch-row="1"]';
+  const MODEL_FLOAT_ROOT_SEL =
+    '.agy-overlay, [data-radix-popper-content-wrapper], [role="menu"], [role="listbox"]';
+  const DOC_MODEL_SCAN_SEL =
+    MODEL_TRIG_SEL + ', ' + MODEL_MENU_CAND_SEL + ', ' + MODEL_FLOAT_ROOT_SEL;
+  const INNER_MENU_BOX_SEL =
+    '[data-testid="model-selector-panel"], [data-ag-cs-model-submenu="1"], [data-ag-cs-orch-l2="1"], [data-testid="context-menu-submenu-popup"], [role="menu"], [role="listbox"]';
+
+  const isBodyPortalRoot = (el) => {
+    if (!el || el.nodeType !== 1) return false;
+    const tid = String(el.getAttribute?.('data-testid') || '');
+    if (tid.includes('model-selector')) return tid !== 'model-selector-trigger';
+    for (const a of ['data-base-ui-portal', 'data-radix-portal', 'data-floating-ui-portal', 'data-portal', 'data-radix-popper-content-wrapper', 'data-side']) {
+      if (el.hasAttribute?.(a)) return true;
+    }
+    const role = el.getAttribute?.('role');
+    if (role === 'presentation' || role === 'menu' || role === 'listbox') return true;
+    const cls = typeof el.className === 'string' ? el.className : '';
+    return /\b(?:agy-overlay|portal)\b/i.test(cls);
+  };
 
   const isModelMenuNodeVisible = (el, doc, win) => {
     if (!el || el.isConnected === false) return false;
@@ -157,30 +178,66 @@
     const d = doc || (typeof document !== 'undefined' ? document : null);
     if (!d || typeof d.querySelectorAll !== 'function') return { panel: null, anyMenu: null, candidates: [] };
     const controlledTargets = [];
-    for (const trig of [...d.querySelectorAll('[aria-controls]'), ...d.querySelectorAll('[aria-owns]')]) {
-      if (!isModelTriggerNode(trig)) continue;
-      const raw = `${trig.getAttribute?.('aria-controls') || ''} ${trig.getAttribute?.('aria-owns') || ''}`.trim();
-      if (!raw) continue;
+    const collectCtrlFrom = (trig) => {
+      const raw = `${trig?.getAttribute?.('aria-controls') || ''} ${trig?.getAttribute?.('aria-owns') || ''}`.trim();
+      if (!raw) return;
       for (const id of raw.split(/\s+/)) {
         const t = resolveNodeById(d, id);
         if (t && !controlledTargets.includes(t)) controlledTargets.push(t);
       }
-    }
-    const candidates = [];
+    };
+    const candidates = [], floatRoots = [];
     const pushCand = (n) => { if (n && !candidates.includes(n)) candidates.push(n); };
-    for (const n of d.querySelectorAll(MODEL_MENU_CAND_SEL)) pushCand(n);
-    for (const n of d.querySelectorAll('[data-testid]')) {
-      const tid = String(n.getAttribute?.('data-testid') || '');
+    const pushFloat = (r) => { if (r && !floatRoots.includes(r)) floatRoots.push(r); };
+    for (const el of d.querySelectorAll(DOC_MODEL_SCAN_SEL)) {
+      const tid = String(el.getAttribute?.('data-testid') || '');
+      const role = el.getAttribute?.('role');
+      const isSubMark = el.getAttribute?.('data-ag-cs-model-submenu') === '1' || el.getAttribute?.('data-ag-cs-orch-l2') === '1';
       if (
-        tid.includes('model-selector') &&
-        tid !== 'model-selector-trigger' &&
-        !n.closest?.('[data-testid="agent-input-box"]') &&
-        !n.closest?.('[data-testid="model-selector-panel"]')
+        tid === 'model-selector-trigger' ||
+        tid === 'model-selector-orchestrator' ||
+        tid === 'orchestrator-picker-row' ||
+        el.getAttribute?.('data-ag-ui-model-row') === '1' ||
+        el.getAttribute?.('data-ces-orch-row') === '1'
       ) {
-        pushCand(n);
+        collectCtrlFrom(el);
+      }
+      if (tid === 'model-selector-panel' || tid === 'context-menu-submenu-popup' || isSubMark) {
+        pushCand(el);
+        if (tid === 'model-selector-panel' || isSubMark) {
+          for (const subTrig of el.querySelectorAll?.('[aria-controls], [aria-owns]') || []) collectCtrlFrom(subTrig);
+        }
+      }
+      if (el.classList?.contains?.('agy-overlay') || el.hasAttribute?.('data-radix-popper-content-wrapper') || role === 'menu' || role === 'listbox') {
+        pushFloat(el);
       }
     }
-    for (const t of controlledTargets) pushCand(t);
+    for (const ch of d.body?.children || []) if (isBodyPortalRoot(ch)) pushFloat(ch);
+
+    for (const r of floatRoots) {
+      const rTid = String(r.getAttribute?.('data-testid') || '');
+      const rRole = r.getAttribute?.('role');
+      if (
+        ((rTid.includes('model-selector') && rTid !== 'model-selector-trigger') || rRole === 'menu' || rRole === 'listbox') &&
+        !r.querySelector?.(INNER_MENU_BOX_SEL)
+      ) {
+        pushCand(r);
+      }
+      for (const n of r.querySelectorAll?.('[data-testid], [role="menu"], [role="listbox"]') || []) {
+        const tid = String(n.getAttribute?.('data-testid') || '');
+        if (tid.includes('model-selector') && tid !== 'model-selector-trigger' && !n.closest?.('[data-testid="agent-input-box"]') && !n.closest?.('[data-testid="model-selector-panel"]')) {
+          pushCand(n);
+        } else {
+          const nr = n.getAttribute?.('role');
+          if ((nr === 'menu' || nr === 'listbox') && !n.querySelector?.(INNER_MENU_BOX_SEL)) pushCand(n);
+        }
+      }
+    }
+
+    for (const t of controlledTargets) {
+      const inner = t.querySelector?.(INNER_MENU_BOX_SEL);
+      pushCand(inner || t);
+    }
 
     let panel = null, anyMenu = null;
     const retained = [];
