@@ -9,13 +9,13 @@
   const isFin = (v) => typeof v === 'number' && Number.isFinite(v);
   const toNum = (v) => { const n = typeof v === 'number' || typeof v === 'bigint' || typeof v === 'string' ? Number(v) : 0; return Number.isFinite(n) ? n : 0; };
   function markNoTr(e) {
-    if (e?.setAttribute) for (const s of 'translate=no,data-no-translate=true,data-ag-localization-skip=true,data-agy-no-translate=true,data-antigravity-zh-skip=1,data-ag-no-i18n='.split(',')) { const p = s.split('='); e.setAttribute(p[0], p[1]); }
+    if (e?.setAttribute) for (const s of 'translate=no,data-translate=no,data-no-translate=true,data-ag-localization-skip=true,data-agy-no-translate=true,data-antigravity-zh-skip=1,data-ag-i18n-skip=1,data-ag-no-tr=1,data-ag-no-i18n='.split(',')) { const p = s.split('='); e.setAttribute(p[0], p[1]); }
     return e;
   }
 
   const STUDIO_HEAD_CSS = '.ag-cs-home-panel-head{flex-wrap:wrap;row-gap:8px}';
   const STUDIO_MODEL_COLOR_CSS = 'html :is(.ag-cs-home-chart-seg,.ag-cs-home-model-swatch)[data-ag-mc]{background-color:var(--_mc-d);}html[data-ag-cs-theme="light"] :is(.ag-cs-home-chart-seg,.ag-cs-home-model-swatch)[data-ag-mc],html>body:is(.theme-light,.light-theme,.light) :is(.ag-cs-home-chart-seg,.ag-cs-home-model-swatch)[data-ag-mc]{background-color:var(--_mc-l);}';
-  const STUDIO_EXTRA_CSS = STUDIO_HEAD_CSS + '.ag-cs-home-tab,.ag-cs-home-range{white-space:nowrap}.ag-cs-home-ws-select{color-scheme:inherit}.ag-cs-home-ws-select option{background:var(--card,#141418);color:var(--foreground,#F2F2F5);}.agy-home{--_a:var(--ag-cs-accent);--_b:1px solid var(--_kb)}.ag-cs-hs-tg,.ag-cs-home-local-note{font-size:var(--ag-ui-fs-meta,11px)}.ag-cs-hs-tg{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border:var(--_b);border-radius:6px;background:var(--_tb);color:var(--foreground);font-family:inherit;font-weight:500;white-space:nowrap;cursor:pointer;&:hover{background:var(--ag-cs-hover-wash)}&[aria-pressed="true"]{color:var(--_a);border-color:color-mix(in srgb,currentColor 32%,#0000);background:color-mix(in srgb,currentColor 11%,#0000)}& svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}}:is(.ag-cs-home-ws-select,.ag-cs-hs-tg,.ag-cs-quota-refresh):focus-visible{outline:2px solid var(--_a);outline-offset:1px}.ag-cs-home-local-note{line-height:1.4;color:var(--muted-foreground);opacity:.86;padding-top:8px;border-top:var(--_b)}' + STUDIO_MODEL_COLOR_CSS;
+  const STUDIO_EXTRA_CSS = STUDIO_HEAD_CSS + '.ag-cs-home-tab,.ag-cs-home-range{white-space:nowrap}.ag-cs-home-ws-select{color-scheme:inherit}.ag-cs-home-ws-select option{background:var(--card,#141418);color:var(--foreground,#F2F2F5);}.agy-home{--_a:var(--ag-ui-accent,var(--ag-cs-accent));--_b:1px solid var(--ag-ui-border,var(--_kb))}.ag-cs-hs-tg,.ag-cs-home-local-note{font-size:var(--ag-ui-fs-meta,11px)}.ag-cs-hs-tg{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 9px;border:var(--_b);border-radius:var(--ag-ui-r-sm,8px);background-color:transparent;color:var(--ag-ui-fg-secondary,var(--foreground));font-family:inherit;font-weight:500;white-space:nowrap;cursor:pointer;&:hover{background-color:var(--ag-ui-hover,var(--ag-cs-hover-wash));color:var(--ag-ui-fg,var(--foreground))}&[aria-pressed="true"]{color:var(--_a);border-color:var(--ag-ui-accent-border,color-mix(in srgb,currentColor 32%,#0000));background-color:var(--ag-ui-accent-soft,color-mix(in srgb,currentColor 11%,#0000))}& svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}}:is(.ag-cs-home-ws-select,.ag-cs-hs-tg,.ag-cs-quota-refresh):focus-visible{outline:2px solid var(--_a);outline-offset:1px}.ag-cs-home-local-note{line-height:15px;color:var(--ag-ui-fg-muted,var(--muted-foreground));opacity:1}' + STUDIO_MODEL_COLOR_CSS;
 
   // 高区分度双主题模型阵营子色板（每项为 [深色hex, 浅色hex]），避免同阵营模型落入近似蓝/重复索引
   const MODEL_CAMP_PALETTES = {
@@ -194,6 +194,65 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
     return lo.match(/^(ja|ko|es|fr|de)/)?.[1] || 'en';
   };
   const studioFb = (l) => STUDIO_FB[normStudioLang(l)] || STUDIO_FB.en;
+  const HOME_I18N_KEYS = Object.freeze([
+    'homeViewGroupAria',
+    'homeRangeGroupAria',
+    'kpiStreak',
+    'homeStreakDaysTpl',
+    'homeStreakLongestTpl',
+    'homeStreakCurrentTpl',
+    'homeHeatPast52Weeks',
+    'homeHeatRecordedDaysTpl',
+    'homeHeatLess',
+    'homeHeatMore',
+    'homeHeatMonths',
+    'homeHeatWeekdays',
+    'composerQuotaLeftTpl',
+    'composerResetInTpl',
+    'composerResetSoon',
+    'composerWeeklyTpl',
+  ]);
+  const HOME_I18N_ROWS = Object.freeze({
+    'zh-CN': ['视图', '时间范围', '连续活跃', '{0} 天', '最长 {0} 天', '当前连续 {0} 天', '过去 52 周', '{0} 天有记录', '少', '多', '1月,2月,3月,4月,5月,6月,7月,8月,9月,10月,11月,12月', '日,一,二,三,四,五,六', '剩 {0}%', '{0}后重置', '即将重置', '本周剩 {0}%'],
+    'zh-TW': ['檢視', '時間範圍', '連續活躍', '{0} 天', '最長 {0} 天', '目前連續 {0} 天', '過去 52 週', '{0} 天有紀錄', '少', '多', '1月,2月,3月,4月,5月,6月,7月,8月,9月,10月,11月,12月', '日,一,二,三,四,五,六', '剩 {0}%', '{0}後重設', '即將重設', '本週剩 {0}%'],
+    en: ['View', 'Time range', 'Active streak', '{0} days', 'Longest {0} days', 'Current streak: {0} days', 'Past 52 weeks', '{0} active days', 'Less', 'More', 'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec', 'Sun,Mon,Tue,Wed,Thu,Fri,Sat', '{0}% left', 'resets in {0}', 'Resetting soon', 'Weekly {0}% left'],
+    ja: ['表示', '期間', '連続アクティブ', '{0} 日', '最長 {0} 日', '現在の連続: {0} 日', '過去 52 週間', '{0} 日記録あり', '少', '多', '1月,2月,3月,4月,5月,6月,7月,8月,9月,10月,11月,12月', '日,月,火,水,木,金,土', '残り {0}%', '{0}後にリセット', 'まもなくリセット', '今週残り {0}%'],
+    ko: ['보기', '기간', '연속 활동', '{0}일', '최장 {0}일', '현재 연속 {0}일', '지난 52주', '{0}일 기록', '적음', '많음', '1월,2월,3월,4월,5월,6월,7월,8월,9월,10월,11월,12월', '일,월,화,수,목,금,토', '남음 {0}%', '{0} 후 초기화', '곧 초기화', '이번 주 남음 {0}%'],
+    es: ['Vista', 'Periodo', 'Racha activa', '{0} días', 'Máx. {0} días', 'Racha actual: {0} días', 'Últimas 52 semanas', '{0} días con actividad', 'Menos', 'Más', 'Ene,Feb,Mar,Abr,May,Jun,Jul,Ago,Sep,Oct,Nov,Dic', 'Dom,Lun,Mar,Mié,Jue,Vie,Sáb', '{0}% restante', 'reinicio en {0}', 'Pronto', 'Semanal {0}% restante'],
+    fr: ['Vue', 'Période', 'Série active', '{0} jours', 'Record {0} jours', 'Série actuelle : {0} jours', '52 dernières semaines', '{0} jours actifs', 'Moins', 'Plus', 'Jan,Fév,Mar,Avr,Mai,Juin,Juil,Août,Sep,Oct,Nov,Déc', 'Dim,Lun,Mar,Mer,Jeu,Ven,Sam', '{0} % restant', 'reset dans {0}', 'Bientôt', 'Semaine {0} % restant'],
+    de: ['Ansicht', 'Zeitraum', 'Aktive Serie', '{0} Tage', 'Rekord {0} Tage', 'Aktuelle Serie: {0} Tage', 'Letzte 52 Wochen', '{0} aktive Tage', 'Weniger', 'Mehr', 'Jan,Feb,Mär,Apr,Mai,Jun,Jul,Aug,Sep,Okt,Nov,Dez', 'So,Mo,Di,Mi,Do,Fr,Sa', '{0}% übrig', 'Reset in {0}', 'Bald', 'Woche {0}% übrig'],
+  });
+  const resolveHomeStrings = (lang, ui) => {
+    const norm = normStudioLang(lang);
+    const row = HOME_I18N_ROWS[norm] || HOME_I18N_ROWS.en;
+    const out = {};
+    for (let i = 0; i < HOME_I18N_KEYS.length; i++) {
+      const k = HOME_I18N_KEYS[i];
+      out[k] = (ui && typeof ui[k] === 'string' && ui[k]) || row[i];
+    }
+    return out;
+  };
+  const fmtTpl = (tpl, ...args) => String(tpl || '').replace(/\{(\d+)\}/g, (_, i) => (args[Number(i)] != null ? String(args[Number(i)]) : ''));
+  const splitModelTier = (raw) => {
+    const s = String(raw || '').trim();
+    if (!s) return { name: '—', tier: '' };
+    const m = s.match(/^(.*?)\s*\(([^()]{1,24})\)\s*$/);
+    if (m && m[1].trim()) return { name: m[1].trim(), tier: m[2].trim() };
+    return { name: s, tier: '' };
+  };
+  const fallbackCellStreaks = (cells) => {
+    const list = Array.isArray(cells) ? cells : [];
+    let run = 0, longest = 0;
+    for (let i = 0; i < list.length; i++) {
+      if (toNum(list[i]?.tokens) > 0) { run += 1; if (run > longest) longest = run; }
+      else run = 0;
+    }
+    let ci = list.length - 1;
+    if (ci >= 0 && !(toNum(list[ci]?.tokens) > 0)) ci -= 1;
+    let current = 0;
+    while (ci >= 0 && toNum(list[ci]?.tokens) > 0) { current += 1; ci -= 1; }
+    return { current, longest };
+  };
   const hasTok = (r, c) => !!(r?.days && (toNum(r.calls) > 0 || Object.values(r.days).some((d) => d && (toNum(d.total || d.tokens) > 0 || (c && toNum(d.calls) > 0)))));
   const hasRealUsage = (r) => hasTok(r, 1);
   // 仅依据已落盘的调用次数或真实 token 消耗判断，避免把 _do 延迟占位（days[d].calls===1, total===0）误判为有效消耗
@@ -241,6 +300,7 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
     let saveUsageTimer = 0;
     let saveUsageIdle = 0;
     let heatTipRaf = 0;
+    let chartAxisRaf = 0;
     let liveQuotaSnap = null;
     let quotaPending = null;
     let cachedAggData = null;
@@ -731,8 +791,8 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       const tipText = cell.getAttribute('data-tip');
       if (!tipText) return;
       shownHeatCell = cell;
-      const gW = grid.clientWidth || 480, gH = grid.clientHeight || 96;
-      const cL = cell.offsetLeft || 0, cT = cell.offsetTop || 0, cW = cell.offsetWidth || 10, cH = cell.offsetHeight || 10;
+      const gW = Math.max(grid.scrollWidth || 0, grid.clientWidth || 480), gH = grid.clientHeight || 84;
+      const cL = cell.offsetLeft || 0, cT = cell.offsetTop || 0, cW = cell.offsetWidth || 9, cH = cell.offsetHeight || 9;
       const estW = Math.max(88, Math.min(240, tipText.length * 6.8 + 18));
       const left = Math.min(Math.max(cL + (cW - estW) * 0.5, 0), Math.max(0, gW - estW));
       const bH = gH - cT - cH;
@@ -751,8 +811,13 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       else flushHeatTip();
     };
 
+    const cancelChartAxisRaf = () => {
+      if (chartAxisRaf && isFn(G.cancelAnimationFrame)) { G.cancelAnimationFrame(chartAxisRaf); chartAxisRaf = 0; }
+    };
+
     const parkPanelSeat = () => {
       hideHeatTip();
+      cancelChartAxisRaf();
       if (panelSeat?.parentElement) panelSeat.parentElement.removeChild(panelSeat);
     };
 
@@ -788,9 +853,9 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       return panelEl;
     };
 
-    const dAct = (k, v, on) => (on ? { [k]: v, 'data-active': '' } : { [k]: v });
+    const dAct = (k, v, on) => (on ? { [k]: v, 'data-active': '', 'aria-pressed': 'true' } : { [k]: v, 'aria-pressed': 'false' });
 
-    const renderQuotasView = (panel, lang, ui) => {
+    const renderQuotasView = (panel, lang, ui, hs) => {
       const fmtTok = usageCore.formatCompactTokens, qWin = usageCore.quotaWindows, wrap = dv(QC + 'wrap');
       const refreshBtn = bt(QC + 'refresh', quotaLoading ? ui.thinkingEllipsis || 'Loading…' : ui.refreshBtnTitle || 'Refresh', () => {
         const now = Date.now();
@@ -804,25 +869,43 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       const groups = Array.isArray(liveQuotaSnap?.groups) ? liveQuotaSnap.groups.filter((g) => g && (!qWin || qWin(g).length > 0)) : [];
       if (!groups.length) { ap(panel, ap(wrap, dv(HC + 'models-empty', quotaLoading ? ui.quotaLoading || 'Loading…' : ui.quotaEmptyHint || 'Waiting for live quota snapshot…'))); return; }
 
-      const grid = dv(QC + 'grid'), qUsage = liveQuotaSnap?.usage?.quotaWindows, qFb = studioFb(lang);
-      const badge = (r) => (!(r >= 0 && r <= 1) ? ['idle', '—'] : r <= 0.15 ? ['low', ui.quotaLow || qFb[5]] : r <= 0.35 ? ['tight', ui.quotaTight || qFb[6]] : ['ok', ui.quotaHealthy || qFb[7]]);
+      const grid = dv(QC + 'grid'), qUsage = liveQuotaSnap?.usage?.quotaWindows;
+      const fmtReset = (fc) => (fc.resetInMs > 0 && usageCore.shortEta ? fmtTpl(hs.composerResetInTpl, usageCore.shortEta(fc.resetInMs, lang)) : fc.resetAtMs != null ? hs.composerResetSoon : '');
       for (const grp of groups) {
         const card = dv(QC + 'card', { 'data-quota-kind': usageCore.quotaGroupKind?.(grp) || 'other' }), wins = [];
-        let minRem = 2;
         for (const [wk, bucket] of qWin ? qWin(grp) : []) {
           const fc = usageCore.quotaForecast?.(bucket, wk);
           if (!fc) continue;
           const rem = isFin(fc.remaining) ? Math.max(0, Math.min(1, fc.remaining)) : 0;
-          if (rem < minRem) minRem = rem;
           wins.push([wk, fc, rem]);
         }
-        const [bs, bl] = badge(minRem <= 1 ? minRem : -1);
-        ap(card, ap(dv(QC + 'card-head'), sp(QC + 'name', usageCore.quotaGroupLabel?.(grp, lang) || grp.name || grp.id), sp(QC + 'pace', bl, { 'data-pace': bs })));
-        for (const [wk, fc, rem] of wins) {
-          const eta = fc.resetInMs > 0 && usageCore.shortEta ? ` · ${usageCore.shortEta(fc.resetInMs, lang)}` : '';
+        const pri = wins.find(([wk]) => wk === '5h') || wins[0] || null;
+        const rest = pri ? wins.filter((w) => w !== pri) : [];
+        const label = usageCore.quotaGroupLabel?.(grp, lang) || grp.name || grp.id;
+        if (pri) {
+          const [pWk, pFc, pRem] = pri;
+          const pPct = Math.round(pRem * 100);
+          const pLow = pPct <= 15;
+          const pLeft = pWk === 'weekly' ? fmtTpl(hs.composerWeeklyTpl, pPct) : fmtTpl(hs.composerQuotaLeftTpl, pPct);
+          const pReset = fmtReset(pFc);
+          const pMeta = pReset ? `${pLeft} · ${pReset}` : pLeft;
           const solid = mk('i', 'ag-cs-qbar-solid');
-          solid.style.width = `${(rem * 100).toFixed(1)}%`;
-          ap(card, ap(dv(QC + 'win', rem <= 0.15 ? { 'data-warn': '2' } : rem <= 0.35 ? { 'data-warn': '1' } : null), ap(dv(QC + 'win-row'), sp(QC + 'win-lbl', wk === 'weekly' ? ui.weeklyLabel || 'Weekly' : ui.fiveHourLabel || '5h'), sp(QC + 'win-val', `${Math.round(rem * 100)}%${eta}`)), ap(dv(QC + 'bar'), solid)));
+          solid.style.width = `${(pRem * 100).toFixed(1)}%`;
+          const pWinAttrs = { 'data-window': pWk, ...(pLow ? { 'data-quota-low': '1', 'data-warn': '2' } : null) };
+          ap(card, ap(dv(QC + 'win', pWinAttrs), ap(dv(QC + 'card-head'), sp(QC + 'name', label), sp(QC + 'win-val', pMeta)), ap(dv(QC + 'bar'), solid)));
+        } else {
+          ap(card, ap(dv(QC + 'card-head'), sp(QC + 'name', label)));
+        }
+        for (const [wk, fc, rem] of rest) {
+          const pct = Math.round(rem * 100);
+          const low = pct <= 15;
+          const leftTxt = wk === 'weekly' ? fmtTpl(hs.composerWeeklyTpl, pct) : fmtTpl(hs.composerQuotaLeftTpl, pct);
+          const resetTxt = fmtReset(fc);
+          const wMeta = resetTxt ? `${leftTxt} · ${resetTxt}` : leftTxt;
+          const wAttrs = { 'data-window': wk, ...(low ? { 'data-quota-low': '1', 'data-warn': '2' } : null) };
+          const wRow = dv(QC + 'win', wAttrs);
+          ap(wRow, ap(dv(QC + 'win-row'), sp(QC + 'win-lbl', wMeta)));
+          ap(card, wRow);
         }
         const tok = qUsage?.[grp.id]?.totalTokens;
         if (tok > 0) ap(card, dv(QC + 'foot', `${fmtTok(tok)} tok`));
@@ -840,6 +923,7 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       const lang = normStudioLang(getLang());
       const ui = uiText(lang);
       const fb = studioFb(lang);
+      const hs = resolveHomeStrings(lang, ui);
       const skeleton = !usageHasData;
       const aggKey = `${usageDataEpoch}|${usageRecords.size}|${activeRange}|${activeWorkspace}|${+includeArchived}|${lang}|${bookPick}`;
       let data = cachedAggData;
@@ -855,9 +939,18 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       const isQuotasTab = activeTab === 'quotas';
       const arch = toNum(data.archivedSessions);
       const hasArch = !!(data.hasArchived || arch > 0);
-      const renderKey = [curScope, lang, activeTab, activeRange, activeWorkspace, +includeArchived, +hasArch, +modelsExpanded, +skeleton, isQuotasTab ? +quotaLoading : 0, isQuotasTab ? quotaEpoch : 0, usageRecords.size, data.sessions, arch, data.calls, data.tokens, data.subagentTokens || 0, data.cacheHitRate != null ? data.cacheHitRate.toFixed(3) : '-', data.activeDays, data.model || ''].join('|');
+      const gridCells = Array.isArray(data.grid?.cells) ? data.grid.cells : [];
+      const gridPeak = toNum(data.grid?.peak);
+      const gridActiveDays = gridCells.reduce((n, c) => n + (toNum(c?.tokens) > 0 ? 1 : 0), 0);
+      const streak = isFin(data.currentStreak) && isFin(data.longestStreak)
+        ? { current: data.currentStreak, longest: data.longestStreak }
+        : isFn(usageCore.computeHomeStreaks)
+        ? usageCore.computeHomeStreaks(gridCells)
+        : fallbackCellStreaks(gridCells);
+      const renderKey = [curScope, lang, activeTab, activeRange, activeWorkspace, +includeArchived, +hasArch, +modelsExpanded, +skeleton, isQuotasTab ? +quotaLoading : 0, isQuotasTab ? quotaEpoch : 0, usageRecords.size, data.sessions, arch, data.calls, data.tokens, data.subagentTokens || 0, data.cacheHitRate != null ? data.cacheHitRate.toFixed(3) : '-', data.activeDays, streak.current, streak.longest, gridActiveDays, gridPeak, data.model || ''].join('|');
       if (!force && renderKey === lastPanelRenderKey && panel.childElementCount > 0) return;
       lastPanelRenderKey = renderKey;
+      cancelChartAxisRaf();
 
       const d = getDoc();
       const ae = d?.activeElement;
@@ -873,7 +966,7 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
         panel.innerHTML = '';
 
         const headLeft = dv(HC + 'head-left');
-        const tabs = dv(HC + 'tabs');
+        const tabs = dv(HC + 'tabs', { role: 'group', 'aria-label': hs.homeViewGroupAria });
         for (const [id, label] of [['overview', ui.tabOverview || 'Overview'], ['models', ui.tabModels || 'Models'], ['quotas', ui.tabQuotas || 'Quotas']]) {
           ap(tabs, bt(HC + 'tab', label, () => {
             activeTab = id;
@@ -911,7 +1004,7 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
             tg.title = tTip;
             ap(headRight, tg);
           }
-          const ranges = dv(HC + 'ranges');
+          const ranges = dv(HC + 'ranges', { role: 'group', 'aria-label': hs.homeRangeGroupAria });
           for (const r of usageCore.HOME_RANGES) {
             ap(ranges, bt(HC + 'range', usageCore.homeRangeLabel?.(r, lang) || r.labelEn, () => { activeRange = r.id; renderHomePanel(); }, dAct('data-range', r.id, activeRange === r.id)));
           }
@@ -919,9 +1012,14 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
         }
         ap(panel, ap(dv(HC + 'panel-head'), headLeft, headRight));
 
-        if (isQuotasTab) { renderQuotasView(panel, lang, ui); return; }
+        if (isQuotasTab) { renderQuotasView(panel, lang, ui, hs); return; }
 
-        const makeLocalNote = () => dv(HC + 'local-note', localNote, { 'data-local-scope-note': '1' });
+        const makeLocalFoot = (funText) => {
+          const foot = dv(HC + 'foot');
+          if (funText) ap(foot, sp(HC + 'fun', funText));
+          ap(foot, sp(HC + 'local-note', localNote, { 'data-local-scope-note': '1' }));
+          return foot;
+        };
         const ac = fmtCnt(toNum(data.activeSessions));
         const ar = fmtCnt(arch);
         const sS = arch > 0 ? `${kA} ${ac} · ${kH} ${ar}` : !includeArchived ? actLbl : '';
@@ -929,49 +1027,125 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
         const stC = HC + 'stat';
         if (activeTab === 'overview') {
           const stats = dv(stC + 's');
+          const heroRow = dv(HC + 'hero');
+          const subRow = dv(HC + 'row');
           const cacheVal = isFin(data.cacheHitRate) ? usageCore.fmtPct(data.cacheHitRate * 100, 1) : '—';
           const cacheTitle = typeof data.cacheHitRate === 'number' ? `${ui.cacheRead || 'Cache'}: ${fmtTok(data.cacheReadTokens || 0)} / ${fmtTok(data.totalInput || 0)}${data.peakHour ? ` · ${data.peakHour}` : ''}` : data.peakHour || '—';
           const subTok = toNum(data.subagentTokens), subSes = toNum(data.subagentSessions);
-          const subPct = data.tokens > 0 && subTok > 0 ? Math.round((subTok / data.tokens) * 100) : 0;
+          const subPct = data.tokens > 0 && subTok > 0 ? Math.max(0, Math.min(100, Math.round((subTok / data.tokens) * 100))) : 0;
+          const mainPct = data.tokens > 0 ? 100 - subPct : 0;
           const [subUnit, tokUnit, swarmBadge] = ['subagentsUnit', 'tokenUnit', 'swarmBadge'].map((k, i) => ui[k] || fb[i]);
           const swarmSub = subTok > 0 ? (isFn(ui.swarmSplitSub) ? ui.swarmSplitSub(100 - subPct, subPct) : `Main ${100 - subPct}% · ${swarmBadge} ${subPct}%`) : '';
           const sT = `${data.sessions}${subSes > 0 ? ` + ${subSes} ${subUnit}` : ''}${arch > 0 ? ` (${kA} ${ac} · ${kH} ${ar})` : ''}`;
+          const favParts = splitModelTier(data.model);
+          const streakVal = fmtTpl(hs.homeStreakDaysTpl, fmtCnt(streak.current));
+          const streakSub = fmtTpl(hs.homeStreakLongestTpl, fmtCnt(streak.longest));
+          const streakTitle = `${fmtTpl(hs.homeStreakCurrentTpl, fmtCnt(streak.current))} · ${streakSub}`;
 
-          for (const [k, lb, vt, tt, stx] of [
-            ['sessions', ui.kpiSessions || 'Sessions', fmtCnt(data.sessions), sT, sS],
-            ['calls', ui.kpiCalls || 'Messages', fmtCnt(data.calls), String(data.calls)],
-            ['tokens', ui.kpiTokens || 'Total tokens', fmtTok(data.tokens), `${fmtCnt(data.tokens)} ${tokUnit}${swarmSub ? ` (${swarmSub})` : ''} · ${localNote}`, swarmSub || localTag],
-            ['days', ui.kpiDays || 'Active days', fmtCnt(data.activeDays), String(data.activeDays)],
-            ['cache', ui.kpiCacheHit || 'Cache Hit Rate', cacheVal, cacheTitle !== '—' ? `${cacheTitle} · ${localNote}` : localNote, localTag],
-            ['model', ui.kpiFavModel || 'Favorite model', data.model || '—', data.model || '—'],
-          ]) {
-            const cell = dv(stC, skeleton ? { 'data-stat': k, 'data-skeleton': '' } : { 'data-stat': k });
+          const mkStatTile = (k, lb, vt, tt, stx, extraCls = '') => {
+            const cls = extraCls ? `${stC} ${extraCls}` : stC;
+            const cell = dv(cls, skeleton ? { 'data-stat': k, 'data-skeleton': '' } : { 'data-stat': k });
             const val = sp(stC + '-value', skeleton ? '' : vt);
             if (!skeleton) val.title = tt;
             const sEl = !skeleton && stx ? sp(stC + '-sub', stx) : null;
             if (sEl) sEl.title = tt;
-            ap(stats, ap(cell, sp(stC + '-label', lb), val, sEl));
-          }
-          ap(panel, stats);
+            return ap(cell, sp(stC + '-label', lb), val, sEl);
+          };
 
+          const tokTile = mkStatTile('tokens', ui.kpiTokens || 'Total tokens', fmtTok(data.tokens), `${fmtCnt(data.tokens)} ${tokUnit}${swarmSub ? ` (${swarmSub})` : ''} · ${localNote}`, swarmSub || localTag, stC + '-hero');
+          if (!skeleton) {
+            const splitBar = sp(HC + 'split', { 'aria-hidden': 'true' });
+            const mainSeg = mk('i', HC + 'split-main');
+            const subSeg = mk('i', HC + 'split-sub');
+            mainSeg.style.width = `${mainPct}%`;
+            subSeg.style.width = `${subPct}%`;
+            ap(tokTile, ap(splitBar, mainSeg, subSeg));
+          }
+          ap(
+            heroRow,
+            tokTile,
+            mkStatTile('cache', ui.kpiCacheHit || 'Cache Hit Rate', cacheVal, cacheTitle !== '—' ? `${cacheTitle} · ${localNote}` : localNote, localTag),
+            mkStatTile('model', ui.kpiFavModel || 'Favorite model', favParts.name, data.model || '—', favParts.tier),
+          );
+          ap(
+            subRow,
+            mkStatTile('sessions', ui.kpiSessions || 'Sessions', fmtCnt(data.sessions), sT, sS),
+            mkStatTile('calls', ui.kpiCalls || 'Messages', fmtCnt(data.calls), String(data.calls)),
+            mkStatTile('days', ui.kpiDays || 'Active days', fmtCnt(data.activeDays), String(data.activeDays)),
+            mkStatTile('streak', hs.kpiStreak, streakVal, streakTitle, streakSub),
+          );
+          ap(panel, ap(stats, heroRow, subRow));
+
+          const heatSec = dv(HC + 'heat-section');
+          const heatHead = dv(HC + 'heat-head');
+          const heatTitle = sp(HC + 'heat-title');
+          ap(heatTitle, mk('b', '', hs.homeHeatPast52Weeks));
+          if (!skeleton) ap(heatTitle, sp('', ` · ${fmtTpl(hs.homeHeatRecordedDaysTpl, fmtCnt(gridActiveDays))}`));
+          const legend = sp(HC + 'heat-legend', { 'aria-hidden': 'true' });
+          ap(legend, sp('', hs.homeHeatLess));
+          for (let lv = 0; lv <= 4; lv++) ap(legend, sp(HC + 'heat-cell', { 'data-level': String(lv) }));
+          ap(legend, sp('', hs.homeHeatMore));
+          ap(heatHead, heatTitle, legend);
+
+          const nW = Math.max(1, Math.ceil(gridCells.length / 7));
+          const monthsEl = dv(HC + 'hm-months', { 'aria-hidden': 'true' });
+          monthsEl.style.gridTemplateColumns = `repeat(${nW},9px)`;
+          const monthNames = String(hs.homeHeatMonths || '').split(',');
+          let lastM = -1;
+          for (let w = 0; w < nW; w++) {
+            const c = gridCells[w * 7];
+            if (!c?.date) continue;
+            const mo = Number(String(c.date).slice(5, 7)) - 1;
+            const dom = Number(String(c.date).slice(8, 10));
+            if (mo >= 0 && mo < 12 && mo !== lastM && dom <= 7) {
+              const lb = sp(HC + 'hm-m', monthNames[mo] || String(mo + 1));
+              if (w <= nW - 3) lb.style.gridColumn = `${w + 1} / span 3`;
+              else if (w === nW - 2) lb.style.gridColumn = `${w + 1} / span 2`;
+              else { lb.style.gridColumn = `${w + 1} / -1`; lb.style.justifySelf = 'end'; }
+              ap(monthsEl, lb);
+              lastM = mo;
+            }
+          }
+
+          const wdNames = String(hs.homeHeatWeekdays || '').split(',');
+          const dcol = dv(HC + 'hm-days', { 'aria-hidden': 'true' });
+          for (let r = 0; r < 7; r++) ap(dcol, sp(HC + 'hm-d', r === 1 || r === 3 || r === 5 ? wdNames[r] || '' : ''));
+
+          const peakForTier = gridPeak || gridCells.reduce((m, c) => Math.max(m, toNum(c?.tokens)), 0);
           const heat = dv(HC + 'heat', { ...(skeleton ? { 'data-skeleton': '' } : {}), 'data-local-only': '1', 'aria-label': localNote });
           const fmt = usageCore.homeShortDateFormat(lang);
           const heatFrag = isFn(d?.createDocumentFragment) ? d.createDocumentFragment() : heat;
-          for (const c of data.grid.cells) {
-            const lv = String(c.level);
+          for (const c of gridCells) {
+            const tierVal = skeleton
+              ? 0
+              : isFin(c.tier)
+              ? Math.max(0, Math.min(4, c.tier))
+              : toNum(c.tokens) > 0 && peakForTier > 0
+              ? (isFn(usageCore.homeHeatTier) ? usageCore.homeHeatTier(c.tokens, peakForTier) : Math.max(1, Math.min(4, Math.ceil((toNum(c.tokens) / peakForTier) * 4))))
+              : toNum(c.level) > 0
+              ? Math.min(4, toNum(c.level))
+              : 0;
+            const lv = String(tierVal);
             const tip = skeleton ? '' : `${usageCore.homeShortDate(fmt, c.date)} — ${fmtTok(c.tokens)} ${tokUnit}`;
-            ap(heatFrag, sp(HC + 'heat-cell', skeleton ? { 'data-level': lv } : { 'data-level': lv, 'data-tip': tip, 'aria-label': tip }));
+            const cellAttrs = skeleton
+              ? { 'data-level': lv, ...(c.date ? { 'data-date': c.date } : null) }
+              : { 'data-level': lv, ...(c.date ? { 'data-date': c.date } : null), 'data-tip': tip, 'aria-label': tip };
+            ap(heatFrag, sp(HC + 'heat-cell', cellAttrs));
           }
           if (heatFrag !== heat) ap(heat, heatFrag);
           heatTipEl = markNoTr(sp(HC + 'heat-hint', { 'aria-hidden': 'true' }));
           ap(heat, heatTipEl);
           heat.addEventListener('mouseover', (ev) => { const t = ev.target?.closest?.('.' + HC + 'heat-cell'); if (t) showHeatTip(t, heat); });
           heat.addEventListener('mouseleave', hideHeatTip);
-          ap(panel, heat, data.funBook ? sp(HC + 'fun', data.funBook) : null, makeLocalNote());
+
+          const hmGrid = ap(dv(HC + 'hm'), sp(HC + 'hm-corner', { 'aria-hidden': 'true' }), monthsEl, dcol, heat);
+          const heatWrap = ap(dv(HC + 'heat-wrap'), hmGrid);
+          ap(panel, ap(heatSec, heatHead, heatWrap), makeLocalFoot(data.funBook));
+          try { if (heatWrap && 'scrollLeft' in heatWrap) heatWrap.scrollLeft = 1e5; } catch {}
         } else {
           const models = data.models || [];
           const emptyMsg = ui.noModelUsage || 'No model usage data yet';
-          if (models.length === 0) { ap(panel, dv(HC + 'models-empty', !includeArchived && arch > 0 ? `${emptyMsg} (${kH} ${ar})` : emptyMsg), makeLocalNote()); return; }
+          if (models.length === 0) { ap(panel, dv(HC + 'models-empty', !includeArchived && arch > 0 ? `${emptyMsg} (${kH} ${ar})` : emptyMsg), makeLocalFoot(null)); return; }
           const ids = models.map((m) => m.id);
           const columns = data.modelDays || [];
           const fmt = usageCore.homeShortDateFormat(lang);
@@ -1037,15 +1211,18 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
             }
             const axis = dv(cC + 'axis');
             ap(panel, ap(dv(HC + 'chart'), plot, axis));
-            G.requestAnimationFrame?.(() => {
-              if (isDestroyed() || !axis.isConnected) return;
-              const labels = columns.map((c) => usageCore.homeShortDate(fmt, c.date));
-              const ticks = usageCore.homeChartTicks(labels.map((l) => Math.max(32, l.length * 6.5)), plot.clientWidth || 420);
-              runGuardedMut(() => {
-                axis.innerHTML = '';
-                for (const tk of ticks) { const lb = sp(cC + 'label', labels[tk.index]); lb.style.left = `${tk.left}px`; ap(axis, lb); }
+            if (isFn(G.requestAnimationFrame)) {
+              chartAxisRaf = G.requestAnimationFrame(() => {
+                chartAxisRaf = 0;
+                if (isDestroyed() || !axis.isConnected) return;
+                const labels = columns.map((c) => usageCore.homeShortDate(fmt, c.date));
+                const ticks = usageCore.homeChartTicks(labels.map((l) => Math.max(32, l.length * 6.5)), plot.clientWidth || 420);
+                runGuardedMut(() => {
+                  while (axis.firstChild) axis.removeChild(axis.firstChild);
+                  for (const tk of ticks) { const lb = sp(cC + 'label', labels[tk.index]); lb.style.left = `${tk.left}px`; ap(axis, lb); }
+                });
               });
-            });
+            }
           }
 
           const totalAll = models.reduce((s, m) => s + m.tokens, 0);
@@ -1062,13 +1239,24 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
             row.title = `${m.id} · ${m.sessions} ${ui.sessionsUnit || 'sessions'}${subShare}`;
             const inp = (m.input || 0) + (m.cacheRead || 0) + (m.cacheWrite || 0);
             const cacheTag = isFin(m.cacheHitRate) ? ` · ${Math.round(m.cacheHitRate * 100)}% ${ui.cacheShort || 'Cache'}` : '';
-            ap(listEl, ap(row, applyModelSwatchColor(sp(mC + '-swatch'), colourSpecs[m.id] || { idx: baseColours[m.id] ?? 0, dark: '#4F8BFF', light: '#2563EB' }, lightNow), sp(mC + '-name', m.id), sp(mC + '-split', `${fmtTok(inp)} ${inUnit} · ${fmtTok(m.output || 0)} ${outUnit}${cacheTag}`), sp(mC + '-share', totalAll > 0 ? (Math.round((m.tokens / totalAll) * 1000) / 10).toFixed(1) + '%' : '—')));
+            const sharePct = totalAll > 0 ? (m.tokens / totalAll) * 100 : 0;
+            const shareStr = totalAll > 0 ? (Math.round(sharePct * 10) / 10).toFixed(1) + '%' : '—';
+            const fill = mk('i', mC + '-fill');
+            fill.style.width = `${Math.max(0, Math.min(100, sharePct)).toFixed(1)}%`;
+            const mainLine = ap(
+              dv(mC + '-main'),
+              applyModelSwatchColor(sp(mC + '-swatch'), colourSpecs[m.id] || { idx: baseColours[m.id] ?? 0, dark: '#4F8BFF', light: '#2563EB' }, lightNow),
+              sp(mC + '-name', m.id),
+              sp(mC + '-split', `${fmtTok(inp)} ${inUnit} · ${fmtTok(m.output || 0)} ${outUnit}${cacheTag}`),
+              sp(mC + '-share', shareStr),
+            );
+            ap(listEl, ap(row, mainLine, ap(dv(mC + '-bar', { 'aria-hidden': 'true' }), fill)));
           }
           if (models.length > rowCap) {
             const hc = models.length - shown.length;
             ap(listEl, bt(mC + 's-more', modelsExpanded ? ui.showLess || 'Show less' : isFn(ui.showMoreN) ? ui.showMoreN(hc) : `Show ${hc} more`, () => { modelsExpanded = !modelsExpanded; renderHomePanel(); }));
           }
-          ap(panel, listEl, makeLocalNote());
+          ap(panel, listEl, makeLocalFoot(null));
         }
       });
       if (focusSel) try { panel.querySelector?.(focusSel)?.focus?.(); } catch {}
@@ -1104,7 +1292,7 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
     };
   }
 
-  const api = { createHomeStudioPanelController, hasPersistedTokens, resolveHomeModelColours };
+  const api = { createHomeStudioPanelController, hasPersistedTokens, resolveHomeModelColours, resolveHomeStrings, splitModelTier, HOME_I18N_KEYS, HOME_I18N_ROWS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   G.__agPrismHomeStudioPanel = api;
   G.__agHomeStudioPanel = api;
