@@ -1225,6 +1225,58 @@ test('Direction A Home (B2): midnight rollover updates last heatmap cell and str
       assert.equal(rafCount, 0, 'Midnight updates must keep 0 idle rAF');
       assert.equal(intervalCount, 0, 'Midnight updates must not introduce polling timers');
       ctl.dispose();
+
+      // No-hooks path with preloaded local cache across midnight (both normal & forced refreshUsageRollup)
+      setNow(new RealDate(2026, 10, 27, 23, 59, 0));
+      const { doc: nhDoc, home: nhHome } = createMiniStudioDom('zh-CN');
+      const nhLsData = new Map([['test:b2-no-hooks', JSON.stringify({ 'mid-1': stableRec })]]);
+      globalThis.localStorage = { getItem: (k) => nhLsData.get(k) ?? null, setItem: (k, v) => nhLsData.set(k, String(v)), removeItem: (k) => nhLsData.delete(k) };
+      globalThis.document = nhDoc;
+      globalThis.window = { document: nhDoc, location: { href: 'vscode-file://vscode-app/index.html' } };
+      const nhLastCellDate = () => {
+        const cells = nhHome.querySelectorAll('.ag-cs-home-heat .ag-cs-home-heat-cell');
+        return cells[cells.length - 1]?.getAttribute('data-date') || '';
+      };
+
+      const nhCtl = homeStudioPanel.createHomeStudioPanelController({
+        usageCore,
+        storageUsageCacheKey: 'test:b2-no-hooks',
+        isDestroyed: () => false,
+        getHomeLayout: () => 'studio',
+        getLang: () => 'zh-CN',
+        uiText: (l) => locales.getUiStrings(l),
+        getDisplayName: () => 'Dev',
+        ensureHooks: () => null,
+        canMountRealCanvas: () => true,
+        setAttrIfChanged: (el, k, v) => el?.setAttribute?.(k, v),
+        runGuardedMut: (fn) => fn(),
+      });
+
+      nhCtl.renderHomePanel(true);
+      assert.equal(nhLastCellDate(), '2026-11-27');
+      assert.equal(nhHome.querySelector('[data-stat="streak"] .ag-cs-home-stat-value')?.textContent, '2 天');
+
+      // Normal refresh after midnight (2026-11-27 23:59 -> 2026-11-28 00:01) with ensureHooks() === null
+      setNow(new RealDate(2026, 10, 28, 0, 1, 0));
+      await nhCtl.refreshUsageRollup(false);
+      assert.equal(nhLastCellDate(), '2026-11-28', 'No-hooks normal refresh after midnight must advance last heatmap cell to 2026-11-28');
+      assert.equal(nhHome.querySelector('[data-stat="streak"] .ag-cs-home-stat-value')?.textContent, '0 天', 'No-hooks normal refresh after midnight must update streak');
+      assert.equal(nhHome.querySelector('[data-stat="streak"] .ag-cs-home-stat-sub')?.textContent, '最长 2 天');
+
+      // Same-day no-hooks refresh must perform 0 redraws
+      const nhPanel = nhHome.querySelector('.ag-cs-home-panel');
+      const nhClears = nhPanel._clearCount;
+      await nhCtl.refreshUsageRollup(false);
+      await nhCtl.refreshUsageRollup(true);
+      assert.equal(nhPanel._clearCount, nhClears, 'Same-day no-hooks refresh must not redraw redundantly');
+
+      // Forced refresh after another midnight (2026-11-28 -> 2026-11-29 00:01) with ensureHooks() === null
+      setNow(new RealDate(2026, 10, 29, 0, 1, 0));
+      await nhCtl.refreshUsageRollup(true);
+      assert.equal(nhLastCellDate(), '2026-11-29', 'No-hooks forced refresh after midnight must advance last heatmap cell to 2026-11-29');
+      assert.equal(rafCount, 0, 'No-hooks midnight updates must keep 0 idle rAF');
+      assert.equal(intervalCount, 0, 'No-hooks midnight updates must not add timers');
+      nhCtl.dispose();
     } finally {
       if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
       if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;

@@ -594,15 +594,19 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       if (isDestroyed() || usageLoading || !usageCore) return;
       const liveSnapProm = refreshLiveTelemetrySnapshot(force);
       const h = ensureHooks();
-      if (!h) { if (!usageHasData) { usageHasData = true; renderHomePanel(); } return; }
       const nowDate = new Date();
+      const curDayKey = formatLocalDayKey(nowDate, usageCore);
+      if (!h) {
+        if (!usageHasData) { usageHasData = true; renderHomePanel(); }
+        else if (!lastRenderedDayKey || curDayKey !== lastRenderedDayKey) renderHomePanel();
+        return;
+      }
       const now = nowDate.getTime();
       const st = h.store?.getState?.() || {};
       const reduxSums = st.trajectorySummaries?.summaries || {};
       const preScope = detectScope(Object.entries(reduxSums), st, '');
       if (preScope !== curScope) switchScope(preScope);
       if (!force && usageHasData && now - lastUsageFetchAt < 60000) {
-        const curDayKey = formatLocalDayKey(nowDate, usageCore);
         if (lastRenderedDayKey && curDayKey !== lastRenderedDayKey) renderHomePanel();
         return;
       }
