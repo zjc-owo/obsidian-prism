@@ -437,9 +437,9 @@ test('Direction A composer bar + popover: speed & context chips, SVG ring, singl
     assert.equal(chips[1].getAttribute('aria-label'), '上下文已用 46%');
     assert.equal(sr.getElementById('context-percent').textContent, '46%');
     const ringSvg = sr.querySelector('#context-ring svg');
-    assert.ok(ringSvg, 'Context pill must contain a 16px SVG ring');
-    assert.equal(ringSvg.getAttribute('width'), '16');
-    assert.equal(ringSvg.getAttribute('height'), '16');
+    assert.ok(ringSvg, 'Context pill must contain a 14px SVG ring');
+    assert.equal(ringSvg.getAttribute('width'), '14');
+    assert.equal(ringSvg.getAttribute('height'), '14');
     const ringFill = sr.querySelector('#context-ring .ag-ring-fill');
     const dashArray = Number(ringFill.getAttribute('stroke-dasharray'));
     const dashOffset = Number(ringFill.getAttribute('stroke-dashoffset'));
@@ -773,13 +773,19 @@ test(
       const readTheme = () => {
         disableTransitions(document, sr);
         const xCard = sr.getElementById('context-card');
+        const sCard = sr.getElementById('speed-card');
         const track = sr.getElementById('context-track');
         const fill = sr.getElementById('context-fill');
         const ring = sr.getElementById('context-ring');
         const ringFill = sr.querySelector('.ag-ring-fill');
         const pillPct = sr.getElementById('context-percent');
         const ctxPct = sr.getElementById('context-summary');
+        const ctxTg = xCard.querySelector('.ctx-tg');
+        const ctxTok = sr.getElementById('context-tokens');
         const subRow = sr.querySelector('[data-ag-pulse-subagents="1"]');
+        const qTitle = xCard.querySelector('.q-t');
+        const qCache = xCard.querySelector('.q-c');
+        const cmpBtn = xCard.querySelector('.pv-cmp');
         const qRows = sr.querySelectorAll('[data-ag-pulse-qgroup]');
         const cs = (el) => getComputedStyle(el);
         return {
@@ -790,20 +796,27 @@ test(
           speedNum: cs(sChip).fontVariantNumeric,
           pillHeight: cs(xChip).height,
           pillRadius: cs(xChip).borderRadius,
+          pillPaddingLeft: cs(xChip).paddingLeft,
+          pillPaddingRight: cs(xChip).paddingRight,
           pillBorder: cs(xChip).borderTopWidth,
           pillFontSize: cs(xChip).fontSize,
+          pillFontWeight: cs(xChip).fontWeight,
           pillFontFamily: cs(xChip).fontFamily,
           pillPctColor: cs(pillPct).color,
           ringWidth: cs(ring).width,
           ringHeight: cs(ring).height,
           ringFillStroke: cs(ringFill).stroke,
           ringStrokeWidth: cs(ringFill).strokeWidth,
+          cardWidth: cs(xCard).width,
           cardBg: cs(xCard).backgroundColor,
           cardRadius: cs(xCard).borderRadius,
           cardPadding: cs(xCard).paddingTop,
           cardGap: cs(xCard).rowGap,
           cardShadow: cs(xCard).boxShadow,
           cardBgImage: cs(xCard).backgroundImage,
+          ctxTitleFontSize: cs(ctxTg).fontSize,
+          ctxTitleFontWeight: cs(ctxTg).fontWeight,
+          ctxTokensFontSize: cs(ctxTok).fontSize,
           ctxPctColor: cs(ctxPct).color,
           trackHeight: cs(track).height,
           trackRadius: cs(track).borderRadius,
@@ -811,12 +824,22 @@ test(
           fillBgImage: cs(fill).backgroundImage,
           subFontSize: cs(subRow).fontSize,
           subColor: cs(subRow).color,
+          qTitleFontSize: cs(qTitle).fontSize,
+          qTitleFontWeight: cs(qTitle).fontWeight,
+          qCacheFontSize: cs(qCache).fontSize,
+          qRowFontSize: cs(qRows[0].querySelector('.q-rh')).fontSize,
+          qNameFontWeight: cs(qRows[0].querySelector('.q-n')).fontWeight,
           qBarHeight: cs(qRows[0].querySelector('.q-b')).height,
           qNormFillBg: cs(qRows[0].querySelector('.q-f')).backgroundColor,
           qNormMetaColor: cs(qRows[0].querySelector('.q-m')).color,
           qLowFillBg: cs(qRows[1].querySelector('.q-f')).backgroundColor,
           qLowMetaColor: cs(qRows[1].querySelector('.q-m')).color,
           qWeeklyFontSize: cs(qRows[0].querySelector('.q-w')).fontSize,
+          cmpFontSize: cs(cmpBtn).fontSize,
+          cmpFontWeight: cs(cmpBtn).fontWeight,
+          speedTitleFontSize: cs(sCard.querySelector('.heading')).fontSize,
+          speedTitleFontWeight: cs(sCard.querySelector('.heading')).fontWeight,
+          speedDlFontSize: cs(sCard.querySelector('dl')).fontSize,
         };
       };
 
@@ -959,7 +982,7 @@ test(
     assert.deepEqual(toRgb(out.dark.qLowMetaColor), [226, 163, 54], 'Low quota (<=15%) right text uses dark --ag-ui-warn (#E2A336)');
     assert.deepEqual(toRgb(out.dark.speedColor), [142, 142, 151]);
     assert.equal(out.dark.speedTransitionDuration, '0s');
-    assert.equal(out.dark.subFontSize, '12px');
+    assert.equal(out.dark.subFontSize, '11.5px');
     assert.deepEqual(toRgb(out.dark.subColor), [142, 142, 151]);
 
     // C2: Dark warn (82%) & critical (88%)
@@ -995,32 +1018,51 @@ test(
 
     // Geometry, typography & zero-gradient/zero-monospace invariants
     for (const [label, th] of [['dark', out.dark], ['light', out.light]]) {
-      assert.equal(th.pillHeight, '32px', `${label}: context pill height must be 32px`);
-      assert.equal(th.pillRadius, '16px', `${label}: context pill radius must be 16px`);
+      assert.equal(th.pillHeight, '28px', `${label}: context pill height must be 28px`);
+      assert.equal(th.pillRadius, '14px', `${label}: context pill radius must be 14px`);
+      assert.equal(th.pillPaddingLeft, '7px', `${label}: context pill left padding must be 7px`);
+      assert.equal(th.pillPaddingRight, '9px', `${label}: context pill right padding must be 9px`);
       assert.equal(th.pillBorder, '0px', `${label}: context pill must be borderless`);
-      assert.equal(th.pillFontSize, '13px', `${label}: context pill font-size must be 13px`);
-      assert.equal(th.speedFontSize, '12px', `${label}: speed font-size must be 12px`);
+      assert.equal(th.pillFontSize, '12.5px', `${label}: context pill font-size must be 12.5px (--ag-ui-fs-body)`);
+      assert.equal(th.pillFontWeight, '500', `${label}: context pill font-weight must be 500`);
+      assert.equal(th.speedFontSize, '11.5px', `${label}: speed font-size must be 11.5px (--ag-ui-fs-meta)`);
       assert.ok(th.speedNum.includes('tabular-nums'), `${label}: numbers must use tabular-nums`);
       assert.equal(/mono|jetbrains|cascadia/i.test(th.pillFontFamily), false, `${label}: composer bar must not use monospace font`);
-      assert.equal(th.ringWidth, '16px', `${label}: SVG ring width must be 16px`);
-      assert.equal(th.ringHeight, '16px', `${label}: SVG ring height must be 16px`);
-      assert.equal(th.ringStrokeWidth, '1.75px', `${label}: SVG ring stroke-width must be in 1.5-2px range`);
+      assert.ok(th.pillFontFamily.includes('Google Sans Flex'), `${label}: font-family must lead with Google Sans Flex`);
+      assert.equal(th.ringWidth, '14px', `${label}: SVG ring width must be 14px`);
+      assert.equal(th.ringHeight, '14px', `${label}: SVG ring height must be 14px`);
+      assert.equal(th.ringStrokeWidth, '1.75px', `${label}: SVG ring stroke-width must stay 1.75px`);
+      assert.equal(th.cardWidth, '296px', `${label}: popover width must be 296px`);
       assert.equal(th.cardRadius, '12px', `${label}: popover radius must be 12px`);
-      assert.equal(th.cardPadding, '18px', `${label}: popover padding must be 18px`);
-      assert.equal(th.cardGap, '14px', `${label}: popover gap must be 14px`);
+      assert.equal(th.cardPadding, '14px', `${label}: popover padding must be 14px`);
+      assert.equal(th.cardGap, '10px', `${label}: popover gap must be 10px`);
       assert.notEqual(th.cardShadow, 'none', `${label}: popover must have --ag-ui-shadow-pop`);
       assert.equal(th.cardBgImage, 'none', `${label}: popover must have zero gradient background-image`);
-      assert.equal(th.trackHeight, '8px', `${label}: context track height must be 8px`);
-      assert.equal(th.trackRadius, '4px', `${label}: context track radius must be 4px`);
+      assert.equal(th.ctxTitleFontSize, '13px', `${label}: popover title must be 13px (--ag-ui-fs-title)`);
+      assert.equal(th.ctxTitleFontWeight, '550', `${label}: popover title weight must be 550 (--ag-ui-fw-strong)`);
+      assert.equal(th.ctxTokensFontSize, '12.5px', `${label}: right-hand tokens must be 12.5px (--ag-ui-fs-body)`);
+      assert.equal(th.trackHeight, '6px', `${label}: context track height must be 6px`);
+      assert.equal(th.trackRadius, '3px', `${label}: context track radius must be 3px`);
       assert.equal(th.fillBgImage, 'none', `${label}: context fill must be solid color (no gradient)`);
-      assert.equal(th.qBarHeight, '4px', `${label}: quota bar height must be 4px`);
-      assert.equal(th.qWeeklyFontSize, '12px', `${label}: weekly sub-line must be 12px`);
+      assert.equal(th.subFontSize, '11.5px', `${label}: subagent row must be 11.5px (--ag-ui-fs-meta)`);
+      assert.equal(th.qTitleFontSize, '13px', `${label}: quota section title must be 13px (--ag-ui-fs-title)`);
+      assert.equal(th.qTitleFontWeight, '550', `${label}: quota section title weight must be 550 (--ag-ui-fw-strong)`);
+      assert.equal(th.qCacheFontSize, '11.5px', `${label}: cache hit meta must be 11.5px (--ag-ui-fs-meta)`);
+      assert.equal(th.qRowFontSize, '12.5px', `${label}: quota row must be 12.5px (--ag-ui-fs-body)`);
+      assert.equal(th.qNameFontWeight, '500', `${label}: quota row name weight must be 500`);
+      assert.equal(th.qBarHeight, '3px', `${label}: quota bar height must be 3px`);
+      assert.equal(th.qWeeklyFontSize, '11.5px', `${label}: weekly sub-line must be 11.5px (--ag-ui-fs-meta)`);
+      assert.equal(th.cmpFontSize, '12.5px', `${label}: compact button must be 12.5px (--ag-ui-fs-body)`);
+      assert.equal(th.cmpFontWeight, '450', `${label}: compact button weight must be 450 (--ag-ui-fw-medium)`);
+      assert.equal(th.speedTitleFontSize, '13px', `${label}: speed title must be 13px (--ag-ui-fs-title)`);
+      assert.equal(th.speedTitleFontWeight, '550', `${label}: speed title weight must be 550 (--ag-ui-fw-strong)`);
+      assert.equal(th.speedDlFontSize, '12.5px', `${label}: speed dl must be 12.5px (--ag-ui-fs-body)`);
     }
 
     // A3: 2-tier narrow collapse computed styles
     assert.equal(out.tier1SpeedDisplay, 'none', 'Bar Tier 1 must hide speed button');
     assert.notEqual(out.tier1PctDisplay, 'none', 'Bar Tier 1 must keep context percentage visible');
-    assert.equal(out.tier2PillWidth, '32px', 'Bar Tier 2 must collapse context pill to 32px ring-only');
+    assert.equal(out.tier2PillWidth, '28px', 'Bar Tier 2 must collapse context pill to 28px ring-only');
     assert.equal(out.tier2PctDisplay, 'none', 'Bar Tier 2 must hide context percentage label');
 
     // A1: External inline-widget.cjs non-duplication computed styles
@@ -1033,7 +1075,7 @@ test(
     assert.notEqual(out.extVis.trackDisplay, 'none', 'Shared #context-track must be visible');
     assert.notEqual(out.extVis.injectedSubDisplay, 'none', 'Injected .ctx-sub must be visible');
     assert.notEqual(out.extVis.injectedQuotaDisplay, 'none', 'Injected .q-sec must be visible');
-    assert.equal(out.extVis.extCardWidth, '320px', 'External #context-card must adopt Direction A 320px width');
+    assert.equal(out.extVis.extCardWidth, '296px', 'External #context-card must adopt Direction A 296px width');
   }
 );
 
@@ -1085,10 +1127,10 @@ test(
         conv.setAttribute('data-cascade-id', '11111111-2222-3333-4444-555555555555');
         const box = document.createElement('div');
         box.setAttribute('data-testid', 'agent-input-box');
-        box.style.cssText = 'position:fixed;top:420px;left:' + leftPx + 'px;width:360px;';
+        box.style.cssText = 'position:fixed;top:420px;left:' + leftPx + 'px;width:320px;';
         const footer = document.createElement('div');
         footer.className = 'agy-composer-footer';
-        footer.style.cssText = 'display:flex;align-items:center;justify-content:flex-start;width:360px;';
+        footer.style.cssText = 'display:flex;align-items:center;justify-content:flex-start;width:320px;';
         const leftSlot = document.createElement('div');
         leftSlot.style.cssText = 'width:40px;height:32px;flex:0 0 auto;';
         const rightSlot = document.createElement('div');

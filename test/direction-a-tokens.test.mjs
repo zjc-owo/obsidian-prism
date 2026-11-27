@@ -90,8 +90,14 @@ test('style.css Direction A --ag-ui-* tokens cover dark/light dual selectors, ho
     '--ag-ui-accent-fg:#0E0E11;',
     '--ag-ui-warn:#E2A336;',
     '--ag-ui-danger:#E06C65;',
-    "--ag-ui-font-sans:'Inter','PingFang SC','Segoe UI Variable','Noto Sans SC',-apple-system,system-ui,sans-serif;",
+    "--ag-ui-font-sans:'Google Sans Flex','Google Sans','PingFang SC','Noto Sans SC','Inter',-apple-system,system-ui,sans-serif;",
     '--ag-ui-font-num:tabular-nums;',
+    '--ag-ui-fs-title:13px;',
+    '--ag-ui-fs-body:12.5px;',
+    '--ag-ui-fs-meta:11.5px;',
+    '--ag-ui-fs-micro:11px;',
+    '--ag-ui-fw-strong:550;',
+    '--ag-ui-fw-medium:450;',
     '--ag-ui-r-sm:8px;',
     '--ag-ui-r-md:12px;',
     '--ag-ui-r-lg:14px;',
@@ -222,6 +228,13 @@ test('style.css Direction A --ag-ui-* tokens cover dark/light dual selectors, ho
   // 9) minifyCss preserves Direction A tokens cleanly
   const minified = cdp.minifyCss(css);
   assert.ok(minified.includes('--ag-ui-bg:#0E0E11'), 'minifyCss must preserve --ag-ui-bg');
+  assert.ok(minified.includes("--ag-ui-font-sans:'Google Sans Flex'"), 'minifyCss must preserve --ag-ui-font-sans leading with Google Sans Flex');
+  assert.ok(minified.includes('--ag-ui-fs-title:13px'), 'minifyCss must preserve --ag-ui-fs-title');
+  assert.ok(minified.includes('--ag-ui-fs-body:12.5px'), 'minifyCss must preserve --ag-ui-fs-body');
+  assert.ok(minified.includes('--ag-ui-fs-meta:11.5px'), 'minifyCss must preserve --ag-ui-fs-meta');
+  assert.ok(minified.includes('--ag-ui-fs-micro:11px'), 'minifyCss must preserve --ag-ui-fs-micro');
+  assert.ok(minified.includes('--ag-ui-fw-strong:550'), 'minifyCss must preserve --ag-ui-fw-strong');
+  assert.ok(minified.includes('--ag-ui-fw-medium:450'), 'minifyCss must preserve --ag-ui-fw-medium');
   assert.ok(minified.includes('color-mix(in srgb,var(--ag-ui-accent) 12%,transparent)'), 'minifyCss must preserve color-mix spaces');
   assert.ok(minified.includes('data-ag-ui-camp="deepseek"'), 'minifyCss must preserve data-ag-ui-camp selectors');
 });
@@ -331,8 +344,23 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
         uiMutedVar: cs.getPropertyValue('--ag-ui-fg-muted').trim(),
         uiAccentVar: cs.getPropertyValue('--ag-ui-accent').trim(),
         uiAccentFgVar: cs.getPropertyValue('--ag-ui-accent-fg').trim(),
+        uiFontSans: cs.getPropertyValue('--ag-ui-font-sans').trim(),
+        uiFsTitle: cs.getPropertyValue('--ag-ui-fs-title').trim(),
+        uiFsBody: cs.getPropertyValue('--ag-ui-fs-body').trim(),
+        uiFsMeta: cs.getPropertyValue('--ag-ui-fs-meta').trim(),
+        uiFsMicro: cs.getPropertyValue('--ag-ui-fs-micro').trim(),
+        uiFwStrong: cs.getPropertyValue('--ag-ui-fw-strong').trim(),
+        uiFwMedium: cs.getPropertyValue('--ag-ui-fw-medium').trim(),
       };
     };
+
+    // Case 0: Dark default
+    html.setAttribute('data-ag-cs-style', '1');
+    html.setAttribute('data-ag-cs-palette', 'obsidian');
+    html.removeAttribute('data-ag-cs-theme');
+    html.setAttribute('data-ag-cs-model-camp', 'gemini');
+    body.className = '';
+    const darkDefault = read(probe);
 
     // Case 1: HTML-attr-only light (no body class)
     html.setAttribute('data-ag-cs-style', '1');
@@ -391,6 +419,7 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
     const awakeAnimation = getComputedStyle(runningRow, '::before').animationPlayState;
 
     return {
+      darkDefault,
       htmlAttrLight,
       bodyClassLight,
       hostHtmlAttrLightBodyVars,
@@ -406,6 +435,28 @@ test('Chromium computed styles verify html-attr-only light, body-class-only ligh
   })()`;
 
   const res = await runInHeadlessChromium(script, chromeBin);
+
+  // Case 0 & typography parity across dark / light (html attr + body class) / host palette
+  for (const [label, snap] of [
+    ['darkDefault', res.darkDefault],
+    ['htmlAttrLight', res.htmlAttrLight],
+    ['bodyClassLight', res.bodyClassLight],
+    ['hostHtmlAttrLightBodyVars', res.hostHtmlAttrLightBodyVars],
+    ['hostBodyClassLightBodyVars', res.hostBodyClassLightBodyVars],
+    ['hostDarkBodyVars', res.hostDarkBodyVars],
+  ]) {
+    assert.ok(
+      /^['"]?Google Sans Flex['"]?,/.test(snap.uiFontSans),
+      `${label}: --ag-ui-font-sans must lead with Google Sans Flex, got ${snap.uiFontSans}`
+    );
+    assert.equal(snap.uiFontSans, res.darkDefault.uiFontSans, `${label}: --ag-ui-font-sans must match dark default`);
+    assert.equal(snap.uiFsTitle, '13px', `${label}: --ag-ui-fs-title must be 13px`);
+    assert.equal(snap.uiFsBody, '12.5px', `${label}: --ag-ui-fs-body must be 12.5px`);
+    assert.equal(snap.uiFsMeta, '11.5px', `${label}: --ag-ui-fs-meta must be 11.5px`);
+    assert.equal(snap.uiFsMicro, '11px', `${label}: --ag-ui-fs-micro must be 11px`);
+    assert.equal(snap.uiFwStrong, '550', `${label}: --ag-ui-fw-strong must be 550`);
+    assert.equal(snap.uiFwMedium, '450', `${label}: --ag-ui-fw-medium must be 450`);
+  }
 
   // Case 1: HTML-attr-only light
   assert.deepEqual(toRgb(res.htmlAttrLight.bg), [247, 247, 248], 'HTML-attr-only light --ag-ui-bg must be #F7F7F8');
