@@ -7,6 +7,7 @@ import { collectionFailure } from './collection-state.mjs';
 import { createHash } from 'node:crypto';
 import { AntigravityClient } from './client.mjs';
 import { quotaMetrics, trajectoryMetrics } from './metrics.mjs';
+import { stabilizeSessionContext } from './context.mjs';
 import { SessionHistory, usableMetrics, reconcileMetrics, safeMetrics } from './history.mjs';
 import { TranscriptReader } from './transcript.mjs';
 import { DelegatedUsage } from './delegated-usage.mjs';
@@ -453,6 +454,8 @@ export class MetricsStore {
       entry.collection = null;
       entry.lastSuccessAt = new Date().toISOString();
       const fresh = trajectoryMetrics(raw);
+      entry.contextState = stabilizeSessionContext(entry.contextState, fresh, raw);
+      fresh.context = entry.contextState.context;
       fresh.delegatedConversations = [...new Set([...delegatedIds(id, raw, this.client.reader?.summaries || {}), ...(entry.data?.delegatedConversations || [])])].slice(0, 128);
       fresh.taskUsage = this.delegated.request(scope, id, raw, { saved: entry.data?.taskUsage, knownIds: fresh.delegatedConversations, force, isCurrent: current });
       try {

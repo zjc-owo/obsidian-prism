@@ -220,22 +220,25 @@
     const convOf = (n) => n?.closest?.(CONV_SEL) || n?.closest?.('[data-cascade-id]') || null;
     const domCid = (h) => String(ga(h?.closest?.('[data-cascade-id]') || q1(h?.closest?.(CONV_SEL), '[data-cascade-id]'), 'data-cascade-id') || '').trim();
     const urlCid = () => win.location?.pathname?.match?.(/\/c\/([0-9a-f-]{36})/i)?.[1] || '';
-    const resolveCid = (h = host) => safe(() => { const c = domCid(h); return GUID_RE.test(c) ? c : urlCid() || null; }) || null;
-    const warnKey = (h, pl) => String(pl?.conversationId || pl?.speed?.conversationId || pl?.speed?.context?.conversationId || '').trim()
-      || domCid(h) || ((doc?.querySelectorAll?.(CONV_SEL)?.length || 0) <= 1 ? urlCid() : '') || h || null;
+    const resolveCid = (h = host) => {
+      const cid = domCid(h);
+      return (GUID_RE.test(cid) ? cid : (doc.querySelectorAll?.(CONV_SEL)?.length || 0) <= 1 ? urlCid() : '') || null;
+    };
+    const payloadCid = (pl) => pl?.conversationId || pl?.speed?.conversationId || pl?.speed?.context?.conversationId;
+    const warnKey = (h, pl) => resolveCid(h) || payloadCid(pl) || h;
     const readWarn = (k) => Boolean(typeof k === 'string' ? warnByCid.get(k) : k && warnByHost.get(k));
     const writeWarn = (k, on) => {
       if (typeof k !== 'string') return void (k && warnByHost.set(k, on));
       warnByCid.delete(k); warnByCid.set(k, on);
       if (warnByCid.size > 64) warnByCid.delete(warnByCid.keys().next().value);
     };
-    const resetSession = (clr) => {
+    const resetSession = () => {
       lastPl = null; st.sig = ''; st.warn = false; st.critical = false;
-      if (clr) { st.usedFraction = 0; st.usedTokens = null; }
+      st.usedFraction = 0; st.usedTokens = null;
     };
-    const syncScope = (h, pl, clr) => {
+    const syncScope = (h, pl) => {
       const k = warnKey(h, pl);
-      if (k !== activeWarnKey) { activeWarnKey = k; resetSession(clr); st.warn = readWarn(k); }
+      if (k !== activeWarnKey) { activeWarnKey = k; resetSession(); st.warn = readWarn(k); }
       return k;
     };
     const isHome = () => Boolean(q1(doc, '.agy-home,[data-testid="home-greeting"]') || (win.location?.pathname && !/\/c\/[0-9a-f-]{8,}/i.test(win.location.pathname) && !q1(doc, `${CONV_SEL},[data-cascade-id]`)));
@@ -261,10 +264,11 @@
     const clrPoll = () => { if (pollTm !== null) { clearTimeout(pollTm); pollTm = null; } pollMs = 0; };
     const clrCmp = () => { if (cmpTm !== null) { clearTimeout(cmpTm); cmpTm = null; } };
     const schedPoll = () => {
-      clrPoll();
-      if (inact() || options.autoPoll === false || paused()) return;
-      pollMs = anyOpen() ? openPollMs : idlePollMs;
-      pollTm = setTimeout(async () => { pollTm = null; if (!inact() && !paused()) await sync(); schedPoll(); }, pollMs);
+      if (inact() || options.autoPoll === false || paused()) return clrPoll();
+      const ms = anyOpen() ? openPollMs : idlePollMs;
+      if (pollTm !== null && ms === pollMs) return;
+      clrPoll(); pollMs = ms;
+      pollTm = setTimeout(() => { pollTm = null; schedPoll(); if (pollMs) void sync(); }, pollMs);
       pollTm?.unref?.();
     };
     const resetShift = () => { refs?.ctxCard?.style?.removeProperty?.('--pv-cx'); refs?.spdCard?.style?.removeProperty?.('--pv-cx'); };
@@ -363,7 +367,7 @@
 
     function paint() {
       if (dead || !host || !sr || !refs?.ctxCard) return;
-      syncScope(host, null, false);
+      syncScope(host, lastPl);
       const strs = getStrs(), frac = clamp(st.usedFraction || 0, 0, 1), pct = Math.round(frac * 100);
       setAttrs(host, { 'data-pv-crit': st.critical ? '1' : '0' });
       setFlag(host, 'data-pv-warn', st.warn);
@@ -429,16 +433,17 @@
     }
 
     function ingest(pl) {
-      const wk = syncScope(host, pl, true);
+      const prevKey = activeWarnKey, cid = resolveCid();
+      if (payloadCid(pl) && cid && payloadCid(pl) !== cid) return paint();
+      const wk = syncScope(host, pl || lastPl);
       if (pl) lastPl = pl;
       const src = pl || lastPl, sp = src?.speed || null, ctx = sp?.context || null, scope = convOf(host) || doc;
       const numOf = (id) => { const m = (bid(id)?.textContent || '').match(/(\d+(?:\.\d+)?)/); return m ? Number(m[1]) : null; };
       const pm = (bid('context-percent')?.textContent || '').match(/(\d+(?:\.\d+)?)\s*%/) || (bid('context-fill')?.style?.width || '').match(/(\d+(?:\.\d+)?)\s*%/);
       const domF = pm ? Number(pm[1]) / 100 : null, apiF = numOrNull(ctx?.usedFraction, 0);
-      const rawF = pl ? apiF ?? domF : domF ?? apiF, hasFrac = rawF !== null, uf = rawF ?? st.usedFraction;
+      const rawF = apiF ?? (prevKey && prevKey !== wk ? null : domF), hasFrac = rawF !== null, uf = rawF ?? st.usedFraction;
       const maxT = ctx?.maxTokens > 0 ? ctx.maxTokens : DEFAULT_MAX, apiU = numOrNull(ctx?.usedTokens, 0);
-      const usedT = apiU !== null && (pl || domF === null || apiF === null || Math.round(domF * 100) === Math.round(apiF * 100))
-        ? apiU : (pl ? apiF : domF) !== null ? Math.round(uf * maxT) : apiU;
+      const usedT = apiU ?? (hasFrac ? Math.round(uf * maxT) : null);
       const mb = q1(scope || doc, TRIG_SEL) || q1(doc, TRIG_SEL), okS = (s) => (s && s !== DASH ? s : '');
       const model = okS(ctx?.model) || okS(sp?.model) || okS(bid('context-model')?.textContent?.trim()) || okS(ga(mb, 'aria-label')) || okS(mb?.textContent?.trim()) || st.model || '';
       const pick = (v, id) => (pl ? numOrNull(v, 0) ?? numOf(id) : numOf(id) ?? numOrNull(v, 0));
@@ -469,7 +474,7 @@
       for (const n of sr?.querySelectorAll?.(`[${STYLE_ATTR}="1"],[${INJ_ATTR}="1"]`) || []) safe(() => n.remove());
       resetShift();
       if (host) { host.removeAttribute?.('data-pv-warn'); host.removeAttribute?.('data-pv-crit'); host.style?.removeProperty?.('--pv-pct'); }
-      host = sr = refs = activeWarnKey = null; resetSession(true);
+      host = sr = refs = activeWarnKey = null; resetSession();
     }
 
     function attach(th) {

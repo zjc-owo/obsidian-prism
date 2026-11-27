@@ -402,7 +402,7 @@ export function normalizeRendererTrajectory(raw, cascadeId, modelLabelMap = null
   });
 
   const generatorMetadata = [];
-  for (const g of rawGms) {
+  for (const [index, g] of rawGms.entries()) {
     if (!g || typeof g !== 'object') continue;
     const cm = g.chatModel || (g.metadata?.case === 'chatModel' ? g.metadata.value : null);
     if (!cm || typeof cm !== 'object') continue;
@@ -472,6 +472,8 @@ export function normalizeRendererTrajectory(raw, cascadeId, modelLabelMap = null
       ? g.stepIndices.map((idx) => Number(idx)).filter((idx) => Number.isInteger(idx) && idx >= 0)
       : [];
     generatorMetadata.push({
+      generatorMetadataIndex: Number.isSafeInteger(g.generatorMetadataIndex) && g.generatorMetadataIndex >= 0
+        ? g.generatorMetadataIndex : index,
       stepIndices,
       chatModel: {
         model: cm.model,
@@ -1393,6 +1395,7 @@ export function buildRendererRpcExpression(method, body = {}) {
             ? { used_claude: cm.customMetadata.used_claude, used_non_gemini_model: cm.customMetadata.used_non_gemini_model }
             : undefined;
           gms.push({
+            generatorMetadataIndex: i,
             stepIndices: Array.isArray(g.stepIndices) ? g.stepIndices.map(Number) : [],
             chatModel: {
               model: numVal(cm.model),

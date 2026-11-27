@@ -255,7 +255,7 @@ function estimatePostCompactionTokens(compaction, totalSteps, prevUsed, maxToken
   return Math.max(0, Math.round(est));
 }
 
-function resolveContextMetrics(response, trajectory, steps, lastChatInfo, lastChatWithCw, lastActiveAt) {
+function resolveContextMetrics(response, trajectory, steps, lastChatInfo, lastChatWithCw, lastActiveAt, auxiliaryIndices) {
   const lastChat = lastChatInfo?.chat || null;
   const lastChatCw = lastChat?.chatStartMetadata?.contextWindowMetadata || null;
   const fallbackMax =
@@ -275,7 +275,8 @@ function resolveContextMetrics(response, trajectory, steps, lastChatInfo, lastCh
   // 1) Host-reported live ContextWindowUsage (Antigravity v2.34+ AgentState.contextWindowUsage)
   const rawCwu = response?.contextWindowUsage || trajectory?.contextWindowUsage || null;
   const cwuUsed = rawCwu && typeof rawCwu === 'object' ? tokenCount(rawCwu.estimatedTokensUsed) : null;
-  if (cwuUsed !== null) {
+  if (cwuUsed !== null && (rawCwu.estimatedAfterCompaction === true ||
+      !auxiliaryIndices.has(safeNonNegInt(rawCwu.generatorMetadataIndex)))) {
     const cwuMax = tokenCount(rawCwu.maxContextTokens) || fallbackMax;
     const cwuGmIdx = safeNonNegInt(rawCwu.generatorMetadataIndex);
     const cwuLastStepIdx = safeNonNegInt(rawCwu.lastStepIndex);
@@ -288,13 +289,18 @@ function resolveContextMetrics(response, trajectory, steps, lastChatInfo, lastCh
       lastChatInfo.anchorStepIndex > cwuLastStepIdx;
     const chatStrictlyNewer = Boolean(chatNewerByGm || chatNewerByStep);
     const lastChatHasCw = tokenCount(lastChatCw?.estimatedTokensUsed) !== null;
-    const cwuNewerStep =
+    const cwuCoversChatStep =
       lastChatInfo &&
       lastChatInfo.anchorStepIndex !== null &&
       cwuLastStepIdx !== null &&
-      cwuLastStepIdx > lastChatInfo.anchorStepIndex;
+      cwuLastStepIdx >= lastChatInfo.anchorStepIndex;
+    const cwuCoversCompaction = !latestCompaction || cwuAfterCompact ||
+      (cwuLastStepIdx !== null && cwuLastStepIdx >= latestCompaction.stepIndex);
+    const sameCapacity = fallbackMax === null || cwuMax === fallbackMax;
+    const cwuMatchesChat = cwuGmIdx !== null && cwuGmIdx === lastChatInfo?.index;
 
-    if (!chatStrictlyNewer && (cwuAfterCompact || !lastChatHasCw || latestCompaction !== null || cwuNewerStep)) {
+    if (!chatStrictlyNewer && cwuCoversCompaction &&
+        (cwuAfterCompact || !lastChatHasCw || (sameCapacity && (cwuCoversChatStep || cwuMatchesChat)))) {
       const isCompacted = cwuAfterCompact || Boolean(latestCompaction);
       return contextMetrics(
         { estimatedTokensUsed: cwuUsed, maxContextTokens: cwuMax },
@@ -362,7 +368,8 @@ export function trajectoryMetrics(response, storage = null) {
   const tokens = { inputTokens:0, cachedTokens:0, cacheWriteTokens:0, uncachedTokens:0, outputTokens:0,
     measuredRequests:0, inputRequests:0, outputRequests:0, missingInputRequests:0, missingOutputRequests:0,
     uncachedRequests:0, cachedRequests:0, cacheWriteRequests:0 };
-  let lastChatInfo = null, lastChatWithCw = null;
+  let lastChatInfo = null, lastChatWithCw = null, lastContextChat = null;
+  const auxiliaryIndices = new Set();
   for (const [index, generator] of generators.entries()) {
     const chat = generator?.chatModel;
     if (chat && typeof chat === 'object') {
@@ -375,7 +382,7 @@ export function trajectoryMetrics(response, storage = null) {
       const createdAt = firstValidIso(chat.chatStartMetadata?.createdAt);
       const createdMs = createdAt ? Date.parse(createdAt) : NaN;
       lastChatInfo = {
-        index,
+        index: safeNonNegInt(generator.generatorMetadataIndex) ?? index,
         chat,
         maxStepIndex,
         startStepIndex,
@@ -385,8 +392,15 @@ export function trajectoryMetrics(response, storage = null) {
         createdAt,
         createdMs,
       };
-      if (chat.chatStartMetadata?.contextWindowMetadata && typeof chat.chatStartMetadata.contextWindowMetadata === 'object') {
-        lastChatWithCw = lastChatInfo;
+      // Checkpoint-only generators are summary work. Planner steps that
+      // produce only tool calls still belong to the main conversation.
+      if (gSteps.length && gSteps.every(i => extractCheckpointPayload(steps[i]) !== null)) {
+        auxiliaryIndices.add(lastChatInfo.index);
+      } else {
+        lastContextChat = lastChatInfo;
+        if (tokenCount(chat.chatStartMetadata?.contextWindowMetadata?.estimatedTokensUsed) !== null) {
+          lastChatWithCw = lastChatInfo;
+        }
       }
     }
     if (!chat?.usage) continue;
@@ -532,7 +546,7 @@ export function trajectoryMetrics(response, storage = null) {
     rateBasis: basisSamples.length && basisSamples.every(s => s.basis === 'response') ? 'response' : 'all-output',
     streamingSeconds, modelSeconds, toolSeconds, ttftSeconds: ttftSamples ? ttftSeconds / ttftSamples : null,
     latestShortSample: latest?.status === 'ok' && latest.duration < 1, model: latest?.model || null,
-    context: resolveContextMetrics(response, trajectory, steps, lastChatInfo, lastChatWithCw, lastActiveAt),
+    context: resolveContextMetrics(response, trajectory, steps, lastContextChat || (!auxiliaryIndices.size ? lastChatInfo : null), lastChatWithCw, lastActiveAt, auxiliaryIndices),
     complete: Number(response.numTotalGeneratorMetadata ?? generators.length) === generators.length,
   };
 }

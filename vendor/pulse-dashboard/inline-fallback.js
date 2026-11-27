@@ -599,6 +599,14 @@ ${TIER_CSS}
       }
     };
 
+    const retainSnapshotFields = (snap, prev) => {
+      const keepSpeed = !snap.speed && prev?.speed;
+      const keepConvs = !snap.conversations?.length && prev?.conversations?.length;
+      return keepSpeed || keepConvs
+        ? { ...snap, ...(keepSpeed ? { speed: prev.speed } : {}), ...(keepConvs ? { conversations: prev.conversations } : {}) }
+        : snap;
+    };
+
     const bindHook = () => {
       const w = gW();
       if (!w) return;
@@ -608,19 +616,6 @@ ${TIER_CSS}
           if (!it) return;
           clearTimeout(it.timer);
           pend.delete(id);
-          if (pl && pl.connection !== 'local-estimate' && pl.groups?.length > 0) {
-            const prev = (it.cid && snapByCid.get(it.cid)) || lastSnap;
-            const keepSpeed = !pl.speed && prev?.speed;
-            const keepConvs = !pl.conversations?.length && prev?.conversations?.length;
-            const merged = keepSpeed || keepConvs
-              ? { ...pl, ...(keepSpeed ? { speed: prev.speed } : {}), ...(keepConvs ? { conversations: prev.conversations } : {}) }
-              : pl;
-            if (it.cid) {
-              snapByCid.set(it.cid, merged);
-              if (snapByCid.size > 32) snapByCid.delete(snapByCid.keys().next().value);
-            }
-            if (!lastSnap || !it.cid || resolveActiveInst()?.cid === it.cid) lastSnap = merged;
-          }
           it.resolve(pl);
         };
       }
@@ -803,7 +798,7 @@ ${TIER_CSS}
       if (!w) return;
       bindHook();
       if (!mApi) {
-        mApi = { __prismOwned: true, getMetrics: (inp) => reqSnap(inp), getLatestSnapshot: () => lastSnap };
+        mApi = { __prismOwned: true, getMetrics: (inp) => reqSnap(inp), getLatestSnapshot: () => getSnapshotForBar() };
       }
       w.__agPrismMetricsBridge = mApi;
     };
@@ -822,7 +817,7 @@ ${TIER_CSS}
         w.agPulseHost = {
           __prismFallback: true,
           getMetrics: (inp) => reqSnap(inp),
-          getLatestSnapshot: () => lastSnap,
+          getLatestSnapshot: () => getSnapshotForBar(),
           getPreferences: () => Promise.resolve({ language: resolveCurLang() }),
           setPreferences: (v) => Promise.resolve(v || {}),
           report: () => {},
@@ -919,15 +914,42 @@ ${TIER_CSS}
       const si = inp && typeof inp === 'object' ? { ...inp } : {};
       if (si.usageSync) delete si.usageSync;
       const cid = typeof si.conversationId === 'string' ? si.conversationId : null;
-      const fallbackSnap = () => (cid && snapByCid.get(cid)) || (!cid && lastSnap) || estSnap(scopeNode);
+      const fallbackSnap = () => (cid && snapByCid.get(cid)?.snap) || (!cid && lastSnap) || estSnap(scopeNode);
+      const id = ++reqSeq;
+      // Every scoped reply can update its pane, including calls made through
+      // agPulseHost and replies that arrive after the composer's own timeout.
+      const publish = (snap) => {
+        if (!snap) return snap;
+        const responseCid = snap.speed?.conversationId || snap.conversationId;
+        if (cid && responseCid && responseCid !== cid) return null;
+        const cached = snapByCid.get(cid);
+        if (cached && cached.id > id) return cached.snap;
+        const merged = retainSnapshotFields(snap, cid ? cached?.snap : lastSnap);
+        let displayed = false;
+        for (const it of insts.values()) {
+          if ((!cid && it.host !== scopeNode) || id <= (it.appliedRequest || 0) ||
+              !isConn(gD(), it.host) || detCid(it.host, insts.size > 1) !== cid) continue;
+          const result = cid ? merged : retainSnapshotFields(snap, it.cid === cid ? it.snap : null);
+          it.appliedRequest = id;
+          it.cid = cid;
+          displayed = true;
+          applySnapToInst(it, result);
+        }
+        const hasLiveQuota = snap.connection !== 'local-estimate' && snap.groups?.length > 0;
+        if (cid && (displayed || hasLiveQuota)) {
+          snapByCid.set(cid, { id, snap: merged });
+          if (snapByCid.size > 32) snapByCid.delete(snapByCid.keys().next().value);
+        }
+        if (!displayed && hasLiveQuota && (!lastSnap || !cid)) lastSnap = merged;
+        return displayed && cid ? merged : snap;
+      };
       if (w && typeof w[METRICS_BINDING] === 'function') {
         return new Promise((resolve) => {
           const cap = Math.max(8, insts.size * 3);
           if (pend.size >= cap) { resolve(fallbackSnap()); return; }
-          const id = ++reqSeq;
           const timeoutMs = si.force || si.quotaRefresh ? 10000 : 4500;
           const timer = setTimeout(() => { pend.delete(id); resolve(fallbackSnap()); }, timeoutMs);
-          pend.set(id, { resolve, timer, cid });
+          pend.set(id, { resolve, timer });
           try {
             w[METRICS_BINDING](JSON.stringify({ id, input: si }));
           } catch {
@@ -935,9 +957,9 @@ ${TIER_CSS}
             pend.delete(id);
             resolve(fallbackSnap());
           }
-        });
+        }).then(publish);
       }
-      return Promise.resolve(estSnap(scopeNode));
+      return Promise.resolve(estSnap(scopeNode)).then(publish);
     };
 
     const resolveCurLang = () => {
@@ -987,10 +1009,6 @@ ${TIER_CSS}
       if (!it || !it.sr || !it.host) return;
       if (snap && typeof snap === 'object') {
         it.snap = snap;
-        if (it.cid) {
-          snapByCid.set(it.cid, snap);
-          if (snapByCid.size > 32) snapByCid.delete(snapByCid.keys().next().value);
-        }
         const act = resolveActiveInst();
         if (!lastSnap || !act || act === it) lastSnap = snap;
       }
@@ -1161,10 +1179,7 @@ ${TIER_CSS}
       const doc = gD();
       if (!it || !doc || !isConn(doc, it.host) || mode === 'off') return null;
       const cid = detCid(it.host, insts.size > 1);
-      it.cid = cid;
-      const snap = await reqSnap({ conversationId: cid, force: false }, it.host);
-      if (insts.get(it.anc) === it && isConn(gD(), it.host)) applySnapToInst(it, snap);
-      return snap;
+      return reqSnap({ conversationId: cid, force: false }, it.host);
     };
 
     const createBarInst = (doc, anc) => {
@@ -1312,7 +1327,8 @@ ${TIER_CSS}
         card.hidden = !nx;
         btn.setAttribute('aria-expanded', String(nx));
         if (nx) void refreshInst(it);
-        try { w.__agPulseExternalBridge?.({ event: 'card', host, open: nx, data: it.snap || lastSnap }); } catch {}
+        const data = it.cid === detCid(host, insts.size > 1) ? it.snap : null;
+        try { w.__agPulseExternalBridge?.({ event: 'card', host, open: nx, data }); } catch {}
       };
       xChip.addEventListener('click', (e) => { e?.stopPropagation?.(); tog(xCard, xChip); });
       sChip.addEventListener('click', (e) => { e?.stopPropagation?.(); tog(sCard, sChip); });
@@ -1496,22 +1512,12 @@ ${TIER_CSS}
       const reqByKey = new Map();
       for (let i = 0; i < live.length; i++) {
         const it = live[i];
-        it.cid = detCid(it.host, multi);
-        const key = it.cid || `__pane_${i}`;
-        if (!reqByKey.has(key)) reqByKey.set(key, reqSnap({ conversationId: it.cid, force: false }, it.host));
+        const cid = detCid(it.host, multi);
+        const key = cid || `__pane_${i}`;
+        if (!reqByKey.has(key)) reqByKey.set(key, reqSnap({ conversationId: cid, force: false }, it.host));
       }
-      const snaps = new Map();
-      await Promise.all(Array.from(reqByKey.entries()).map(async ([k, p]) => { snaps.set(k, await p); }));
-      let actSnap = null;
-      const act = resolveActiveInst();
-      for (let i = 0; i < live.length; i++) {
-        const it = live[i];
-        const key = it.cid || `__pane_${i}`;
-        const snap = snaps.get(key) || null;
-        if (insts.get(it.anc) === it && isConn(gD(), it.host)) applySnapToInst(it, snap);
-        if (it === act || (!act && i === 0)) actSnap = snap;
-      }
-      return actSnap ?? lastSnap;
+      await Promise.all(reqByKey.values());
+      return getSnapshotForBar();
     }
 
     function mountFb() {
@@ -1572,15 +1578,17 @@ ${TIER_CSS}
       if (!h || !isConn(doc, h)) return null;
       activeHost = h;
       const it = instByHost.get(h);
-      try { gW()?.__agPulseExternalBridge?.({ event: 'focus', host: h, data: it?.snap || lastSnap }); } catch {}
+      const data = it?.cid === detCid(h, insts.size > 1) ? it?.snap : null;
+      try { gW()?.__agPulseExternalBridge?.({ event: 'focus', host: h, data }); } catch {}
       return h;
     };
 
     const getSnapshotForBar = (hostOrCid) => {
-      if (!hostOrCid) return resolveActiveInst()?.snap || lastSnap;
-      if (typeof hostOrCid === 'string') return snapByCid.get(hostOrCid) || lastSnap;
-      const it = instByHost.get(hostOrCid) || instByHost.get(getBarForView(hostOrCid));
-      return it?.snap || (it?.cid && snapByCid.get(it.cid)) || lastSnap;
+      if (typeof hostOrCid === 'string') return snapByCid.get(hostOrCid)?.snap || null;
+      const it = hostOrCid ? instByHost.get(hostOrCid) || instByHost.get(getBarForView(hostOrCid)) : resolveActiveInst();
+      if (!it) return hostOrCid ? null : lastSnap;
+      const cid = detCid(it.host, insts.size > 1);
+      return (it.cid === cid && it.snap) || (cid && snapByCid.get(cid)?.snap) || null;
     };
 
     const getState = () => {
@@ -1610,7 +1618,7 @@ ${TIER_CSS}
       if (insts.size > 0 && mode !== 'off') {
         for (const it of insts.values()) {
           syncLblsFor(it.sr);
-          if (it.snap || lastSnap) applySnapToInst(it, it.snap || lastSnap);
+          if (it.snap && it.cid === detCid(it.host, insts.size > 1)) applySnapToInst(it, it.snap);
         }
       }
       if (mode === 'off') {
@@ -1707,7 +1715,7 @@ ${TIER_CSS}
       sync,
       destroy,
       refresh,
-      getLatestSnapshot: () => resolveActiveInst()?.snap || lastSnap,
+      getLatestSnapshot: () => getSnapshotForBar(),
       getSnapshotForBar,
       getBars,
       getPrimaryBar: () => getPrimaryInst()?.host || null,

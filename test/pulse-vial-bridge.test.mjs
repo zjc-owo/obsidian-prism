@@ -508,6 +508,121 @@ test('peaceful coexistence: preserves #ag-pulse-status-bar, __agPulseRuntimeVers
   }
 });
 
+test('composer polls at 3s closed and 2s open despite repeated DOM mutations', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const env = createPulseMockEnv({ percent: '84%', cardOpen: false });
+  const observers = [];
+  env.win.MutationObserver = class {
+    constructor(cb) { observers.push(cb); }
+    observe() {}
+    disconnect() {}
+  };
+  let calls = 0, fraction = 0.843, reply;
+  env.win.agPulseHost = { getMetrics: () => {
+    calls++;
+    return new Promise(resolve => { reply = () => resolve({
+      speed: { context: { usedFraction: fraction, usedTokens: Math.round(fraction * 512000), maxTokens: 512000 } },
+    }); });
+  } };
+  const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, allowMultiple: true });
+  const flush = async () => { const pending = bridge.sync(); reply(); await pending; };
+  try {
+    const sr = env.host.shadowRoot;
+    const pct = sr.getElementById('context-percent');
+    const card = sr.getElementById('context-card');
+    await flush();
+    assert.equal(calls, 1);
+    fraction = 0.785;
+    for (let i = 0; i < 5; i++) { t.mock.timers.tick(500); observers[0](); }
+    assert.equal(calls, 1);
+    t.mock.timers.tick(500);
+    assert.equal(calls, 2, 'DOM churn does not delay the closed-bar deadline');
+    await flush();
+    assert.equal(pct.textContent, '79%');
+    pct.textContent = '84%';
+    observers[1]();
+    assert.equal(pct.textContent, '79%', 'Old or rounded DOM text cannot overwrite the scoped API reading');
+    assert.equal(bridge.getDebugState().usedFraction, 0.785);
+
+    card.hidden = false;
+    observers[0]();
+    assert.equal(calls, 3, 'Opening refreshes immediately');
+    await flush();
+    fraction = 0.852;
+    for (let i = 0; i < 3; i++) { t.mock.timers.tick(500); observers[0](); }
+    assert.equal(calls, 3);
+    t.mock.timers.tick(500);
+    assert.equal(calls, 4, 'The open card retains its 2s deadline');
+    await flush();
+    assert.equal(pct.textContent, '85%');
+    assert.equal(card.querySelector('.ctx-p').textContent, '85%');
+  } finally {
+    bridge.destroy();
+  }
+});
+
+test('scoped binding replies paint a paused native bar and popover immediately and ignore older or switched replies', async () => {
+  const env = createPulseMockEnv({ percent: '84%' });
+  const cid = env.conv.getAttribute('data-cascade-id');
+  const other = '00000000-0000-4000-8000-000000000001';
+  const requests = [];
+  const send = (request, fraction) => env.win.__agPrismMetricsResolve(request.id, {
+    connection: 'live', groups: [],
+    speed: {
+      conversationId: request.input.conversationId,
+      context: { usedFraction: fraction, usedTokens: Math.round(fraction * 512000), maxTokens: 512000 },
+    },
+  });
+  let deferred = false;
+  env.win.__agPrismMetricsCall = (raw) => {
+    const request = JSON.parse(raw);
+    requests.push(request);
+    if (!deferred) send(request, 0.843);
+  };
+  const ctrl = inlineFallbackMod.createTelemetryController({ window: env.win, document: env.doc });
+  ctrl.sync({ telemetryModule: 'on' });
+  await ctrl.refresh();
+  const sr = ctrl.getPrimaryBar().shadowRoot;
+  const card = sr.getElementById('context-card');
+  card.hidden = false;
+  const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, allowMultiple: true });
+  const read = () => sr.getElementById('context-percent').textContent;
+  const query = conversationId => env.win.agPulseHost.getMetrics({ conversationId });
+  try {
+    await bridge.sync();
+    assert.equal(read(), '84%');
+    env.html.setAttribute('data-ag-cs-win-blur', '1');
+    env.win.dispatch('blur');
+    assert.equal(bridge.getDebugState().pollIntervalMs, 0);
+    deferred = true;
+    const earlier = query(cid), earlierRequest = requests.at(-1);
+    const latest = query(cid);
+    send(requests.at(-1), 0.785);
+    await latest;
+    assert.equal(env.win.agPulseHost.getLatestSnapshot().speed.context.usedFraction, 0.785);
+    assert.equal(read(), '79%');
+    assert.equal(card.querySelector('.ctx-p').textContent, '79%');
+    send(earlierRequest, 0.843);
+    await earlier;
+    assert.equal(read(), '79%', 'A delayed lower-sequence response cannot repaint the bar');
+
+    const previousConversation = query(cid), previousRequest = requests.at(-1);
+    env.conv.setAttribute('data-cascade-id', other);
+    env.win.location.pathname = '/c/' + other;
+    assert.equal(env.win.agPulseHost.getLatestSnapshot(), null, 'The new conversation has no reading yet');
+    const currentConversation = query(other);
+    send(requests.at(-1), 0.32);
+    await currentConversation;
+    send(previousRequest, 0.852);
+    await previousConversation;
+    assert.equal(read(), '32%');
+    assert.equal(card.querySelector('.ctx-p').textContent, '32%');
+  } finally {
+    bridge.destroy();
+    ctrl.destroy();
+  }
+});
+
 test('Direction A popover rendering: single progress bar, remaining quota labels, weekly-only group, low-quota warn attr, cache hit toggle, subagent row show/hide, and 0 rAF', async () => {
   const env = createPulseMockEnv({ lang: 'zh-CN', percent: '46%', cardOpen: true, speedOpen: true });
   const now = Date.now();
