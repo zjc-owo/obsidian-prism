@@ -582,14 +582,7 @@ box-sizing:border-box !important;background-color:var(--ag-ui-surface-2) !import
 /* Direction A: Codex-style reasoning effort card popover */
 & .ces-eff-card{position:fixed;z-index:60;box-sizing:border-box;width:248px;max-width:calc(100vw - 16px);padding:8px 10px 10px;display:flex;flex-direction:column;gap:8px;border-radius:var(--ag-ui-r-xl);background-color:var(--ag-ui-surface-2);background-image:none;backdrop-filter:none;border:1px solid var(--ag-ui-border);box-shadow:var(--ag-ui-shadow-card);color:var(--ag-ui-fg);font-family:var(--ag-ui-font-sans);font-size:var(--ag-ui-fs-body);transform-origin:30% 100%;animation:ces-card-in 160ms ease-out 1;}
 & .ces-eff-card[hidden]{display:none !important;}
-& .ces-eff-top{display:grid;grid-template-columns:24px minmax(0,1fr) 24px;align-items:center;gap:4px;}
-& .ces-eff-icon-btn{appearance:none;box-sizing:border-box;width:24px;height:24px;padding:0;margin:0;border-radius:7px;border:0;background-color:transparent;background-image:none;box-shadow:none;color:var(--ag-ui-fg-muted);display:grid;place-items:center;cursor:pointer;transition:background-color 120ms ease,color 120ms ease;}
-& .ces-eff-icon-btn:not(:disabled):hover{background-color:var(--ag-ui-hover);color:var(--ag-ui-fg);}
-& .ces-eff-icon-btn[aria-pressed="true"]{color:var(--ag-ui-accent);background-color:color-mix(in srgb,var(--ag-ui-accent) 14%,transparent);}
-& .ces-eff-icon-btn[aria-pressed="true"]:not(:disabled):hover{color:var(--ag-ui-accent);background-color:color-mix(in srgb,var(--ag-ui-accent) 20%,transparent);}
-& .ces-eff-icon-btn:disabled{opacity:.35;cursor:not-allowed;background-color:transparent;}
-& .ces-eff-icon-btn:focus-visible{outline:1.5px solid var(--ag-ui-accent);outline-offset:1px;box-shadow:none;}
-& .ces-eff-icon-btn svg{width:14px;height:14px;display:block;pointer-events:none;}
+& .ces-eff-top{display:flex;justify-content:center;align-items:center;min-width:0;}
 & .ces-eff-title{text-align:center;display:flex;flex-direction:column;align-items:center;gap:0;min-width:0;}
 & .ces-eff-lv{font-size:calc(var(--ag-ui-fs-title) + 1.5px);font-weight:var(--ag-ui-fw-strong);line-height:18px;color:var(--ag-ui-accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
 & .ces-eff-lv[data-fixed="true"]{color:var(--ag-ui-fg-secondary);}

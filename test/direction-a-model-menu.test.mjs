@@ -636,21 +636,15 @@ test('Segmented UI interaction: unsupported slots disabled, switching keeps menu
   assert.equal(card.getAttribute('role'), 'dialog');
   assert.equal(card.getAttribute('aria-label'), '推理强度');
 
-  // Verify Gemini 4 Neon's exact committable tiers in card (low/medium/high/xhigh, no auto/off/fixed)
+  // Verify Gemini 4 Neon's exact committable tiers in card (low/medium/high/xhigh, no auto/off/fixed, no top ⚡/↺ buttons)
   const btns = card.querySelectorAll('.ces-seg-btn');
-  const autoBtn = card.querySelector('[data-ces-part="card-auto"]');
+  assert.equal(card.querySelector('[data-ces-part="card-auto"]'), null);
+  assert.equal(card.querySelector('[data-ces-part="card-reset"]'), null);
   assert.equal(btns.length, 4);
   assert.deepEqual(btns.map((b) => b.textContent), ['低', '中', '高', '超高']);
-  assert.equal(autoBtn.disabled, true);
-  assert.equal(autoBtn.getAttribute('title'), '该模型不支持自动');
   assert.equal(btns[1].getAttribute('data-active'), 'true');
   assert.equal(btns[3].getAttribute('data-target-effort'), 'xhigh');
   assert.equal(card.querySelector('.ces-eff-lv').textContent, '中');
-
-  // Clicking disabled Auto button does NOT commit and keeps card open
-  autoBtn.click();
-  assert.equal(commitCalls.length, 0);
-  assert.ok(env.doc.querySelector('.ces-eff-card'));
 
   // Clicking "超高" commits Gemini 4 Neon (XHigh) immediately, keeps card open, and persists in effortMemory
   btns[3].click();
@@ -677,22 +671,22 @@ test('Segmented UI interaction: unsupported slots disabled, switching keeps menu
   assert.equal(openState, true, 'Switching to Orchestrator must keep menu open');
   assert.equal(panel.querySelector('[data-testid="orchestrator-effort-bar"]'), null, 'Must never mount retired crystal bar');
 
-  // Close menu and open Orchestrator card: planner is Opus 5.5 (auto supported + low/medium/high/max, currently High)
+  // Close menu and open Orchestrator card: planner is Opus 5.5 (auto supported -> ['自动', '低', '中', '高', '极高'], currently High)
   panel.remove();
   obs.rescan();
   trig.click();
   const orchCard = env.doc.querySelector('.ces-eff-card');
   assert.ok(orchCard);
   const orchBtns = orchCard.querySelectorAll('.ces-seg-btn');
-  const orchAutoBtn = orchCard.querySelector('[data-ces-part="card-auto"]');
-  assert.equal(orchAutoBtn.disabled, false, 'Orchestrator Opus planner supports Auto');
+  assert.equal(orchCard.querySelector('[data-ces-part="card-auto"]'), null);
+  assert.equal(orchCard.querySelector('[data-ces-part="card-reset"]'), null);
   assert.equal(orchCard.querySelector('[data-ces-part="card-model-name"]').textContent, 'Orchestrator · Claude Opus 5.5');
-  assert.deepEqual(orchBtns.map((b) => b.textContent), ['低', '中', '高', '极高']);
-  assert.equal(orchBtns[2].getAttribute('data-active'), 'true');
+  assert.deepEqual(orchBtns.map((b) => b.textContent), ['自动', '低', '中', '高', '极高']);
+  assert.equal(orchBtns[3].getAttribute('data-active'), 'true');
   assert.equal(orchCard.querySelector('.ces-eff-lv').textContent, '高');
 
   // Switch Orchestrator planner effort to 极高 -> commits via orchPick.select(OPT.opusMax.value)
-  orchBtns[3].click();
+  orchBtns[4].click();
   assert.deepEqual(orchCalls, [OPT.opusMax.value]);
   assert.ok(env.doc.querySelector('.ces-eff-card'));
   assert.equal(orchCard.querySelector('.ces-eff-lv').textContent, '极高');
@@ -713,13 +707,13 @@ test('Segmented UI interaction: unsupported slots disabled, switching keeps menu
   assert.ok(reopenedCard, 'Switching normal model row must reopen Effort Card');
   assert.equal(reopenedCard.querySelector('.ces-eff-lv').textContent, '超高');
 
-  // Live language switch zh-CN -> en updates card title, level, segment buttons, auto tooltip, and menu heading
+  // Live language switch zh-CN -> en updates card title, level, segment buttons, and menu heading
   env.html.setAttribute('data-ag-cs-lang', 'en');
   obs2.rescan();
   assert.equal(reopenedCard.getAttribute('aria-label'), 'Reasoning effort');
   assert.equal(reopenedCard.querySelector('.ces-eff-lv').textContent, 'Extra high');
   assert.deepEqual(reopenedCard.querySelectorAll('.ces-seg-btn').map((b) => b.textContent), ['Low', 'Medium', 'High', 'Extra high']);
-  assert.equal(reopenedCard.querySelector('[data-ces-part="card-auto"]').getAttribute('title'), 'Auto is not supported by this model');
+  assert.equal(reopenedCard.querySelector('[data-ces-part="card-auto"]'), null);
   reopenedCard.querySelector('.ces-eff-model-link').click();
   obs2.rescan();
   assert.equal(panel.querySelector('.ces-menu-heading').textContent, 'Select model');
@@ -3153,11 +3147,11 @@ test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, use
     const getBtns = () => [...card.querySelectorAll('.ces-seg-btn')];
     const lvEl = card.querySelector('.ces-eff-lv');
 
-    // 1) Initial mount: direct position at slot 2 (high of [low,medium,high,max]), no sweep, idle 0 rAF
+    // 1) Initial mount: direct position at slot 3 (high of [auto,low,medium,high,max]), no sweep, idle 0 rAF
     const btns = getBtns();
     const openSweeping = thumb.classList.contains('is-sweeping');
     const openThumbLeft = thumb.getBoundingClientRect().left;
-    const openBtn2Left = btns[2].getBoundingClientRect().left;
+    const openBtn3Left = btns[3].getBoundingClientRect().left;
     const openRole = group.getAttribute('role');
     const openBtnRoles = btns.map((b) => b.getAttribute('role'));
 
@@ -3177,7 +3171,7 @@ test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, use
         resolve({ timedOut: false, animationName: ev.animationName, pseudoElement: ev.pseudoElement });
       }, { once: true });
     });
-    btns[3].click(); // switch to Max (index 3)
+    btns[4].click(); // switch to Max (index 4)
     const afterClickSweeping = thumb.classList.contains('is-sweeping');
     const sweepAfterCs = getComputedStyle(thumb, '::after');
     const sweepAnimMeta = {
@@ -3192,7 +3186,7 @@ test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, use
     // 3b) M1: Mid-sweep external host sync must clear sweep immediately (does NOT ride to new slot)
     selectedModel = OPT.opusMed;
     obs.rescan();
-    btns[3].click(); // start 700ms sweep on Max
+    btns[4].click(); // start 700ms sweep on Max
     const m1ExtStarted = thumb.classList.contains('is-sweeping');
     await new Promise((r) => setTimeout(r, 80));
     selectedModel = OPT.opusLow;
@@ -3205,7 +3199,7 @@ test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, use
 
     // 3c) M1: Hiding card mid-sweep without unmounting triggers animationcancel and clears sweep; unhiding does NOT replay
     await new Promise((r) => setTimeout(r, 40));
-    btns[3].click();
+    btns[4].click();
     const m1HideStarted = thumb.classList.contains('is-sweeping');
     const expectedHideAnim = thumb.getAttribute('data-ces-sweep') === 'b' ? 'ces-seg-sweep-b' : 'ces-seg-sweep';
     await new Promise((r) => setTimeout(r, 80));
@@ -3241,17 +3235,17 @@ test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, use
       sweeping: thumb.classList.contains('is-sweeping'),
       animName: getComputedStyle(thumb, '::after').animationName,
     };
-    getBtns()[1].click(); // Orchestrator Opus -> Medium
+    getBtns()[2].click(); // Orchestrator Opus -> Medium (index 2 of [auto,low,medium,high,max])
     const m1FreshClickSweeping = thumb.classList.contains('is-sweeping');
     selectedModel = OPT.opusMed;
     obs.rescan();
 
-    // 4) Measure thumb position & --lv & boxShadow across all 4 Opus track tiers (dark & light)
+    // 4) Measure thumb position & --lv & boxShadow across all 5 Opus track tiers (auto/low/medium/high/max, dark & light)
     const snapStyle = document.createElement('style');
     snapStyle.textContent = '.ces-seg-thumb{transition:none !important;}';
     document.head.appendChild(snapStyle);
-    const tierIds = ['low', 'medium', 'high', 'max'];
-    const tierOpts = [OPT.opusLow, OPT.opusMed, OPT.opusHigh, OPT.opusMax];
+    const tierIds = ['auto', 'low', 'medium', 'high', 'max'];
+    const tierOpts = [OPT.opusAuto, OPT.opusLow, OPT.opusMed, OPT.opusHigh, OPT.opusMax];
     const measureSlots = (theme, camp) => {
       html.setAttribute('data-ag-cs-theme', theme);
       html.setAttribute('data-ag-cs-model-camp', camp);
@@ -3358,7 +3352,7 @@ test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, use
 
     return {
       openSweeping,
-      openLeftDiff: Math.abs(openThumbLeft - openBtn2Left),
+      openLeftDiff: Math.abs(openThumbLeft - openBtn3Left),
       openRole,
       openBtnRoles,
       idleRafCount,
@@ -3401,11 +3395,11 @@ test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, use
           const { thumb, btns } = window.__testCtx;
           const beforeCs = getComputedStyle(thumb);
           const transitionDuration = beforeCs.transitionDuration;
-          btns[2].click();
+          btns[3].click();
           const sweepingAfterClick = thumb.classList.contains('is-sweeping');
           const afterAnim = getComputedStyle(thumb, '::after').animationName;
           const staticGlowShadow = getComputedStyle(thumb).boxShadow;
-          const leftDiff = Math.abs(thumb.getBoundingClientRect().left - btns[2].getBoundingClientRect().left);
+          const leftDiff = Math.abs(thumb.getBoundingClientRect().left - btns[3].getBoundingClientRect().left);
           return { transitionDuration, sweepingAfterClick, afterAnim, staticGlowShadow, leftDiff };
         })()`,
         returnByValue: true,
@@ -3419,7 +3413,7 @@ test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, use
   assert.equal(res.openSweeping, false, 'Opening card must NOT trigger sweep');
   assert.ok(res.openLeftDiff <= 1, `Opening card must place thumb directly at active tier on frame 1 (diff=${res.openLeftDiff}px)`);
   assert.equal(res.openRole, 'radiogroup');
-  assert.deepEqual(res.openBtnRoles, ['radio', 'radio', 'radio', 'radio']);
+  assert.deepEqual(res.openBtnRoles, ['radio', 'radio', 'radio', 'radio', 'radio']);
   assert.equal(res.idleRafCount, 0, 'Idle Effort Card must schedule 0 rAF calls');
 
   // 2) External sync & user-initiated one-shot sweep
@@ -3449,13 +3443,13 @@ test('Chromium E2E: sliding glow thumb across 5 slots, --lv dark/light glow, use
   assert.equal(res.m1.afterOrch.animName, 'none', 'M1: Orchestrator switch mid-sweep must clear sweep animation');
   assert.equal(res.m1.freshClickSweeping, true, 'M1: subsequent user click must still trigger a fresh sweep');
 
-  // 3) All 4 Opus track tier positions, --lv = idx/(n-1), and monotonic dark/light glow alphas
-  const expectedLvs = [0, 0.33, 0.67, 1];
+  // 3) All 5 Opus track tier positions (auto/low/medium/high/max), --lv = idx/(n-1), and monotonic dark/light glow alphas
+  const expectedLvs = [0, 0.25, 0.5, 0.75, 1];
   const extractLayerAlphas = (shadowStr) => {
     const matches = [...String(shadowStr).matchAll(/\/\s*([\d.]+)\)/g)].map((m) => Number(m[1]));
     return matches;
   };
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     const ds = res.darkSlots[i];
     const ls = res.lightSlots[i];
     assert.ok(ds.leftDiff <= 1, `Dark thumb left must match button ${ds.id} within 1px (got ${ds.leftDiff})`);

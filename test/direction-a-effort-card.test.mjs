@@ -596,7 +596,7 @@ test('Trigger click/Enter/Space opens Effort Card; missing Fiber or commit fn fa
   obs3.stop();
 });
 
-test('Effort Card segments match model committable tiers, drag-release commits once, Auto toggle remembers manual tier, Reset uses host default, and fixed/off/Orchestrator states render faithfully', () => {
+test('Effort Card has no top icon buttons, places Auto as first segment when supported (--lv 0, no auto hint), drag-release commits once, and fixed/off/Orchestrator states render faithfully', () => {
   const fx = buildCardFixture({ initialModel: 'opusHigh' });
   const obs = upstreamClient.installAntigravityObserver({
     document: fx.env.doc,
@@ -604,158 +604,139 @@ test('Effort Card segments match model committable tiers, drag-release commits o
     MutationObserver: fx.env.win.MutationObserver,
   });
 
-  // 1) Opus 5.5: supports auto + [low, medium, high, max] (4 segments, no auto/off/fixed in track)
+  // 1) Opus 5.5: supports auto -> [auto, low, medium, high, max] (5 segments, auto first); ZERO top ⚡/↺ buttons
   fx.trig.click();
   const card = fx.env.doc.querySelector('.ces-eff-card');
-  const autoBtn = card.querySelector('[data-ces-part="card-auto"]');
-  const resetBtn = card.querySelector('[data-ces-part="card-reset"]');
   const lvEl = card.querySelector('.ces-eff-lv');
   const hintEl = card.querySelector('.ces-eff-hint');
   const track = card.querySelector('.ces-seg-group');
   const thumb = card.querySelector('.ces-seg-thumb');
 
-  assert.deepEqual(card.querySelectorAll('.ces-seg-btn').map((b) => b.textContent), ['低', '中', '高', '极高']);
+  assert.equal(card.querySelector('[data-ces-part="card-auto"]'), null, 'Top-row ⚡ Auto button must be removed');
+  assert.equal(card.querySelector('[data-ces-part="card-reset"]'), null, 'Top-row ↺ Reset button must be removed');
+  assert.equal(card.querySelector('.ces-eff-icon-btn'), null, 'Card must contain zero top icon buttons');
+  assert.deepEqual(card.querySelectorAll('.ces-seg-btn').map((b) => b.textContent), ['自动', '低', '中', '高', '极高']);
+  assert.equal(card.querySelectorAll('.ces-seg-btn')[0].getAttribute('data-ces-tier'), 'auto');
   assert.equal(lvEl.textContent, '高');
-  assert.equal(autoBtn.disabled, false);
-  assert.equal(autoBtn.getAttribute('aria-pressed'), 'false');
-  assert.equal(resetBtn.disabled, true, 'Already at host default (high) -> reset button must be disabled');
-  assert.equal(hintEl.hidden, true, 'Hint row must be hidden when not needed');
+  assert.equal(track.style.getPropertyValue('--ces-seg-i'), '3');
+  assert.equal(hintEl.hidden, true, 'Hint row must be hidden for tunable models');
   assert.equal(thumb.classList.contains('is-sweeping'), false, 'Opening card must not sweep');
+  // Focusable tab stops: only model link + active segment button (no dead buttons)
+  const tabStops = card.querySelectorAll('button').filter((b) => !b.disabled && b.getAttribute('tabindex') !== '-1');
+  assert.equal(tabStops.length, 2);
+  assert.equal(tabStops[0].classList.contains('ces-eff-model-link'), true);
+  assert.equal(tabStops[1].getAttribute('data-ces-tier'), 'high');
 
-  // 2) Drag across track: 0 commits during pointermove, 1 commit on pointerup, card stays open, sweeps once
+  // 2) Drag across track from High (idx 3) to Low (idx 1): 0 commits during pointermove, 1 commit on pointerup, card stays open, sweeps once
   track._rect = { left: 10, top: 20, right: 238, bottom: 50, width: 228, height: 30 };
   fx.state.commits.length = 0;
-  track.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 1, clientX: 150, bubbles: true });
-  track.dispatchEvent({ type: 'pointermove', pointerId: 1, clientX: 90, bubbles: true });
-  track.dispatchEvent({ type: 'pointermove', pointerId: 1, clientX: 35, bubbles: true });
+  track.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 1, clientX: 165, bubbles: true });
+  track.dispatchEvent({ type: 'pointermove', pointerId: 1, clientX: 120, bubbles: true });
+  track.dispatchEvent({ type: 'pointermove', pointerId: 1, clientX: 78, bubbles: true });
   assert.equal(fx.state.commits.length, 0, 'Drag pointermove must perform 0 commits');
   assert.equal(track.classList.contains('is-dragging'), true);
   assert.equal(lvEl.textContent, '低', 'Drag preview must live-update title');
-  track.dispatchEvent({ type: 'pointerup', pointerId: 1, clientX: 35, bubbles: true });
+  track.dispatchEvent({ type: 'pointerup', pointerId: 1, clientX: 78, bubbles: true });
   assert.equal(track.classList.contains('is-dragging'), false);
   assert.equal(fx.state.commits.length, 1, 'Drag release must commit exactly once');
   assert.equal(fx.state.commits[0].label, 'Claude Opus 5.5 (Low)');
   assert.equal(thumb.classList.contains('is-sweeping'), true, 'Drag release tier change must sweep');
   assert.ok(fx.env.doc.querySelector('.ces-eff-card'), 'Drag release must keep card open');
-  assert.equal(resetBtn.disabled, false, 'Moved away from host default -> reset button must enable');
 
-  // 3) Reset button restores host default (High) in 1 commit and disables itself again
+  // 3) Clicking "自动" segment commits Auto as a normal tier: thumb visible at index 0 with --lv 0, track NOT dimmed, NO hint line
   fx.state.commits.length = 0;
-  resetBtn.click();
-  assert.equal(fx.state.commits.length, 1);
-  assert.equal(fx.state.commits[0].label, 'Claude Opus 5.5 (High)');
-  assert.equal(resetBtn.disabled, true, 'After reset to default, reset button must disable');
-
-  // 4) Auto button enters auto (remembers previous manual tier = low), hides thumb, shows hint; second click restores remembered manual tier
-  card.querySelectorAll('.ces-seg-btn')[0].click(); // switch to low
-  assert.equal(fx.state.selectedModel.label, 'Claude Opus 5.5 (Low)');
-  fx.state.commits.length = 0;
-  autoBtn.click();
+  card.querySelectorAll('.ces-seg-btn')[0].click();
   assert.equal(fx.state.commits.length, 1);
   assert.equal(fx.state.commits[0].label, 'Claude Opus 5.5 (Auto)');
-  assert.equal(autoBtn.getAttribute('aria-pressed'), 'true');
   assert.equal(lvEl.textContent, '自动');
-  assert.equal(thumb.hidden, true, 'Auto state must hide thumb');
-  assert.equal(hintEl.hidden, false);
-  assert.equal(hintEl.textContent, '由模型自己决定，点滑轨可改成手动');
+  assert.equal(thumb.hidden, false, 'Auto segment must display thumb normally');
+  assert.equal(track.style.getPropertyValue('--ces-seg-i'), '0');
+  assert.equal(track.style.getPropertyValue('--lv'), '0', 'Auto segment glow --lv must be 0 (same dim glow as lowest tier)');
+  assert.equal(track.getAttribute('aria-disabled'), 'false', 'Auto state must not dim or disable track');
+  assert.equal(card.querySelectorAll('.ces-seg-btn')[0].getAttribute('aria-checked'), 'true');
+  assert.equal(card.querySelectorAll('.ces-seg-btn')[0].getAttribute('data-active'), 'true');
+  assert.equal(hintEl.hidden, true, 'Auto state must NOT show hint line');
+  assert.equal(hintEl.textContent, '');
+  const savedAfterAuto = JSON.parse(fx.env.storage.get('ag.prism.effortMemory.v1'));
+  assert.equal(savedAfterAuto.models['Claude Opus 5.5'], 'auto');
 
-  // Click ⚡ again -> returns to remembered manual tier ('low')
+  // Switching directly from Auto to Max (idx 4) commits once and updates thumb/glow normally
   fx.state.commits.length = 0;
-  autoBtn.click();
+  card.querySelectorAll('.ces-seg-btn')[4].click();
   assert.equal(fx.state.commits.length, 1);
-  assert.equal(fx.state.commits[0].label, 'Claude Opus 5.5 (Low)', 'Exiting Auto must return to remembered manual tier');
-  assert.equal(autoBtn.getAttribute('aria-pressed'), 'false');
+  assert.equal(fx.state.commits[0].label, 'Claude Opus 5.5 (Max)');
+  assert.equal(lvEl.textContent, '极高');
+  assert.equal(track.style.getPropertyValue('--ces-seg-i'), '4');
+  assert.equal(track.style.getPropertyValue('--lv'), '1');
   assert.equal(thumb.hidden, false);
   assert.equal(hintEl.hidden, true);
 
-  // Enter Auto again, then click segment on track -> exits Auto and selects clicked tier ('max')
-  autoBtn.click();
-  assert.equal(fx.state.selectedModel.label, 'Claude Opus 5.5 (Auto)');
-  fx.state.commits.length = 0;
-  card.querySelectorAll('.ces-seg-btn')[3].click();
-  assert.equal(fx.state.commits.length, 1);
-  assert.equal(fx.state.commits[0].label, 'Claude Opus 5.5 (Max)');
-  assert.equal(autoBtn.getAttribute('aria-pressed'), 'false');
-  assert.equal(thumb.hidden, false);
-
-  // Enter Auto on fresh observer with NO remembered manual tier -> exiting Auto falls back to host default ('high')
-  obs.stop();
-  fx.state.selectedModel = fx.OPT.opusAuto;
-  const obsFresh = upstreamClient.installAntigravityObserver({
-    document: fx.env.doc,
-    window: fx.env.win,
-    MutationObserver: fx.env.win.MutationObserver,
-  });
-  fx.trig.click();
-  const cFresh = fx.env.doc.querySelector('.ces-eff-card');
-  fx.state.commits.length = 0;
-  cFresh.querySelector('[data-ces-part="card-auto"]').click();
-  assert.equal(fx.state.commits.length, 1);
-  assert.equal(fx.state.commits[0].label, 'Claude Opus 5.5 (High)', 'Exiting Auto with no remembered tier must fall back to host default');
-
-  // 5) Model with 5 committable tiers (minimal/low/medium/high/xhigh, plus off excluded from track) & no auto
+  // 4) Model with 5 committable tiers (minimal/low/medium/high/xhigh, plus off excluded) & NO auto -> no "自动" segment, lowest tier also has --lv 0
   fx.state.selectedModel = fx.OPT.neonMin;
-  obsFresh.rescan();
-  assert.deepEqual(cFresh.querySelectorAll('.ces-seg-btn').map((b) => b.textContent), ['最低', '低', '中', '高', '超高']);
-  assert.equal(cFresh.querySelector('.ces-eff-lv').textContent, '最低');
-  assert.equal(cFresh.querySelector('[data-ces-part="card-auto"]').disabled, true);
-  assert.equal(cFresh.querySelector('[data-ces-part="card-reset"]').disabled, false); // default is high
+  obs.rescan();
+  assert.deepEqual(card.querySelectorAll('.ces-seg-btn').map((b) => b.textContent), ['最低', '低', '中', '高', '超高']);
+  assert.equal(card.querySelector('[data-ces-tier="auto"]'), null, 'Unsupported Auto must NOT appear on track');
+  assert.equal(lvEl.textContent, '最低');
+  assert.equal(track.style.getPropertyValue('--lv'), '0', 'Lowest tier glow --lv must match Auto (0)');
+  assert.equal(hintEl.hidden, true);
 
-  // Out-of-track active tier (Off) shows "关闭" and hides thumb
+  // Out-of-track active tier (Off) shows "关闭", hides thumb, and keeps hint hidden
   fx.state.selectedModel = fx.OPT.neonOff;
-  obsFresh.rescan();
-  assert.equal(cFresh.querySelector('.ces-eff-lv').textContent, '关闭');
-  assert.equal(cFresh.querySelector('.ces-seg-thumb').hidden, true);
-  assert.equal(cFresh.querySelector('.ces-eff-hint').hidden, true);
+  obs.rescan();
+  assert.equal(lvEl.textContent, '关闭');
+  assert.equal(thumb.hidden, true);
+  assert.equal(hintEl.hidden, true);
 
-  // Model with no host default disables reset button
-  fx.state.selectedModel = fx.OPT.noDefLow;
-  obsFresh.rescan();
-  assert.equal(cFresh.querySelector('[data-ces-part="card-reset"]').disabled, true, 'Missing host default must disable reset button');
-
-  // 6) Fixed-only model shows 1 disabled "固定" segment + fixed hint; single-manual-tier (GPT-OSS 120B (Medium)) shows real tier ("中") selected
+  // 5) Fixed-only model shows 1 disabled "固定" segment + fixed hint; single-manual-tier (GPT-OSS 120B (Medium)) shows real tier ("中") selected with NO hint
   fx.state.selectedModel = fx.OPT.fixedOnly;
-  obsFresh.rescan();
-  const fBtns = cFresh.querySelectorAll('.ces-seg-btn');
+  obs.rescan();
+  const fBtns = card.querySelectorAll('.ces-seg-btn');
   assert.equal(fBtns.length, 1);
   assert.equal(fBtns[0].textContent, '固定');
   assert.equal(fBtns[0].disabled, true);
-  assert.equal(cFresh.querySelector('.ces-eff-lv').textContent, '固定');
-  assert.equal(cFresh.querySelector('.ces-eff-lv').getAttribute('data-fixed'), 'true');
-  assert.equal(cFresh.querySelector('.ces-eff-hint').textContent, '这个模型的强度是固定的');
-  assert.equal(cFresh.querySelector('.ces-seg-thumb').hidden, true);
+  assert.equal(lvEl.textContent, '固定');
+  assert.equal(lvEl.getAttribute('data-fixed'), 'true');
+  assert.equal(hintEl.hidden, false, 'Fixed-only model must show fixed hint');
+  assert.equal(hintEl.textContent, '这个模型的强度是固定的');
+  assert.equal(thumb.hidden, true);
 
   fx.state.selectedModel = fx.OPT.gptSingle;
-  obsFresh.rescan();
-  const sBtns = cFresh.querySelectorAll('.ces-seg-btn');
+  obs.rescan();
+  const sBtns = card.querySelectorAll('.ces-seg-btn');
   assert.equal(sBtns.length, 1);
   assert.equal(sBtns[0].textContent, '中');
   assert.equal(sBtns[0].disabled, false);
   assert.equal(sBtns[0].getAttribute('aria-checked'), 'true');
   assert.equal(sBtns[0].getAttribute('data-active'), 'true');
-  assert.equal(cFresh.querySelector('.ces-eff-lv').textContent, '中');
-  assert.equal(cFresh.querySelector('.ces-eff-lv').hasAttribute('data-fixed'), false);
-  assert.equal(cFresh.querySelector('.ces-eff-hint').hidden, true);
-  assert.equal(cFresh.querySelector('.ces-seg-thumb').hidden, false);
+  assert.equal(lvEl.textContent, '中');
+  assert.equal(lvEl.hasAttribute('data-fixed'), false);
+  assert.equal(hintEl.hidden, true);
+  assert.equal(thumb.hidden, false);
 
-  // 7) Orchestrator card (tunable -> shows "Orchestrator · Claude Opus 5.5" & uses orchPick.select; non-tunable -> disabled)
+  // 6) Orchestrator card (tunable planner Opus 5.5 supports auto -> ['自动', '低', '中', '高', '极高']; non-tunable Gemini Auto -> disabled, no hint)
   fx.state.selectedModel = fx.OPT.orch;
   fx.state.orchPickModel = fx.OPT.opusMed.value;
-  obsFresh.rescan();
-  assert.equal(cFresh.querySelector('[data-ces-part="card-model-name"]').textContent, 'Orchestrator · Claude Opus 5.5');
-  assert.deepEqual(cFresh.querySelectorAll('.ces-seg-btn').map((b) => b.textContent), ['低', '中', '高', '极高']);
-  assert.equal(cFresh.querySelector('[data-ces-part="card-reset"]').disabled, false, 'Orchestrator default is High (orchDef)');
+  obs.rescan();
+  assert.equal(card.querySelector('[data-ces-part="card-model-name"]').textContent, 'Orchestrator · Claude Opus 5.5');
+  assert.deepEqual(card.querySelectorAll('.ces-seg-btn').map((b) => b.textContent), ['自动', '低', '中', '高', '极高']);
   fx.state.orchCommits.length = 0;
-  cFresh.querySelector('[data-ces-part="card-reset"]').click();
-  assert.deepEqual(fx.state.orchCommits, [0], 'Resetting Orchestrator to orchDef invokes orchPick.select(0)');
+  card.querySelectorAll('.ces-seg-btn')[0].click(); // Auto
+  assert.deepEqual(fx.state.orchCommits, [fx.OPT.opusAuto.value], 'Clicking Auto on Orchestrator commits Auto planner');
+  assert.equal(lvEl.textContent, '自动');
+  assert.equal(track.style.getPropertyValue('--lv'), '0');
+  assert.equal(hintEl.hidden, true);
+  fx.state.orchCommits.length = 0;
+  card.querySelectorAll('.ces-seg-btn')[3].click(); // High (orchDef) -> select(0)
+  assert.deepEqual(fx.state.orchCommits, [0], 'Selecting Orchestrator orchDef invokes orchPick.select(0)');
 
-  // Non-tunable Orchestrator planner (Gemini Auto) disables group
+  // Non-tunable Orchestrator planner (Gemini Auto) disables group with no fixed hint
   fx.state.orchPickModel = fx.OPT.orchAutoSingle.value;
-  obsFresh.rescan();
-  assert.equal(cFresh.querySelector('[data-ces-part="card-model-name"]').textContent, 'Orchestrator · Gemini Auto');
-  assert.equal(cFresh.querySelector('.ces-seg-group').getAttribute('aria-disabled'), 'true');
-  assert.equal(cFresh.querySelectorAll('.ces-seg-btn')[0].disabled, true);
-  obsFresh.stop();
+  obs.rescan();
+  assert.equal(card.querySelector('[data-ces-part="card-model-name"]').textContent, 'Orchestrator · Gemini Auto');
+  assert.equal(track.getAttribute('aria-disabled'), 'true');
+  assert.equal(card.querySelectorAll('.ces-seg-btn')[0].disabled, true);
+  assert.equal(hintEl.hidden, true, 'Auto-only non-tunable Orchestrator must not show fixed hint');
+  obs.stop();
 });
 
 test('Model link opens host menu (setIsOpen & bypass click fallback), menu has heading + no segmented section, carry-over reopens card while fail-open does not, and blur/outside/conversation switch close card', () => {
@@ -958,17 +939,19 @@ test('Chromium E2E: Effort Card dark/light computed styles, pointer drag-release
     const card = document.querySelector('.ces-eff-card');
     const lv = card.querySelector('.ces-eff-lv');
     const modelLink = card.querySelector('.ces-eff-model-link');
-    const autoBtn = card.querySelector('[data-ces-part="card-auto"]');
+    const hasAutoBtn = Boolean(card.querySelector('[data-ces-part="card-auto"]'));
+    const hasResetBtn = Boolean(card.querySelector('[data-ces-part="card-reset"]'));
+    const hasIconBtn = Boolean(card.querySelector('.ces-eff-icon-btn'));
     const track = card.querySelector('.ces-seg-group');
     const thumb = card.querySelector('.ces-seg-thumb');
     const segBtn = card.querySelector('.ces-seg-btn');
+    const segLabels = [...card.querySelectorAll('.ces-seg-btn')].map((b) => b.textContent);
 
     const readThemeStyles = (theme) => {
       html.setAttribute('data-ag-cs-theme', theme);
       const csCard = getComputedStyle(card);
       const csLv = getComputedStyle(lv);
       const csLink = getComputedStyle(modelLink);
-      const csIcon = getComputedStyle(autoBtn);
       const csSeg = getComputedStyle(segBtn);
       const csThumb = getComputedStyle(thumb);
       const cRect = card.getBoundingClientRect();
@@ -985,9 +968,6 @@ test('Chromium E2E: Effort Card dark/light computed styles, pointer drag-release
         lvFontWeight: csLv.fontWeight,
         lvColor: csLv.color,
         linkFontSize: csLink.fontSize,
-        iconW: Math.round(parseFloat(csIcon.width)),
-        iconH: Math.round(parseFloat(csIcon.height)),
-        iconRadius: csIcon.borderTopLeftRadius,
         segHeight: Math.round(parseFloat(csSeg.height)),
         segFontSize: csSeg.fontSize,
         thumbBg: csThumb.backgroundColor,
@@ -1002,11 +982,11 @@ test('Chromium E2E: Effort Card dark/light computed styles, pointer drag-release
     await new Promise((r) => setTimeout(r, 100));
     const idleRafCount = rafCalls;
 
-    // Real pointer drag from high (index 2) to low (index 0) -> 0 commits during move, 1 commit on pointerup
+    // Real pointer drag from high (index 3 of 5) to auto (index 0) -> 0 commits during move, 1 commit on pointerup, --lv 0
     const tr = track.getBoundingClientRect();
-    const startX = tr.left + tr.width * 0.65;
+    const startX = tr.left + tr.width * 0.70;
     const midX = tr.left + tr.width * 0.35;
-    const endX = tr.left + tr.width * 0.12;
+    const endX = tr.left + tr.width * 0.08;
     commits.length = 0;
     track.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: startX, clientY: tr.top + 14 }));
     track.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 1, clientX: midX, clientY: tr.top + 14 }));
@@ -1015,6 +995,8 @@ test('Chromium E2E: Effort Card dark/light computed styles, pointer drag-release
     track.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1, clientX: endX, clientY: tr.top + 14 }));
     const commitsAfterDragUp = commits.slice();
     const lvAfterDrag = lv.textContent;
+    const autoLvVar = track.style.getPropertyValue('--lv');
+    const autoHintHidden = card.querySelector('.ces-eff-hint').hidden;
 
     // Outside click (pointerdown + mousedown + click sequence) closes card & restores focus to trigger
     outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
@@ -1036,10 +1018,16 @@ test('Chromium E2E: Effort Card dark/light computed styles, pointer drag-release
     return {
       dark,
       light,
+      hasAutoBtn,
+      hasResetBtn,
+      hasIconBtn,
+      segLabels,
       idleRafCount,
       commitsMidDrag,
       commitsAfterDragUp,
       lvAfterDrag,
+      autoLvVar,
+      autoHintHidden,
       closedByOutside,
       focusAfterOutside,
       closedByEsc,
@@ -1060,7 +1048,7 @@ test('Chromium E2E: Effort Card dark/light computed styles, pointer drag-release
           const btns = card.querySelectorAll('.ces-seg-btn');
           const cardAnim = getComputedStyle(card).animationName;
           const thumbTrans = getComputedStyle(thumb).transitionDuration;
-          btns[3].click();
+          btns[4].click();
           const sweeping = thumb.classList.contains('is-sweeping');
           const shadow = getComputedStyle(thumb).boxShadow;
           return { cardAnim, thumbTrans, sweeping, shadow };
@@ -1073,6 +1061,10 @@ test('Chromium E2E: Effort Card dark/light computed styles, pointer drag-release
   });
 
   // Dark & light geometry + token checks
+  assert.equal(res.hasAutoBtn, false, 'Effort Card must not render ⚡ button');
+  assert.equal(res.hasResetBtn, false, 'Effort Card must not render ↺ button');
+  assert.equal(res.hasIconBtn, false, 'Effort Card must not render icon buttons');
+  assert.deepEqual(res.segLabels, ['自动', '低', '中', '高', '极高']);
   assert.equal(res.dark.width, 248);
   assert.equal(res.dark.radius, '16px');
   assert.deepEqual(toRgb(res.dark.bg), [28, 28, 33], 'Dark card bg must use --ag-ui-surface-2 (#1C1C21)');
@@ -1087,9 +1079,6 @@ test('Chromium E2E: Effort Card dark/light computed styles, pointer drag-release
   assert.deepEqual(toRgb(res.dark.lvColor), [224, 138, 95], 'Level title must use Claude dark --ag-ui-accent (#E08A5F)');
   assert.deepEqual(toRgb(res.light.lvColor), [194, 96, 58], 'Level title must use Claude light --ag-ui-accent (#C2603A)');
   assert.equal(res.dark.linkFontSize, '12px');
-  assert.equal(res.dark.iconW, 24);
-  assert.equal(res.dark.iconH, 24);
-  assert.equal(res.dark.iconRadius, '7px');
   assert.equal(res.dark.segHeight, 26);
   assert.equal(res.dark.segFontSize, '12px');
   assert.equal(res.dark.animName, 'ces-card-in');
@@ -1100,8 +1089,10 @@ test('Chromium E2E: Effort Card dark/light computed styles, pointer drag-release
   assert.equal(res.idleRafCount, 0, 'Effort Card must schedule 0 idle rAF calls');
   assert.equal(res.commitsMidDrag, 0, 'Pointer drag move must emit 0 commits');
   assert.equal(res.commitsAfterDragUp.length, 1, 'Pointer drag release must commit once');
-  assert.equal(res.commitsAfterDragUp[0].label, 'Claude Opus 5.5 (Low)');
-  assert.equal(res.lvAfterDrag, '低');
+  assert.equal(res.commitsAfterDragUp[0].label, 'Claude Opus 5.5 (Auto)');
+  assert.equal(res.lvAfterDrag, '自动');
+  assert.equal(res.autoLvVar, '0');
+  assert.equal(res.autoHintHidden, true);
   assert.equal(res.closedByOutside, true);
   assert.equal(res.focusAfterOutside, true, 'Outside click close must restore focus to trigger');
   assert.equal(res.closedByEsc, true);
@@ -1312,40 +1303,28 @@ test('B3: runtime commit failure/throw (tier, Orchestrator, Auto, Reset) and Fib
     MutationObserver: fx.env.win.MutationObserver,
   });
 
-  // Legitimate no-op: clicking already-active High tier must NOT close card or call setIsOpen
+  // Legitimate no-op: clicking already-active High tier (index 3 of [auto,low,medium,high,max]) must NOT close card or call setIsOpen
   fx.trig.click();
   let card = fx.env.doc.querySelector('.ces-eff-card');
   assert.ok(card);
   shouldThrowCommit = true;
-  card.querySelectorAll('.ces-seg-btn')[2].click(); // already High
+  card.querySelectorAll('.ces-seg-btn')[3].click(); // already High
   assert.ok(fx.env.doc.querySelector('.ces-eff-card'), 'Clicking current tier is a legitimate no-op and must keep card open');
   assert.deepEqual(fx.state.setIsOpenCalls, [], 'Legitimate no-op must not trigger fallback');
 
   // Normal tier commit failure -> closes card & opens host menu once
-  card.querySelectorAll('.ces-seg-btn')[0].click(); // Low -> throws
+  card.querySelectorAll('.ces-seg-btn')[1].click(); // Low -> throws
   assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null, 'Normal tier commit failure must close card');
   assert.deepEqual(fx.state.setIsOpenCalls, [true]);
   assert.equal(fx.state.isOpen, true);
   fx.setMenuOpen(false);
   fx.state.setIsOpenCalls.length = 0;
 
-  // Auto button commit failure -> closes card & opens host menu once
+  // Auto segment commit failure -> closes card & opens host menu once
   fx.trig.click();
   card = fx.env.doc.querySelector('.ces-eff-card');
-  card.querySelector('[data-ces-part="card-auto"]').click();
+  card.querySelectorAll('.ces-seg-btn')[0].click(); // Auto -> throws
   assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null, 'Auto commit failure must close card');
-  assert.deepEqual(fx.state.setIsOpenCalls, [true]);
-  fx.setMenuOpen(false);
-  fx.state.setIsOpenCalls.length = 0;
-
-  // Reset button commit failure -> closes card & opens host menu once
-  shouldThrowCommit = false;
-  fx.state.selectedModel = fx.OPT.opusLow;
-  fx.trig.click();
-  card = fx.env.doc.querySelector('.ces-eff-card');
-  shouldThrowCommit = true;
-  card.querySelector('[data-ces-part="card-reset"]').click();
-  assert.equal(fx.env.doc.querySelector('.ces-eff-card'), null, 'Reset commit failure must close card');
   assert.deepEqual(fx.state.setIsOpenCalls, [true]);
   fx.setMenuOpen(false);
   fx.state.setIsOpenCalls.length = 0;
@@ -1804,13 +1783,14 @@ test('M2 Chromium E2E: real CDP Input.dispatchMouseEvent tap (1 commit), frame-1
         };
       })()`);
 
-      // 2) Real CDP simple tap on segment 0 ("低") -> commits STRICTLY ONCE
+      // 2) Real CDP simple tap on segment 0 ("自动") -> commits STRICTLY ONCE
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: geom.b0.x, y: geom.b0.y, button: 'left', clickCount: 1 });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: geom.b0.x, y: geom.b0.y, button: 'left', clickCount: 1 });
       const afterTap = await ev(`({
         commits: window.__m2.commits.slice(),
         selected: window.__m2.getSelected(),
         lv: document.querySelector('.ces-eff-card .ces-eff-lv')?.textContent,
+        lvVar: document.querySelector('.ces-eff-card .ces-seg-group')?.style.getPropertyValue('--lv'),
         cardOpen: Boolean(document.querySelector('.ces-eff-card')),
       })`);
 
@@ -1864,8 +1844,9 @@ test('M2 Chromium E2E: real CDP Input.dispatchMouseEvent tap (1 commit), frame-1
 
   // Tap commits strictly once
   assert.equal(res.afterTap.commits.length, 1, 'Real CDP tap must commit strictly once');
-  assert.equal(res.afterTap.selected, 'Claude Opus 5.5 (Low)');
-  assert.equal(res.afterTap.lv, '低');
+  assert.equal(res.afterTap.selected, 'Claude Opus 5.5 (Auto)');
+  assert.equal(res.afterTap.lv, '自动');
+  assert.equal(res.afterTap.lvVar, '0');
   assert.equal(res.afterTap.cardOpen, true);
 
   // Frame-1 out-of-bounds drag commits strictly once on release and keeps card open
@@ -1879,12 +1860,12 @@ test('M2 Chromium E2E: real CDP Input.dispatchMouseEvent tap (1 commit), frame-1
   assert.equal(res.afterOutDrag.cardOpen, true, 'Releasing drag outside card bounds must keep card open');
 
   // pointercancel aborts drag with 0 commits and snaps back
-  assert.equal(res.afterCancel.lvBeforeCancel, '低');
+  assert.equal(res.afterCancel.lvBeforeCancel, '自动');
   assert.equal(res.afterCancel.commits, 0, 'pointercancel must emit 0 commits');
   assert.equal(res.afterCancel.selected, 'Claude Opus 5.5 (Max)');
   assert.equal(res.afterCancel.lvAfterCancel, '极高', 'pointercancel must restore title to active tier');
   assert.equal(res.afterCancel.dragging, false);
-  assert.equal(res.afterCancel.segI, '3', 'pointercancel must snap thumb back to Max index (3)');
+  assert.equal(res.afterCancel.segI, '4', 'pointercancel must snap thumb back to Max index (4)');
   assert.equal(res.afterCancel.cardOpen, true);
 });
 

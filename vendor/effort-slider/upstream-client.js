@@ -864,8 +864,6 @@
     var _pointerDownInsideCard = false;
     var _winDelegBound = false;
     var _winDelegTarget = null;
-    var _cardLastManual = new Map();
-    var _cardOrchLastManual = new Map();
     var _seatLs = new Set();
     var activeBaseOverride = null;
     var _actOptOvr = null;
@@ -2116,9 +2114,10 @@
 
       var supportsAuto = avail.has("auto");
       var trackTiers = [];
+      if (supportsAuto) trackTiers.push("auto");
       for (var ti = 0; ti < AG_EFFORT_ORDER.length; ti += 1) {
         var tk = AG_EFFORT_ORDER[ti];
-        if (tk === "off") continue;
+        if (tk === "off" || tk === "auto") continue;
         if (avail.has(tk)) trackTiers.push(tk);
       }
 
@@ -2137,20 +2136,18 @@
           || (selObj && (selObj.effort === "fixed" || selObj.reasoningEffort === "fixed" || selObj.fixedEffort === true))
           || (curEff === "fixed" && !selParsed && selInOpts && avail.size === 0)
         );
-        if (!isExplicitFixed && (avail.size === 0 || (trackTiers.length === 0 && !supportsAuto))) {
+        if (!isExplicitFixed && (avail.size === 0 || trackTiers.length === 0)) {
           return null;
         }
       }
 
       var trigLocked = _isTrigLocked(doc, trig);
-      var isOrchNonTunable = Boolean(isOrch && (!prof.orchestratorTunable || (trackTiers.length === 0 && !supportsAuto)));
+      var isOrchNonTunable = Boolean(isOrch && (!prof.orchestratorTunable || trackTiers.length === 0));
       var isOrchAutoOnly = Boolean(isOrchNonTunable && (curEff === "auto" || curEff === "fixed" || !curEff) && /\bauto\b|\u81ea\u52a8|\u81ea\u52d5/i.test(String(prof.baseName || "") + " " + String(prof.currentLabel || "")));
       var isFixedOnly = Boolean(!isOrchNonTunable && isExplicitFixed);
       if (isFixedOnly || isOrchNonTunable) trackTiers = [];
       var isLocked = Boolean(trigLocked || isFixedOnly || isOrchNonTunable);
-      var isAuto = Boolean(!isFixedOnly && !isOrchNonTunable && curEff === "auto");
-      var activeTrackIdx = (!isFixedOnly && !isOrchNonTunable && !isAuto) ? trackTiers.indexOf(curEff) : -1;
-      var defaultEffort = (!isFixedOnly && !isOrchNonTunable) ? _resolveHostDefaultEffort(ctx, prof.baseName, avail, isOrch) : "";
+      var activeTrackIdx = (!isFixedOnly && !isOrchNonTunable) ? trackTiers.indexOf(curEff) : -1;
 
       return {
         ctx: ctx,
@@ -2168,9 +2165,7 @@
         avail: avail,
         supportsAuto: supportsAuto,
         trackTiers: trackTiers,
-        isAuto: isAuto,
-        activeTrackIdx: activeTrackIdx,
-        defaultEffort: defaultEffort
+        activeTrackIdx: activeTrackIdx
       };
     }
 
@@ -2410,9 +2405,6 @@
             _fallbackCardToHostMenu(trig, fallbackSetter);
             return false;
           }
-          if (targetKey === "auto" && st.curEff && st.curEff !== "auto" && st.avail.has(st.curEff)) {
-            _cardOrchLastManual.set(st.baseName, st.curEff);
-          }
           var opP = parseModelLabel(targetOpt.label);
           if (opP) _recEff(_orchEffMap, opP.base, opP.effort);
           _orchPlanOvr = targetOpt;
@@ -2432,9 +2424,6 @@
           if (!_commitAgOpt(ctx, targetOpt, false, keepHostOpen, trig)) {
             _fallbackCardToHostMenu(trig, fallbackSetter);
             return false;
-          }
-          if (targetKey === "auto" && st.curEff && st.curEff !== "auto" && st.avail.has(st.curEff)) {
-            _cardLastManual.set(st.baseName, st.curEff);
           }
           var parsed = parseModelLabel(targetOpt.label);
           if (parsed) {
@@ -2459,32 +2448,13 @@
         }
 
         if (cardCtrl && typeof cardCtrl.render === "function") {
-          cardCtrl.render(Boolean(wantSweep && targetKey !== "auto"), true);
+          cardCtrl.render(Boolean(wantSweep), true);
         }
         return true;
       } catch (err) {
         _fallbackCardToHostMenu(trig, fallbackSetter);
         return false;
       }
-    }
-
-    function _pickAutoExitTier(st) {
-      var memMap = st.isOrch ? _cardOrchLastManual : _cardLastManual;
-      var rem = memMap.get(st.baseName);
-      if (rem && rem !== "auto" && st.avail.has(rem)) return rem;
-      if (st.defaultEffort && st.defaultEffort !== "auto" && st.avail.has(st.defaultEffort)) return st.defaultEffort;
-      if (!st.trackTiers.length) return "";
-      var best = st.trackTiers[0], bestDist = Infinity;
-      var medIdx = AG_EFFORT_ORDER.indexOf("medium");
-      for (var i = st.trackTiers.length - 1; i >= 0; i -= 1) {
-        var k = st.trackTiers[i];
-        var d = Math.abs(AG_EFFORT_ORDER.indexOf(k) - medIdx);
-        if (d < bestDist) {
-          bestDist = d;
-          best = k;
-        }
-      }
-      return best;
     }
 
     function _openEffortCard(trig, openOpts) {
@@ -2526,21 +2496,12 @@
 
         var topRow = _mk("div", "ces-eff-top", "card-top", card);
 
-        var btnAuto = _mk("button", "ces-eff-icon-btn", "card-auto", topRow);
-        btnAuto.type = "button";
-        btnAuto.setAttribute("aria-pressed", "false");
-        btnAuto.appendChild(_mkSvgIcon(doc, ["M9 1.8L3.6 9h4l-1 5.2L12.4 7h-4l.6-5.2z"], "1.5"));
-
         var titleBox = _mk("div", "ces-eff-title", "card-title", topRow);
         var lvEl = _mk("span", "ces-eff-lv", "card-level", titleBox);
         var modelBtn = _mk("button", "ces-eff-model-link", "card-model-link", titleBox);
         modelBtn.type = "button";
         var modelNameEl = _mk("span", "", "card-model-name", modelBtn);
         modelBtn.appendChild(_mkSvgIcon(doc, ["M6 3.5L10.5 8 6 12.5"], "1.8", "round"));
-
-        var btnReset = _mk("button", "ces-eff-icon-btn", "card-reset", topRow);
-        btnReset.type = "button";
-        btnReset.appendChild(_mkSvgIcon(doc, ["M3 8a5 5 0 1 0 1.6-3.7", "M3 2.5v2.8h2.8"], "1.5", "round"));
 
         var trackEl = _mk("div", "ces-root ces-seg-group", "seg-group", card);
         trackEl.setAttribute("role", "radiogroup");
@@ -2702,7 +2663,7 @@
             lastRenderedEff = st.curEff;
             lastRenderedModelKey = modelKey;
             hasRenderedOnce = true;
-            var hasThumb = st.activeTrackIdx >= 0 && !st.isFixedOnly && !st.isOrchNonTunable && !st.isAuto;
+            var hasThumb = st.activeTrackIdx >= 0 && !st.isFixedOnly && !st.isOrchNonTunable;
 
             _withMut(function () {
               _sa(card, "aria-label", strings.cardTitle);
@@ -2735,22 +2696,6 @@
 
               if (modelNameEl.textContent !== st.modelDisplay) modelNameEl.textContent = st.modelDisplay;
 
-              var canAuto = Boolean(st.supportsAuto && !st.trigLocked && !st.isFixedOnly && !st.isOrchNonTunable);
-              btnAuto.disabled = !canAuto;
-              if (!canAuto) _sa(btnAuto, "disabled", "");
-              else _ra(btnAuto, "disabled");
-              _sa(btnAuto, "aria-pressed", st.isAuto ? "true" : "false");
-              var autoTip = st.supportsAuto ? strings.autoTooltip : strings.autoUnsupported;
-              _sa(btnAuto, "title", autoTip);
-              _sa(btnAuto, "aria-label", autoTip);
-
-              var canReset = Boolean(!st.trigLocked && !st.isFixedOnly && !st.isOrchNonTunable && st.defaultEffort && st.avail.has(st.defaultEffort) && st.defaultEffort !== st.curEff);
-              btnReset.disabled = !canReset;
-              if (!canReset) _sa(btnReset, "disabled", "");
-              else _ra(btnReset, "disabled");
-              _sa(btnReset, "title", strings.resetDefault);
-              _sa(btnReset, "aria-label", strings.resetDefault);
-
               rebuildButtonsIfNeeded(st, strings);
               var n = Math.max(1, segButtons.length);
               if (trackEl.style && typeof trackEl.style.setProperty === "function") {
@@ -2762,10 +2707,13 @@
                 _ra(thumbEl, "hidden");
                 _ra(thumbEl, "data-hidden");
                 var idxStr = String(st.activeTrackIdx);
+                var activeTierKey = st.trackTiers[st.activeTrackIdx];
                 var singleTierLv = st.trackTiers.length === 1 ? (SLOT_LEVEL_V[st.trackTiers[0]] || "0.5") : "1";
-                var lvStr = st.trackTiers.length > 1
-                  ? String(Number((st.activeTrackIdx / (st.trackTiers.length - 1)).toFixed(2)))
-                  : singleTierLv;
+                var lvStr = activeTierKey === "auto"
+                  ? "0"
+                  : st.trackTiers.length > 1
+                    ? String(Number((st.activeTrackIdx / (st.trackTiers.length - 1)).toFixed(2)))
+                    : singleTierLv;
                 if (trackEl.style && typeof trackEl.style.setProperty === "function") {
                   if (typeof trackEl.style.getPropertyValue !== "function" || trackEl.style.getPropertyValue("--ces-seg-i") !== idxStr) {
                     trackEl.style.setProperty("--ces-seg-i", idxStr);
@@ -2813,11 +2761,9 @@
                 }
               }
 
-              var hintText = st.isFixedOnly || (st.isOrchNonTunable && !st.isOrchAutoOnly)
+              var hintText = (st.isFixedOnly || (st.isOrchNonTunable && !st.isOrchAutoOnly))
                 ? strings.hintFixed
-                : st.isAuto
-                  ? strings.hintAuto
-                  : "";
+                : "";
               if (hintEl.textContent !== hintText) hintEl.textContent = hintText;
               hintEl.hidden = !hintText;
               if (!hintText) _sa(hintEl, "hidden", "");
@@ -2827,34 +2773,6 @@
             if (wantSweep && hasThumb) triggerSweep();
           } catch (err) {
             if (throwOnError) throw err;
-            _fallbackCardToHostMenu(trig, cachedSetIsOpen);
-          }
-        }
-
-        function onAutoClick(ev) {
-          if (ev) { ev.stopPropagation(); ev.preventDefault(); }
-          try {
-            var st = latestState;
-            if (!st || !st.supportsAuto || st.trigLocked || st.isFixedOnly || st.isOrchNonTunable) return;
-            if (st.isAuto) {
-              var backTier = _pickAutoExitTier(st);
-              if (backTier) _commitCardTier(backTier, true);
-              else _fallbackCardToHostMenu(trig, cachedSetIsOpen);
-            } else {
-              _commitCardTier("auto", false);
-            }
-          } catch (err) {
-            _fallbackCardToHostMenu(trig, cachedSetIsOpen);
-          }
-        }
-
-        function onResetClick(ev) {
-          if (ev) { ev.stopPropagation(); ev.preventDefault(); }
-          try {
-            var st = latestState;
-            if (!st || st.trigLocked || st.isFixedOnly || st.isOrchNonTunable || !st.defaultEffort || st.defaultEffort === st.curEff) return;
-            _commitCardTier(st.defaultEffort, st.defaultEffort !== "auto");
-          } catch (err) {
             _fallbackCardToHostMenu(trig, cachedSetIsOpen);
           }
         }
@@ -2946,13 +2864,13 @@
             var f = segFrac(cx);
             var snappedIdx = Math.round(f);
             var n = st.trackTiers.length;
-            var lvNum = n > 1 ? Number((snappedIdx / (n - 1)).toFixed(2)) : 1;
+            var previewTier = st.trackTiers[Math.max(0, Math.min(n - 1, snappedIdx))];
+            var lvNum = previewTier === "auto" ? 0 : (n > 1 ? Number((snappedIdx / (n - 1)).toFixed(2)) : 1);
             if (trackEl.style && typeof trackEl.style.setProperty === "function") {
               trackEl.style.setProperty("--ces-seg-i", f.toFixed(3));
               trackEl.style.setProperty("--lv", String(lvNum));
             }
             var strings = resolveEffortStrings(doc, win);
-            var previewTier = st.trackTiers[Math.max(0, Math.min(n - 1, snappedIdx))];
             var previewLbl = _cardEffortLabel(previewTier, strings);
             lvEl.__cesLastLabel = previewLbl;
             lvEl.__cesLastKey = previewTier;
@@ -3062,8 +2980,6 @@
         }
         function onVisChange() { if (doc && doc.hidden) _closeEffortCard({ restoreFocus: false }); }
 
-        btnAuto.addEventListener("click", onAutoClick);
-        btnReset.addEventListener("click", onResetClick);
         modelBtn.addEventListener("click", onModelLinkClick);
         trackEl.addEventListener("click", onTrackClick);
         trackEl.addEventListener("pointerdown", onTrackPointerDown);
@@ -3095,8 +3011,6 @@
             clearSegButtons();
             thumbEl.removeEventListener("animationend", onThumbAnimEnd);
             thumbEl.removeEventListener("animationcancel", onThumbAnimEnd);
-            btnAuto.removeEventListener("click", onAutoClick);
-            btnReset.removeEventListener("click", onResetClick);
             modelBtn.removeEventListener("click", onModelLinkClick);
             trackEl.removeEventListener("click", onTrackClick);
             trackEl.removeEventListener("pointerdown", onTrackPointerDown);
