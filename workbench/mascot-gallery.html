@@ -1,0 +1,495 @@
+<!-- Direction A: Dual Mascot Acts Gallery (Mounts Real Ch10 dual-mascot-rig.js) -->
+<!doctype html>
+<html lang="zh-CN" data-ag-cs-style="1" data-ag-cs-palette="obsidian" data-ag-cs-theme="dark" data-ag-cs-lang="zh-CN" data-ag-cs-cjk="1" data-ag-cs-model-camp="gemini" data-ag-cs-has-crab="1">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Obsidian Prism — Mascot Acts Gallery</title>
+  <link rel="stylesheet" href="/shared/style.css" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--ag-ui-bg, #0e0e11);
+      color: var(--ag-ui-fg, #ededef);
+      font-family: var(--ag-ui-font-sans, 'Google Sans Flex', -apple-system, system-ui, sans-serif);
+      -webkit-font-smoothing: antialiased;
+    }
+    .mg-wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 18px 20px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .mg-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--ag-ui-border);
+    }
+    .mg-title {
+      font-size: 14px;
+      font-weight: 550;
+      color: var(--ag-ui-fg);
+      margin: 0;
+    }
+    .mg-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .mg-btn {
+      appearance: none;
+      border: 1px solid var(--ag-ui-border);
+      background: var(--ag-ui-surface-1);
+      color: var(--ag-ui-fg-secondary);
+      border-radius: 8px;
+      padding: 4px 10px;
+      font: 450 12px/1.4 var(--ag-ui-font-sans);
+      cursor: pointer;
+    }
+    .mg-btn:hover {
+      background: var(--ag-ui-hover);
+      color: var(--ag-ui-fg);
+      border-color: var(--ag-ui-border-strong);
+    }
+    .mg-btn[data-active="1"] {
+      background: var(--ag-ui-accent-soft);
+      color: var(--ag-ui-accent);
+      border-color: var(--ag-ui-accent-border);
+      font-weight: 500;
+    }
+    .mg-stage-card {
+      background: var(--ag-ui-surface-1);
+      border: 1px solid var(--ag-ui-border);
+      border-radius: 14px;
+      padding: 18px 18px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: center;
+    }
+    .mg-stage-viewport {
+      width: 640px;
+      max-width: 100%;
+      min-height: 180px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      position: relative;
+      padding: 68px 0 0;
+      border-radius: 12px;
+      background: var(--ag-ui-bg);
+      border: 1px solid var(--ag-ui-border);
+      padding-left: 16px;
+      padding-right: 16px;
+      padding-bottom: 14px;
+    }
+    .mg-takeover {
+      display: none;
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--ag-ui-border-strong);
+      background: var(--ag-ui-surface-2);
+      color: var(--ag-ui-fg);
+      font-size: 12px;
+      position: relative;
+      z-index: 12;
+      margin-bottom: 52px;
+    }
+    .mg-takeover[data-open="1"] {
+      display: block;
+    }
+    .mg-composer {
+      width: 100%;
+      min-height: 62px;
+      border-radius: 14px;
+      border: 1px solid var(--ag-ui-border-strong);
+      background: var(--ag-ui-surface-2);
+      padding: 10px 14px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ag-ui-fg-muted);
+    }
+    .mg-status {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      font-size: 11px;
+      color: var(--ag-ui-fg-secondary);
+      font-variant-numeric: tabular-nums;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--ag-ui-fg) 3%, transparent);
+    }
+    .mg-status strong {
+      color: var(--ag-ui-fg);
+      font-weight: 500;
+    }
+    .mg-groups {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+    }
+    .mg-group {
+      background: var(--ag-ui-surface-1);
+      border: 1px solid var(--ag-ui-border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .mg-group-title {
+      font-size: 11px;
+      font-weight: 550;
+      color: var(--ag-ui-fg-muted);
+      margin: 0;
+    }
+    .mg-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+  </style>
+</head>
+<body class="theme-standalone dark dark-theme theme-dark" data-agy-theme="dark">
+  <div class="mg-wrap">
+    <header class="mg-header">
+      <h1 class="mg-title">Obsidian Prism · 伙伴动作陈列台（Ch10 真 Rig）</h1>
+      <div class="mg-controls">
+        <button type="button" class="mg-btn" id="mg-camp-gemini" data-active="1">Camp: Gemini (猫干活)</button>
+        <button type="button" class="mg-btn" id="mg-camp-claude">Camp: Claude (螃蟹干活)</button>
+        <button type="button" class="mg-btn" id="mg-width-wide" data-active="1">宽屏 640px</button>
+        <button type="button" class="mg-btn" id="mg-width-narrow">窄屏 340px (藏猫)</button>
+        <button type="button" class="mg-btn" id="mg-theme-toggle">深/浅色</button>
+        <button type="button" class="mg-btn" id="mg-reduced-toggle">减少动态: 关</button>
+      </div>
+    </header>
+
+    <section class="mg-stage-card">
+      <div class="mg-stage-viewport" id="mg-viewport" data-testid="conversation-view">
+        <div class="mg-takeover" id="mg-takeover" data-testid="interaction-takeover-card" data-ag-cs-takeover="1">
+          <strong>需要确认：</strong> 允许执行终端命令 <code>npm test</code> 吗？（预留 52px 让位高度）
+        </div>
+        <div data-testid="agent-input-box" style="width:100%;">
+          <div class="surface-composer-card mg-composer" id="mg-composer" data-ag-cs-crab-anchor="composer">
+            <span id="mg-act-caption">待机中 · 点击下方任意按钮或调用 window.__galleryPlay(act)</span>
+            <span id="mg-act-pill">idle</span>
+          </div>
+        </div>
+      </div>
+      <div class="mg-status" id="mg-status" data-testid="gallery-status"></div>
+    </section>
+
+    <section class="mg-groups" id="mg-groups"></section>
+  </div>
+
+  <script src="/shared/dual-mascot-rig.js"></script>
+  <script>
+    (function () {
+      const rigMod = window.__agDualMascotRig;
+      if (!rigMod || typeof rigMod.mountDualMascotStage !== 'function') {
+        document.getElementById('mg-status').textContent = 'Error: dual-mascot-rig.js failed to load.';
+        return;
+      }
+
+      const qs = new URLSearchParams(window.location.search);
+      const html = document.documentElement;
+      const body = document.body;
+      const viewportEl = document.getElementById('mg-viewport');
+      const takeoverEl = document.getElementById('mg-takeover');
+      const composerEl = document.getElementById('mg-composer');
+      const statusEl = document.getElementById('mg-status');
+      const captionEl = document.getElementById('mg-act-caption');
+      const pillEl = document.getElementById('mg-act-pill');
+      const groupsEl = document.getElementById('mg-groups');
+
+      const stageHost = document.createElement('div');
+      stageHost.className = 'ag-cs-crab ag-cs-dual-stage';
+      stageHost.setAttribute('data-mascot-stage', 'true');
+      stageHost.setAttribute('data-ag-owned', '1');
+      composerEl.appendChild(stageHost);
+
+      const state = {
+        camp: qs.get('camp') === 'claude' ? 'claude' : 'gemini',
+        theme: qs.get('theme') === 'light' ? 'light' : 'dark',
+        reduced: qs.get('reduced') === '1' || qs.get('reduced') === 'true',
+        width: qs.get('narrow') === '1' ? 340 : Math.max(280, Math.min(820, Number(qs.get('width')) || 640)),
+        act: 'idle',
+      };
+
+      const applyEnv = () => {
+        html.setAttribute('data-ag-cs-theme', state.theme);
+        html.setAttribute('data-ag-cs-model-camp', state.camp);
+        body.className = state.theme === 'light' ? 'theme-standalone light light-theme theme-light' : 'theme-standalone dark dark-theme theme-dark';
+        viewportEl.style.width = state.width + 'px';
+        document.getElementById('mg-camp-gemini').setAttribute('data-active', state.camp === 'gemini' ? '1' : '0');
+        document.getElementById('mg-camp-claude').setAttribute('data-active', state.camp === 'claude' ? '1' : '0');
+        document.getElementById('mg-width-wide').setAttribute('data-active', state.width >= 420 ? '1' : '0');
+        document.getElementById('mg-width-narrow').setAttribute('data-active', state.width < 380 ? '1' : '0');
+        document.getElementById('mg-reduced-toggle').textContent = '减少动态: ' + (state.reduced ? '开' : '关');
+        document.getElementById('mg-reduced-toggle').setAttribute('data-active', state.reduced ? '1' : '0');
+      };
+      applyEnv();
+
+      const stage = rigMod.mountDualMascotStage(stageHost, {
+        mascot: qs.get('mascot') || 'dual',
+        camp: state.camp,
+        streaming: false,
+        reducedMotion: state.reduced,
+      });
+      window.__galleryStage = stage;
+
+      const setTakeoverVisible = (on) => {
+        takeoverEl.setAttribute('data-open', on ? '1' : '0');
+        if (on) html.setAttribute('data-ag-cs-takeover-open', '1');
+        else html.removeAttribute('data-ag-cs-takeover-open');
+      };
+
+      const GROUPS = [
+        {
+          title: '工作态（work-kind 与变体）',
+          items: [
+            ['read', 'read · 翻书'],
+            ['read:alt', 'read 变体 · 扫读'],
+            ['run', 'run · 敲键盘'],
+            ['run:alt', 'run 变体 · 看终端'],
+            ['edit', 'edit · 写字'],
+            ['edit:alt', 'edit 变体 · 举纸看'],
+            ['web', 'web · 望远镜'],
+            ['web:alt', 'web 变体 · 远望'],
+            ['think', 'think · 灯泡'],
+            ['think:alt', 'think 变体 · 思索'],
+            ['other', 'other · 默认写字'],
+            ['variant', '切换当前变体'],
+          ],
+        },
+        {
+          title: '伙伴陪伴动作（partner）',
+          items: [
+            ['partner:look', '抬头看 worker'],
+            ['partner:coffee', '递咖啡'],
+            ['partner:fan', '扇扇子'],
+            ['partner:groom', '猫理毛'],
+            ['partner:stretch', '伸懒腰'],
+            ['partner:nap', '短暂打盹'],
+          ],
+        },
+        {
+          title: '长时间里程碑 & 关键时刻',
+          items: [
+            ['long:coffee', '>5m 递咖啡'],
+            ['long:sweat', '>15m 擦汗'],
+            ['await-input-on', 'await-input 开'],
+            ['await-input-peek', 'await-input + 卡片 Peek'],
+            ['await-input-off', 'await-input 关'],
+            ['done-ok', '完成 · 击掌'],
+            ['done-error', '出错 · 惊吓掉笔'],
+          ],
+        },
+        {
+          title: '原有日常剧场（Daily）',
+          items: [
+            ['idle', 'idle · 待机'],
+            ['doze', 'doze · 打盹'],
+            ['polish', 'polish · 擦杯'],
+            ['eat', 'eat · 干饭'],
+            ['eatFish', 'eatFish · 吃鱼'],
+            ['letter', 'letter · 拆信'],
+            ['plant', 'plant · 种花'],
+            ['butterfly', 'butterfly · 蝴蝶'],
+            ['chaseDot', 'chaseDot · 追激光'],
+            ['catStretch', 'catStretch · 猫伸懒腰'],
+            ['yawnStretch', 'yawnStretch · 哈欠伸腰'],
+            ['wave', 'wave · 挥手'],
+          ],
+        },
+        {
+          title: '双人互动（Duets）& 彩蛋（Eggs）',
+          items: [
+            ['chatGreet', 'duet · 互相打招呼'],
+            ['lookNod', 'duet · 对视点头'],
+            ['catRub', 'duet · 猫蹭蹭'],
+            ['readAlong', 'duet · 一起阅读'],
+            ['bump', 'bump · 轻撞'],
+            ['leapfrog', 'leapfrog · 撑跳'],
+            ['stack', 'stack · 叠叠乐'],
+            ['onFire', 'egg · 背后火海'],
+            ['cheerSticks', 'egg · 荧光棒'],
+            ['rickroll', 'egg · 立麦演出'],
+            ['siren', 'egg · 警灯'],
+          ],
+        },
+        {
+          title: 'Slash 专属微剧场',
+          items: [
+            ['slash:plan', '/plan'],
+            ['slash:goal', '/goal'],
+            ['slash:boost', '/boost'],
+            ['slash:teamwork', '/teamwork'],
+            ['slash:browser', '/browser'],
+            ['slash:compact', '/compact'],
+            ['slash:schedule', '/schedule'],
+            ['slash:grill-me', '/grill-me'],
+            ['slash:learn', '/learn'],
+          ],
+        },
+      ];
+
+      const btnMap = new Map();
+      for (const g of GROUPS) {
+        const sec = document.createElement('div');
+        sec.className = 'mg-group';
+        const h = document.createElement('h2');
+        h.className = 'mg-group-title';
+        h.textContent = g.title;
+        sec.appendChild(h);
+        const grid = document.createElement('div');
+        grid.className = 'mg-grid';
+        for (const [id, label] of g.items) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'mg-btn';
+          b.setAttribute('data-gallery-act', id);
+          b.textContent = label;
+          b.addEventListener('click', () => playAct(id));
+          grid.appendChild(b);
+          btnMap.set(id, b);
+        }
+        sec.appendChild(grid);
+        groupsEl.appendChild(sec);
+      }
+
+      const renderStatus = () => {
+        const snap = stage.getLayoutSnapshot();
+        const actorStr = snap.actors
+          .map((a) => `${a.id}:${a.pose}${a.sym ? '(' + a.sym + ')' : ''}${a.narrowHidden ? '[hidden]' : ''}`)
+          .join('  ');
+        statusEl.textContent = '';
+        const fields = [
+          ['act', state.act],
+          ['camp', snap.camp],
+          ['work', `${snap.work.kind}#${snap.work.variant}`],
+          ['await', snap.work.awaitInput ? `ON(${snap.work.alertActorId})` : 'off'],
+          ['narrowHide', snap.narrowCatHidden ? 'cat-hidden' : 'dual'],
+          ['actors', actorStr],
+          ['timer', `${snap.perf.timerIntervalMs}ms`],
+        ];
+        for (const [k, v] of fields) {
+          const sp = document.createElement('span');
+          const st = document.createElement('strong');
+          st.textContent = k + ': ';
+          sp.appendChild(st);
+          sp.appendChild(document.createTextNode(String(v)));
+          statusEl.appendChild(sp);
+        }
+      };
+
+      function playAct(rawName, opts = {}) {
+        const name = String(rawName || 'idle').trim();
+        state.act = name;
+        for (const [k, b] of btnMap.entries()) b.setAttribute('data-active', k === name ? '1' : '0');
+        pillEl.textContent = name;
+        captionEl.textContent = '当前动作：' + name;
+
+        const wantPeek = Boolean(opts.peek || name === 'await-input-peek');
+        setTakeoverVisible(wantPeek);
+        stage.setState({ yieldMode: wantPeek ? 'peek' : 'none' });
+
+        if (name === 'idle') {
+          stage.notify('await-input', { on: false });
+          stage.setState({ streaming: false, hasError: false, yieldMode: 'none' });
+          stage.triggerDemo('unstack');
+        } else if (name === 'doze') {
+          stage.notify('await-input', { on: false });
+          stage.setState({ streaming: false, yieldMode: 'none' });
+          stage.triggerDemo('doze');
+        } else if (/^(?:read|run|edit|web|think|other)(?::alt)?$/.test(name)) {
+          stage.triggerDemo('work:' + name);
+        } else if (name === 'variant') {
+          stage.triggerDemo('workVariant');
+        } else if (name.startsWith('partner:')) {
+          stage.triggerDemo(name);
+        } else if (name === 'long:coffee') {
+          stage.triggerDemo('longCoffee');
+        } else if (name === 'long:sweat') {
+          stage.triggerDemo('longSweat');
+        } else if (name === 'await-input-on' || name === 'await-input-peek') {
+          stage.setState({ streaming: true, yieldMode: wantPeek ? 'peek' : 'none' });
+          stage.notify('await-input', { on: true });
+        } else if (name === 'await-input-off') {
+          stage.notify('await-input', { on: false });
+          stage.setState({ yieldMode: 'none' });
+        } else if (name === 'done-ok' || name === 'streamDone') {
+          stage.setState({ streaming: false, yieldMode: 'none' });
+          stage.triggerDemo('streamDone');
+        } else if (name === 'done-error' || name === 'streamDoneError') {
+          stage.setState({ streaming: false, yieldMode: 'none' });
+          stage.triggerDemo('streamDoneError');
+        } else if (['chatGreet', 'lookNod', 'catRub', 'readAlong'].includes(name)) {
+          stage.notify('await-input', { on: false });
+          stage.setState({ streaming: false, yieldMode: 'none' });
+          stage.triggerDemo(name);
+        } else {
+          stage.notify('await-input', { on: false });
+          stage.setState({ streaming: false, yieldMode: 'none' });
+          stage.triggerDemo(name);
+        }
+
+        if (Number.isFinite(Number(opts.stepTicks)) && Number(opts.stepTicks) > 0) {
+          stage.stepTick(Number(opts.stepTicks));
+        }
+        renderStatus();
+        return stage.getLayoutSnapshot();
+      }
+
+      window.__galleryPlay = playAct;
+      window.__gallerySetWidth = (w) => {
+        state.width = Math.max(280, Math.min(820, Number(w) || 640));
+        applyEnv();
+        renderStatus();
+        return state.width;
+      };
+      window.__gallerySetState = (patch = {}) => {
+        if (patch.camp) state.camp = patch.camp;
+        if (patch.theme) state.theme = patch.theme;
+        if (patch.reduced !== undefined) state.reduced = !!patch.reduced;
+        if (patch.width) state.width = Number(patch.width);
+        applyEnv();
+        stage.setState({ camp: state.camp, reducedMotion: state.reduced });
+        renderStatus();
+        return stage.getLayoutSnapshot();
+      };
+
+      document.getElementById('mg-camp-gemini').addEventListener('click', () => window.__gallerySetState({ camp: 'gemini' }));
+      document.getElementById('mg-camp-claude').addEventListener('click', () => window.__gallerySetState({ camp: 'claude' }));
+      document.getElementById('mg-width-wide').addEventListener('click', () => window.__gallerySetWidth(640));
+      document.getElementById('mg-width-narrow').addEventListener('click', () => window.__gallerySetWidth(340));
+      document.getElementById('mg-theme-toggle').addEventListener('click', () => window.__gallerySetState({ theme: state.theme === 'dark' ? 'light' : 'dark' }));
+      document.getElementById('mg-reduced-toggle').addEventListener('click', () => window.__gallerySetState({ reduced: !state.reduced }));
+
+      const initAct = qs.get('act');
+      if (initAct) {
+        playAct(initAct, { peek: qs.get('peek') === '1', stepTicks: qs.get('tick') ? Number(qs.get('tick')) : 0 });
+      } else {
+        renderStatus();
+      }
+      setInterval(renderStatus, 600);
+    })();
+  </script>
+</body>
+</html>

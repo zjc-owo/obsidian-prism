@@ -101,7 +101,7 @@
     'w.body!stand=2,1:.10#./12#*4/##8U##/#10U#/.#8U#./..8T..;squash=1,3:..10s../.12#./14#*2/##10U##/.#10U#./..10T..;loaf=2,4:.10s./12#*2/##8U##/#10U#/.10T.;stretch=2,0:.s9#./12#*4/##8U##/#10U#/.#8U#./..8T..;flat=2,7:.10s./12#/#10U#;turnL=2,1:.9#s./11#s*4/#8U##s/10U#s/.8U#s./..8T..;turnR=~turnL;leanR=2,1:..10#/.12#*4/.##8U##/#10U#./.#8U#../..8T..;leanL=1,1:.10#../12#.*4/##8U##./.#10U#/..#8U#./..8T..;peek=2,2:.10#./12#*4/##8T##|' +
     'w.paws!none=0,6:.s/ss;flap=0,5:ss/.s;cheer=0,4:ss12.ss/.s12.s.;up=@cheer,0,2;upR=14,4:ss/.s;groom1=0,5:.s11.ss/ss11.ss;groom2=@groom1,0,4;write1=@groom1,0,5;write2=0,6:.s12.ss/ss12.ss;peekGrip=1,7:ss10.ss;tuck=1,7:s|' +
     'w.tail!up=13,1:..#..#/..4#/3.##./..3#./.3#../##s3.;sway=13,2:3.#..#/..4#./..3#../.3#3./##s4.;curl=13,3:..#.#./..3#./.3#../##s3.;loaf=13,5:..#.#./.3#../##s3.;puff=13,0:..#..#/..4#/..3#./.3#../3#3./##s3.|' +
-    'p!dragonFlame0=14,4:.f./YVf/.f.;dragonFlame1=14,3:..fF./.YVfF/VYYfF/.fF..;dragonFlame2=14,3:3.fF./.fYVfF/VYYfF./..fF..;whaleSpout0=5,-3:.B..B./..AA../..BA../..AA..;whaleSpout1=4,-5:.B4.B./B.A..A.B/..AB.BA./3.AA3./3.BA3./3.AA3.;whaleSpout2=3,-5:..B4.B../.A6.A./B3.BB3.B/4.AA4./.B..BA..B./4.AA4.;quill1=15,3:..B/.B./k..;quill2=@quill1,16,4;sheet=12,8:6c/ckk3c/6g;mug=13,4:..4D/3DbwD/D.DbbD/3DbbD/..4D;cloth1=13,2:cw../w3c/.cwc/..c.;cloth2=14,3:..cw/3cw/.cwc/..c.;bowl=12,7:5w/DBwBD/.3D.;bowlEmpty=12,8:D3gD/.3D.;chop1=12,4:3.n/..n./.n../n3.;chop2=12,3:3.n/..n./.n../w3.;fishDish=11,7:.PPsPP./7D/.5D.;fishBone=11,7:.M.M.M./7D/.5D.;envS=12,5:6d/ddwwdd/dwddwd/d4wd/6d;envSOpen=12,4:..dd../.dwwd./6d/d4wd*2/6d;letter=14,1:7d/d5cd/d3gccd/d5cd/d4gcd/d5cd/dggccrd/7d;seed=15,8,g:On/nO;p1=16,7,g:O/l*2;p2=16,6,g:O/l*3;p3=14,5,g:..O../..l../O.l.O/.3l./..l..;p4=14,3,g:..O../O.l.O/.3l./O.l.O/.3l./..l..*2;d1=13,0,g:3.O3./O5.O/.O3.O./7./O5.O/7.*2/3.O3.;d2=13,-2,g:.q3.q./3.q3./q5.q/7./.q3.q./7./3.q3.;wilt1=14,3,g:..q../q.l.q/.3l./q.l.q/.3l./..l..*2;wilt2=14,4,g:q4./.q.q./..ll./.q.l./..ll./..l..;wilt3=15,6,g:Q.Q/.l./Ql./.l.;bfUp=13,-4:B3.B/BB.BB/.BkB./..k..;bfDn=13,-4:5.*2/BBkBB/.BkB.;bfLeftUp=@bfUp,1,-5;bfLeftDn=@bfDn,1,-5;bfRest=7,-3:..B../.BB../..k..;stickUp=14,-9:WW/GG*6;stickLT=9,-9:5.tt/WG3.tt/.GG..tt/..GG.tt/3.GGtt/4.GGt/5.GG;stickRT=~stickLT,14,-9;sirenDim=5,-4:..LL../.4x.*2/6l;sirenL=5,-4:..Lx../.HLxx./.LLxx./6l;sirenF=5,-4:..HH../.LHHL./.4L./6l;sirenR=~sirenL;beamL=-1,-7:J5./.j4./..j3./6./J3j../6./.Jjj..;beamF=4,-7:J..JJ..J/.j.jj.j.;micStand=1,4,g:6.ZZ6./6.Zz6./6.ZZ6./6.Z7.*2/5.4Z5.;micSink1=1,6,g:6.ZZ6./6.Zz6./6.ZZ6./5.4Z5.;micSink2=1,8,g:6.ZZ6./5.4Z5.;smoke=6,-4:.m./mm./.mm/.m.;iceCrystal=5,-6:..av../.aavv./3a3v/.aavv./..av..;iceCrystalHi=@iceCrystal,5,-7;laser0=16,7,g:.p./pRp/.p.;laser1=18,8,g:.R./RpR;laser2=15,8,g:pRp/.R.;blueprint=12,2:7B/B4EBB/BE3BEB/B4EBB/BE3BEB/7B;headband=1,1:.12L.L/..10H..L;goalFlame0=4,-7,g:3.Y3./..fYf../.FfYfF./FfYVYfF;goalFlame1=4,-7,g:..Y4./.fYf..Y/FfYVYf./.FfYfF.;goggles=3,0:gAAg..gAAg/gEAg..gEAg;iceCrystalSpin=6,-7:.av./aavv*2/.av.;flag0=14,-6:l4A./lAAyA./l4A./l5.*4;flag1=14,-6:l..3A/lAAyAA/l3A../l5.*4;shadesProp=3,2:4Z..4Z/ZEZZ..ZEZZ;surfboard=1,8,g:..10A../.A10EA.;waveSplash0=-3,6,g:..E./E.A./.AA.;waveSplash1=-3,6,g:E3./.EA./AA..;cloudBig=12,2:..3w../.w3Ew./5wbw/.5b.;cloudMid=13,3:.3w./wEEbw/.3b.;cubeGlow=13,3:.y.y./A3EA/AEyEA/5A;hourglass0=13,1:5n/.byb./..y../.b.b./5n;hourglass1=13,1:5n/.b.b./..y../.byb./5n;pocketWatch=12,4:..y../.ywy./ywnwy/.3y.;micHand=13,2:.ZZ./ZwZZ/.gg./..g.*2;spotlight=5,-9:..VV../.VyyV./V.yy.V;book0=12,4:5B/B3wB/BwgwB/B3wB/5B;book1=12,4:BB.BB/BwBwB/BwgwB/BwBwB/BB.BB;bulbOff=5,-8:..gg../.g..g.*2/..cc..;bulbOn=5,-9:y.yy.y/.yVVy./y4Vy/..yy../..cc..;hotCup0=12,3:.m..m./m..m../5D./D3nDD/D3nD./.3D..;hotCup1=12,3:m..m../.m..m./5D./D3nDD/D3nD./.3D..;donut0=12,4:.3p./pywpp/pp.pn/5n/.3n.;donut1=12,4:.pp../pyw../pp.pn/5n/.3n.;habCactus=0,0,g:3.P3./..lGl../l.lGl../lGlGl.l/..lGlGl/.5n./..3n..;habLamp=0,0,g:..3l../.l3Vl./.l3Yl./..3l../3.z3.*4/..3z..;habHourglass=0,0,g:.5n./..byb../3.y3./..byb../.5n.|s!heart=5,-7:.r.r./5r/.3r./..r..;spark=5,-8:..y..*2/5y/..y..*2;z1=10,-6:4k/..k./.k../4k;z2=12,-9:3k/.k./3k;vein=5,-7:.r.r./rr.rr/5./rr.rr/.r.r.;bang=6,-8:.r.*3/3./.r.;q=5,-9:.3k./k3.k/3.k./..k../5./..k..;note=5,-8:..kk./..k.k/..k../3k../kk3.;sweat=13,-4:.B./BbB*2/.B.;tilde=5,-7:.k3./k.k.k/3.k.;dozeZ0=@z2,12,-3;dozeZ1=@z1,13,-7;dozeZ2=14,-12:5k/3.k./..k../.k3./5k;fireSpark0=5,-8:..Y../f3.V/..f..;fireSpark1=5,-9:.V..f/..Y../f4.;fireSpark2=5,-8:f..Y./4.V/.f3.;sleepBubble0=12,4:.b./bEb/.b.;sleepBubble1=12,3:.bb./bEwb/bEEb/.bb.|m!cowboy=0,-2:5.6H5./3.10H3./..12R../..12#../..##o6#o##../16#/..12#../3.#.#4.#.#3.;shades=0,0:..12#../..4Gg##g4G../..12G../16#/..12#../3.#.#4.#.#3.;wizard=0,-3:7.MM7./6.MyMM6./5.6M5./..12M../..12#../..##o6#o##../16#/..12#../3.#.#4.#.#3.|ma.cowboy!trick=0,-2:4.6H6./..10H4./.12R3./..12#../..##o6#o##../16#/..12#../..#..#4.#..#..|ma.shades!trick=0,0:..12#../..GwGGw##GwGGw../..12G../16#/..12#../3.#.#4.#.#3.|ma.wizard!trick=0,-3:5.y10./4.yMyMM7./5.6M5./..12M../..12#../..##o6#o##../16#/..12#y./3.#.#4.#.#.y.';
+    'p!dragonFlame0=14,4:.f./YVf/.f.;dragonFlame1=14,3:..fF./.YVfF/VYYfF/.fF..;dragonFlame2=14,3:3.fF./.fYVfF/VYYfF./..fF..;whaleSpout0=5,-3:.B..B./..AA../..BA../..AA..;whaleSpout1=4,-5:.B4.B./B.A..A.B/..AB.BA./3.AA3./3.BA3./3.AA3.;whaleSpout2=3,-5:..B4.B../.A6.A./B3.BB3.B/4.AA4./.B..BA..B./4.AA4.;quill1=15,3:..B/.B./k..;quill2=@quill1,16,4;sheet=12,8:6c/ckk3c/6g;mug=13,4:..4D/3DbwD/D.DbbD/3DbbD/..4D;cloth1=13,2:cw../w3c/.cwc/..c.;cloth2=14,3:..cw/3cw/.cwc/..c.;bowl=12,7:5w/DBwBD/.3D.;bowlEmpty=12,8:D3gD/.3D.;chop1=12,4:3.n/..n./.n../n3.;chop2=12,3:3.n/..n./.n../w3.;fishDish=11,7:.PPsPP./7D/.5D.;fishBone=11,7:.M.M.M./7D/.5D.;envS=12,5:6d/ddwwdd/dwddwd/d4wd/6d;envSOpen=12,4:..dd../.dwwd./6d/d4wd*2/6d;letter=14,1:7d/d5cd/d3gccd/d5cd/d4gcd/d5cd/dggccrd/7d;seed=15,8,g:On/nO;p1=16,7,g:O/l*2;p2=16,6,g:O/l*3;p3=14,5,g:..O../..l../O.l.O/.3l./..l..;p4=14,3,g:..O../O.l.O/.3l./O.l.O/.3l./..l..*2;d1=13,0,g:3.O3./O5.O/.O3.O./7./O5.O/7.*2/3.O3.;d2=13,-2,g:.q3.q./3.q3./q5.q/7./.q3.q./7./3.q3.;wilt1=14,3,g:..q../q.l.q/.3l./q.l.q/.3l./..l..*2;wilt2=14,4,g:q4./.q.q./..ll./.q.l./..ll./..l..;wilt3=15,6,g:Q.Q/.l./Ql./.l.;bfUp=13,-4:B3.B/BB.BB/.BkB./..k..;bfDn=13,-4:5.*2/BBkBB/.BkB.;bfLeftUp=@bfUp,1,-5;bfLeftDn=@bfDn,1,-5;bfRest=7,-3:..B../.BB../..k..;stickUp=14,-9:WW/GG*6;stickLT=9,-9:5.tt/WG3.tt/.GG..tt/..GG.tt/3.GGtt/4.GGt/5.GG;stickRT=~stickLT,14,-9;sirenDim=5,-4:..LL../.4x.*2/6l;sirenL=5,-4:..Lx../.HLxx./.LLxx./6l;sirenF=5,-4:..HH../.LHHL./.4L./6l;sirenR=~sirenL;beamL=-1,-7:J5./.j4./..j3./6./J3j../6./.Jjj..;beamF=4,-7:J..JJ..J/.j.jj.j.;micStand=1,4,g:6.ZZ6./6.Zz6./6.ZZ6./6.Z7.*2/5.4Z5.;micSink1=1,6,g:6.ZZ6./6.Zz6./6.ZZ6./5.4Z5.;micSink2=1,8,g:6.ZZ6./5.4Z5.;smoke=6,-4:.m./mm./.mm/.m.;iceCrystal=5,-6:..av../.aavv./3a3v/.aavv./..av..;iceCrystalHi=@iceCrystal,5,-7;laser0=16,7,g:.p./pRp/.p.;laser1=18,8,g:.R./RpR;laser2=15,8,g:pRp/.R.;blueprint=12,2:7B/B4EBB/BE3BEB/B4EBB/BE3BEB/7B;headband=1,1:.12L.L/..10H..L;goalFlame0=4,-7,g:3.Y3./..fYf../.FfYfF./FfYVYfF;goalFlame1=4,-7,g:..Y4./.fYf..Y/FfYVYf./.FfYfF.;goggles=3,0:gAAg..gAAg/gEAg..gEAg;iceCrystalSpin=6,-7:.av./aavv*2/.av.;flag0=14,-6:l4A./lAAyA./l4A./l5.*4;flag1=14,-6:l..3A/lAAyAA/l3A../l5.*4;shadesProp=3,2:4Z..4Z/ZEZZ..ZEZZ;surfboard=1,8,g:..10A../.A10EA.;waveSplash0=-3,6,g:..E./E.A./.AA.;waveSplash1=-3,6,g:E3./.EA./AA..;cloudBig=12,2:..3w../.w3Ew./5wbw/.5b.;cloudMid=13,3:.3w./wEEbw/.3b.;cubeGlow=13,3:.y.y./A3EA/AEyEA/5A;hourglass0=13,1:5n/.byb./..y../.b.b./5n;hourglass1=13,1:5n/.b.b./..y../.byb./5n;pocketWatch=12,4:..y../.ywy./ywnwy/.3y.;micHand=13,2:.ZZ./ZwZZ/.gg./..g.*2;spotlight=5,-9:..VV../.VyyV./V.yy.V;book0=12,4:5B/B3wB/BwgwB/B3wB/5B;book1=12,4:BB.BB/BwBwB/BwgwB/BwBwB/BB.BB;bulbOff=5,-8:..gg../.g..g.*2/..cc..;bulbOn=5,-9:y.yy.y/.yVVy./y4Vy/..yy../..cc..;hotCup0=12,3:.m..m./m..m../5D./D3nDD/D3nD./.3D..;hotCup1=12,3:m..m../.m..m./5D./D3nDD/D3nD./.3D..;donut0=12,4:.3p./pywpp/pp.pn/5n/.3n.;donut1=12,4:.pp../pyw../pp.pn/5n/.3n.;habCactus=0,0,g:3.P3./..lGl../l.lGl../lGlGl.l/..lGlGl/.5n./..3n..;habLamp=0,0,g:..3l../.l3Vl./.l3Yl./..3l../3.z3.*4/..3z..;habHourglass=0,0,g:.5n./..byb../3.y3./..byb../.5n.;keyboard0=11,7:l5el/lwgwgwl/lg3wgl;keyboard1=11,7:l5el/lgwgwgl/l2g2wgl;scope0=13,2:..yBBb/yyDBbb/..yDD.;scope1=13,1:3.yBb/.yDBbb/yyDD..;fan0=13,2:.cwc./cwBwc/cwnwc/.3n./..n..;fan1=13,3:..cwc/.cwBw/3nc./.n3.;quillDrop=14,8:.B../kBB.|s!heart=5,-7:.r.r./5r/.3r./..r..;spark=5,-8:..y..*2/5y/..y..*2;z1=10,-6:4k/..k./.k../4k;z2=12,-9:3k/.k./3k;vein=5,-7:.r.r./rr.rr/5./rr.rr/.r.r.;bang=6,-8:.r.*3/3./.r.;bangSide=-1,-3:.r.*3/3./.r.;q=5,-9:.3k./k3.k/3.k./..k../5./..k..;note=5,-8:..kk./..k.k/..k../3k../kk3.;sweat=13,-4:.B./BbB*2/.B.;tilde=5,-7:.k3./k.k.k/3.k.;dozeZ0=@z2,12,-3;dozeZ1=@z1,13,-7;dozeZ2=14,-12:5k/3.k./..k../.k3./5k;fireSpark0=5,-8:..Y../f3.V/..f..;fireSpark1=5,-9:.V..f/..Y../f4.;fireSpark2=5,-8:f..Y./4.V/.f3.;sleepBubble0=12,4:.b./bEb/.b.;sleepBubble1=12,3:.bb./bEwb/bEEb/.bb.|m!cowboy=0,-2:5.6H5./3.10H3./..12R../..12#../..##o6#o##../16#/..12#../3.#.#4.#.#3.;shades=0,0:..12#../..4Gg##g4G../..12G../16#/..12#../3.#.#4.#.#3.;wizard=0,-3:7.MM7./6.MyMM6./5.6M5./..12M../..12#../..##o6#o##../16#/..12#../3.#.#4.#.#3.|ma.cowboy!trick=0,-2:4.6H6./..10H4./.12R3./..12#../..##o6#o##../16#/..12#../..#..#4.#..#..|ma.shades!trick=0,0:..12#../..GwGGw##GwGGw../..12G../16#/..12#../3.#.#4.#.#3.|ma.wizard!trick=0,-3:5.y10./4.yMyMM7./5.6M5./..12M../..12#../..##o6#o##../16#/..12#y./3.#.#4.#.#.y.';
 
   function decodeSpriteAtlas(raw) {
     const out = { c: {}, k: {}, d: {}, w: {}, p: {}, s: {}, m: {}, ma: {} };
@@ -617,7 +617,7 @@
   // 冰晶让位：头顶已有道具的姿态不挂冰晶；居中符号出现时冰晶暂隐，仅侧边汗滴与打盹 z 可共存
   const CRYSTAL_HIDE_POSES = new Set([
     'siren', 'onFire', 'cheerSticks', 'peek', 'flat', 'rickroll', 'carry', 'whaleSpout',
-    'slashGoal', 'slashBoost', 'slashSchedule', 'slashGrill', 'slashLearnBulb',
+    'slashGoal', 'slashBoost', 'slashSchedule', 'slashGrill', 'slashLearnBulb', 'workThink', 'alertWave',
   ]);
   const CRYSTAL_OK_SYMS = new Set([SYMS.sweat, SYMS.z1, SYMS.z2, SYMS.dozeZ0, SYMS.dozeZ1, SYMS.dozeZ2, SYMS.sleepBubble0, SYMS.sleepBubble1]);
   // 哈欠接伸懒腰：前 10 拍打哈欠，之后伸懒腰
@@ -675,7 +675,19 @@
     'slashLearnBulb:1=bulbOn/bulbOff~9-,e=happy/half~9-,y=spark/q~9-,K:a=stand/nod~9-,K:t=puff/curl~9-,C:R=up/~9-|' +
     'nightSip:e=half/happy~c,1=hotCup0/hotCup1~c,y=tilde,C:R=front,K:a=nod,K:t=curl|' +
     'feedCoffee:e=happy,1=hotCup0/hotCup1~c,y=heart,C:R=front,K:a=nod/stand~f,K:t=up/puff~f|' +
-    'feedDonut:b=squash/stand~c,l=crouch/stand~c,e=happy,1=donut0/donut1~0-10,y=heart,K:a=nod/stand~c,K:t=up/puff~c,C:R=front';
+    'feedDonut:b=squash/stand~c,l=crouch/stand~c,e=happy,1=donut0/donut1~0-10,y=heart,K:a=nod/stand~c,K:t=up/puff~c,C:R=front|' +
+    'workRun:l=crouch,z=1,1=keyboard0/keyboard1~f,C:b=stand/turnR~f,C:R=write1/write2~f,C:L=front/stub~f,K:a=stand/nod~f,K:w=write1/write2~f,K:t=sway/curl~f|' +
+    'workRunCheck:b=turnR/stand~c,e=upR/open~c,1=keyboard0,C:R=front,K:a=stand/nod~c,K:w=none,K:t=up/sway~c|' +
+    'workReadScan:b=turnR/stand~c,e=openL/openR~c,1=book1/book0~c,C:R=front,K:a=nod/stand~c,K:w=write1,K:t=curl/sway~c|' +
+    'workInspect:b=turnR,e=half/open~c,1=letter,C:R=front,K:a=nod/stand~c,K:w=write1,K:t=sway/curl~c|' +
+    'workWeb:b=turnR,e=openR/upR~c,1=scope0/scope1~c,C:R=front,K:a=stand/nod~c,K:w=write1,K:t=up/sway~c|' +
+    'workWebScan:b=leanR/turnR~c,e=upR/open~c,1=scope1/scope0~c,C:R=front,K:a=stand/airplane~c,K:w=write1,K:t=puff/sway~c|' +
+    'workThink:b=turnL,e=up/half~c,1=bulbOff,y=q,C:L=front,K:a=nod,K:t=curl|' +
+    'fanWind:e=happy/open~c,1=fan0/fan1~f,C:R=front/write1~f,K:a=stand/nod~c,K:w=write1/write2~f,K:t=sway/up~c|' +
+    'wipeSweat:e=half/shut~c,y=sweat,C:R=up/front~c,K:a=nod,K:w=groom1/groom2~f,K:t=curl|' +
+    'highFive:b=stand/squash~c,e=happy,y=spark,C:R=up/waveOut~c,K:a=stand/nod~c,K:w=upR/cheer~c,K:t=puff/up~c|' +
+    'dropPen:e=wide,1=quillDrop,y=bang,C:b=tall,C:L=up,C:R=up,K:a=airplane,K:w=up,K:t=puff|' +
+    'alertWave:e=wide/happy~c,y=bang,C:R=up/up/waveOut/waveOut~4,K:a=stand/nod~c,K:w=upR/upR/none/none~4,K:t=puff/up~c';
 
   const DSL_KEY_MAP = { 0: 'backProp', sh: 'shadow', b: 'body', e: 'eyes', l: 'legs', L: 'clawL', R: 'clawR', a: 'ears', w: 'paws', t: 'tail', m: 'mouth', 1: 'prop1', 2: 'prop2', y: 'extraSym', Y: 'forceSym', z: 'sink' };
   const POSE_DSL = Object.create(null);
@@ -895,6 +907,7 @@
     let prop1 = resolvePart(PROPS, s.prop1);
     let prop2 = resolvePart(PROPS, s.prop2);
     let extraSym = resolvePart(SYMS, s.extraSym) || (typeof s.extraSym === 'object' ? s.extraSym : null);
+    if (opts.peekAlert && extraSym === SYMS.bang) extraSym = SYMS.bangSide;
 
     if (blinkStage && BLINKABLE_POSES.has(poseKey)) {
       const eyeDx = eyes === p.eyes.open ? 0 : eyes === p.eyes.openL ? -1 : eyes === p.eyes.openR ? 1 : null;
@@ -1598,6 +1611,45 @@
     let lastMiniDisplay = null;
     const rim = { on: false, x: -9999, s: 0, t: 'default', d: true };
     let rimSig = '0';
+
+    // ── 工作姿态轮换 / 伙伴陪伴 / 长时间里程碑 / await-input 提醒状态 ──
+    const WORK_POSES = {
+      read: ['slashLearnBook', 'workReadScan'],
+      run: ['workRun', 'workRunCheck'],
+      edit: ['write', 'workInspect'],
+      web: ['workWeb', 'workWebScan'],
+      think: ['slashLearnBulb', 'workThink'],
+      other: ['write', 'workInspect'],
+    };
+    const WORK_ROT_MIN = 20000;
+    const WORK_ROT_MAX = 40000;
+    const LONG_COFFEE_MS = 300000;
+    const LONG_SWEAT_MS = 900000;
+    const AWAIT_HOP_MS = 8000;
+    let workKind = 'other';
+    let workVariant = 0;
+    let workVarTimer = 0;
+    let partnerActTimer = 0;
+    let longCoffeeTimer = 0;
+    let longSweatTimer = 0;
+    let streamStartAt = streaming ? nowMs() : 0;
+    let longCoffeeDone = false;
+    let longSweatDone = false;
+    let awaitInput = false;
+    let awaitHopTimer = 0;
+    let awaitHopCount = 0;
+    let criticalUntil = 0;
+    let lastCelebrateAt = -1e9;
+    let lastPartnerDelayMs = 0;
+    let lastWorkVarDelayMs = 0;
+    let partnerActCount = 0;
+    let partnerNapCount = 0;
+    const pickAlertActor = () => {
+      if (actors.cat && !isActorNarrowHidden(actors.cat)) return actors.cat;
+      if (actors.clawd && !isActorNarrowHidden(actors.clawd)) return actors.clawd;
+      return visibleMainActors()[0] || null;
+    };
+    const isCriticalOrWorkActive = (now = nowMs()) => Boolean(streaming || awaitInput || now < criticalUntil);
     const perfStats = {
       canvasDraws: 0,
       canvasSkips: 0,
@@ -1998,6 +2050,17 @@
         if (cat.stackedOn) { cat.stackedOn = null; cat.y = 0; }
         for (const e of [...activeMainActors(), ...miniCrabs]) {
           if (e && e.stackedOn === cat.id) { e.stackedOn = null; e.y = 0; }
+        }
+        if (awaitInput) {
+          if (cat.sym === 'bang') { cat.sym = null; cat.symUntil = 0; }
+          if (cat.seq) { cat.seq = null; cat.seqThen = null; }
+        }
+      }
+      if (changed && awaitInput && typeof performAwaitHop === 'function') {
+        const nextAlert = pickAlertActor();
+        if (nextAlert) {
+          nextAlert.clipStartTick = tickIdx;
+          performAwaitHop(true);
         }
       }
       return changed;
@@ -2401,6 +2464,22 @@
       [airPose, 1, 0, 0, -2],
       ['idle', 1, 2, -1, 0],
     ];
+    const alertHopSteps = [
+      ['alertWave', 1, -1, 1, -2],
+      ['alertWave', 2, 0, 0, -3],
+      ['alertWave', 1, 0, 0, -1],
+      ['alertWave', 1, 1, -1, 0],
+    ];
+    const peekAlertHopSteps = [
+      ['alertWave', 2, 0, 0, -2],
+      ['alertWave', 1, 0, 0, -1],
+      ['alertWave', 1, 0, 0, 0],
+    ];
+    const highFiveHopSteps = [
+      ['highFive', 2, -1, 1, -3],
+      ['highFive', 2, 0, 0, -1],
+      ['highFive', 1, 1, -1, 0],
+    ];
 
     const resolvePoseFor = (actor, now) => {
       if (actor.dragging) return 'dangle';
@@ -2414,11 +2493,20 @@
         actor.faceDir = null;
         actor.clipParam = null;
       }
+      if (awaitInput) {
+        const alertA = pickAlertActor();
+        if (actor === alertA) return 'alertWave';
+        return yieldMode === 'peek' ? 'peek' : 'idle';
+      }
       if (yieldMode === 'peek') return 'peek';
       const isWorker = isWorkingActor(actor);
       if (hasError && isWorker) return 'angry';
       if (streaming) {
-        return isWorker ? 'write' : actor.kind === 'cat' || actor.kind === 'whale' ? 'loaf' : 'sleep';
+        if (isWorker) {
+          const pair = WORK_POSES[workKind] || WORK_POSES.other;
+          return pair[workVariant % pair.length];
+        }
+        return actor.kind === 'cat' || actor.kind === 'whale' ? 'loaf' : actor.kind === 'dragon' ? 'sleep' : 'idle';
       }
       if (dozing) return 'sleep';
       if (!isWorker && (actor.kind === 'cat' || actor.kind === 'whale') && floor(now / 9000) % 2 === 1) return 'loaf';
@@ -2952,23 +3040,26 @@
         // 叠叠乐上层失衡：张钳/张爪
         if (a.stackedOn && pose === 'idle' && abs(a.balRot) > 1.5) pose = 'balance';
 
+        const isAlertNow = awaitInput && a === pickAlertActor();
         const sym =
           inspectState
             ? inspectState.sym || null
-            : a.sym && now < a.symUntil
-              ? a.sym
-              : dozing && pose === 'sleep'
-                ? dozeSymFor(a)
-                : pose === 'sleep' || pose === 'loaf'
-                  ? tickIdx % 8 < 4
-                    ? 'z1'
-                    : 'z2'
-                  : pose === 'angry'
-                    ? 'vein'
-                    : null;
+            : isAlertNow
+              ? 'bang'
+              : a.sym && now < a.symUntil
+                ? a.sym
+                : dozing && pose === 'sleep'
+                  ? dozeSymFor(a)
+                  : pose === 'sleep' || (pose === 'loaf' && !streaming)
+                    ? tickIdx % 8 < 4
+                      ? 'z1'
+                      : 'z2'
+                    : pose === 'angry'
+                      ? 'vein'
+                      : null;
         const localTick = inspectState
           ? inspectState.tick
-          : pose === 'write'
+          : pose === 'write' || pose === 'workRun'
             ? streamTier >= 3
               ? tickIdx
               : floor(tickIdx / 2)
@@ -2978,7 +3069,8 @@
         const hasRider = Boolean(findDirectRider(id));
         const effectivePose = inspectState ? inspectState.pose : hasRider && pose === 'idle' ? 'squash' : pose;
         const sulkJitter = effectivePose === 'sulk' && !reducedMotion && !inspectState ? (tickIdx % 4 < 2 ? 0 : -PX) : 0;
-        const liftPx = st?.lift && !reducedMotion ? st.lift * PX : 0;
+        const effLift = st?.lift && !reducedMotion ? (yieldMode === 'peek' && awaitInput ? max(-2, st.lift) : st.lift) : 0;
+        const liftPx = effLift * PX;
         const nodOffset = (now < a.nodUntil ? a.nodY : 0) + sulkJitter + liftPx;
         let sqW = inspectState ? inspectState.sqW : st ? st.sqW : 0;
         let sqH = inspectState ? inspectState.sqH : st ? st.sqH : 0;
@@ -2991,6 +3083,7 @@
         const layers = buildClipLayers(a.kind, effectivePose, localTick, {
           clipTick: inspectState ? inspectState.tick : max(0, tickIdx - a.clipStartTick),
           sym,
+          peekAlert: Boolean(awaitInput && yieldMode === 'peek' && !inspectState),
           blinkStage: inspectState ? null : fx.blinkStage,
           breath: inspectState ? false : fx.breath,
           earTwitch: inspectState ? null : forcedTwitch || fx.earTwitch,
@@ -3493,6 +3586,7 @@
 
     const stageBusy = () =>
       streaming ||
+      awaitInput ||
       hasError ||
       yieldMode !== 'none' ||
       activeMainActors().some((a) => a.dragging || a.stackedOn) ||
@@ -4455,19 +4549,24 @@
       if (disposed) return;
       syncFocusLatch();
       if (isHostDetached() || parked) {
+        clearWorkTimers();
+        clearAwaitTimer();
         syncHeartbeat();
         reclaimStageVram();
         return;
       }
       if (isDocHidden() || isHostSleeping()) {
+        clearWorkTimers();
+        clearAwaitTimer();
         syncHeartbeat();
         reclaimStageVram();
         return;
       }
+      resumeActiveActsTimers();
       if (dozing && !isWindowBlurred()) { wakeUp(); return; }
       syncHeartbeat();
       if (!theaterTimer && currentTickMs > 0 && !dozing && !reducedMotion) scheduleTheater();
-      if (!isWindowBlurred() && !isHostSleeping()) renderAllFrames();
+      if ((!isWindowBlurred() || isCriticalOrWorkActive()) && !isHostSleeping()) renderAllFrames();
     };
     const onWBlur = () => {
       if (disposed) return;
@@ -4509,12 +4608,13 @@
     const onHeartbeat = () => {
       if (disposed) return;
       const now = nowMs();
+      const blurPaused = isWindowBlurred() && !isCriticalOrWorkActive(now) && (dozing || !inTrans());
       if (
         isHostDetached() ||
         parked ||
         isDocHidden() ||
         isHostSleeping() ||
-        (isWindowBlurred() && (dozing || !inTrans())) ||
+        blurPaused ||
         (reducedMotion && !inTrans())
       ) {
         syncHeartbeat(now);
@@ -4530,20 +4630,21 @@
 
     function syncHeartbeat(now = nowMs()) {
       let targetMs = TICK;
+      const blurPaused = isWindowBlurred() && !isCriticalOrWorkActive(now) && (dozing || !inTrans());
       if (
         disposed ||
         isHostDetached() ||
         parked ||
         isDocHidden() ||
         isHostSleeping() ||
-        (isWindowBlurred() && (dozing || !inTrans())) ||
+        blurPaused ||
         (reducedMotion && !inTrans())
       ) {
         targetMs = 0;
       } else if (dozing && !stageBusy() && !hasDozeTransition(now)) {
         targetMs = DOZE_TICK;
       }
-      if (targetMs === 0 || dozing || reducedMotion) {
+      if (targetMs === 0 || dozing || reducedMotion || isWindowBlurred()) {
         clearTimeout(theaterTimer);
         theaterTimer = 0;
       } else if (!theaterTimer) {
@@ -4738,31 +4839,283 @@
       later(TICK * 2, () => resetHomePositions(false));
     };
 
-    const celebrateDone = () => {
-      const mains = activeMainActors();
+    // ── 工作态变体轮换、伙伴陪伴动作、长时间里程碑、await-input 提醒与完成/出错反应 ──
+    const clearWorkTimers = () => {
+      clearTimeout(workVarTimer); workVarTimer = 0;
+      clearTimeout(partnerActTimer); partnerActTimer = 0;
+      clearTimeout(longCoffeeTimer); longCoffeeTimer = 0;
+      clearTimeout(longSweatTimer); longSweatTimer = 0;
+    };
+    const clearAwaitTimer = () => {
+      clearTimeout(awaitHopTimer); awaitHopTimer = 0;
+    };
+    const canRunActiveActs = () =>
+      !disposed && !parked && !isHostDetached() && !isDocHidden() && !isHostSleeping();
+
+    const scheduleWorkVariant = () => {
+      clearTimeout(workVarTimer);
+      workVarTimer = 0;
+      if (!streaming || !canRunActiveActs()) return;
+      const delay = round(rand(WORK_ROT_MIN, WORK_ROT_MAX));
+      lastWorkVarDelayMs = delay;
+      workVarTimer = setTimeout(() => {
+        workVarTimer = 0;
+        if (!streaming || !canRunActiveActs()) return;
+        if (!awaitInput) {
+          workVariant = workVariant ? 0 : 1;
+          renderAllFrames();
+        }
+        scheduleWorkVariant();
+      }, delay);
+    };
+
+    const triggerPartnerCompanion = (forced = null) => {
+      if (disposed) return false;
+      const now = nowMs();
+      const workers = workingActors();
+      const lead = workers[0] || null;
+      const p = visibleMainActors().find((a) => !workers.includes(a)) || null;
+      if (!p || p.dragging || p.stackedOn) return false;
+      if (!forced && (awaitInput || yieldMode === 'peek' || (p.overridePose && now < p.overrideUntil))) return false;
+      let act = forced;
+      if (!act) {
+        if (random() < 0.18) {
+          act = 'nap';
+        } else {
+          const pool = p.kind === 'cat' ? ['look', 'coffee', 'fan', 'groom', 'stretch'] : ['look', 'coffee', 'fan', 'stretch'];
+          act = pool[floor(random() * pool.length)];
+        }
+      }
+      const face = lead ? faceToward(p, lead) : 'right';
+      const mir = face === 'left';
+      if (act === 'nap') {
+        partnerNapCount += 1;
+        startClip(p, 'sleep', round(rand(10000, 20000)));
+        recordInteraction('partner:nap', p.id, now);
+      } else if (act === 'look') {
+        startClip(p, 'lookNod', 2600, { face, param: 3 });
+        recordInteraction('partner:look', p.id, now);
+      } else if (act === 'coffee') {
+        startClip(p, 'feedCoffee', 2600, { mirror: mir, sym: 'heart' });
+        recordInteraction('partner:coffee', p.id, now);
+      } else if (act === 'fan') {
+        startClip(p, 'fanWind', 2800, { mirror: mir });
+        recordInteraction('partner:fan', p.id, now);
+      } else if (act === 'groom') {
+        startClip(p, p.kind === 'cat' ? 'groom' : 'polish', 2400, { sym: 'note' });
+        recordInteraction('partner:groom', p.id, now);
+      } else if (act === 'stretch') {
+        startClip(p, p.kind === 'cat' ? 'catStretch' : 'stretch', 2400);
+        recordInteraction('partner:stretch', p.id, now);
+      }
+      partnerActCount += 1;
+      renderAllFrames(now);
+      return true;
+    };
+
+    const schedulePartnerAct = () => {
+      clearTimeout(partnerActTimer);
+      partnerActTimer = 0;
+      if (!streaming || !canRunActiveActs()) return;
+      const delay = round(rand(WORK_ROT_MIN, WORK_ROT_MAX));
+      lastPartnerDelayMs = delay;
+      partnerActTimer = setTimeout(() => {
+        partnerActTimer = 0;
+        if (!streaming || !canRunActiveActs()) return;
+        triggerPartnerCompanion(null);
+        schedulePartnerAct();
+      }, delay);
+    };
+
+    const triggerLongMilestone = (kind, force = false) => {
+      const now = nowMs();
+      if (kind === 'coffee') {
+        if (!force && (longCoffeeDone || !streaming)) return false;
+        longCoffeeDone = true;
+        const workers = workingActors();
+        const lead = workers[0] || null;
+        const p = visibleMainActors().find((a) => !workers.includes(a)) || null;
+        if (p && !p.dragging && !p.stackedOn) {
+          startClip(p, 'feedCoffee', 2800, { mirror: lead ? p.x > lead.x : false, sym: 'heart' });
+          recordInteraction('long-coffee', p.id, now);
+          renderAllFrames(now);
+          return true;
+        }
+        recordInteraction('long-coffee', lead ? lead.id : 'none', now);
+        return false;
+      }
+      if (kind === 'sweat') {
+        if (!force && (longSweatDone || !streaming)) return false;
+        longSweatDone = true;
+        const lead = workingActors()[0] || null;
+        if (lead && !lead.dragging && !lead.stackedOn) {
+          startClip(lead, 'wipeSweat', 2200, { sym: 'sweat' });
+          recordInteraction('long-sweat', lead.id, now);
+          renderAllFrames(now);
+          return true;
+        }
+        return false;
+      }
+      return false;
+    };
+
+    const scheduleLongMilestones = () => {
+      clearTimeout(longCoffeeTimer); longCoffeeTimer = 0;
+      clearTimeout(longSweatTimer); longSweatTimer = 0;
+      if (!streaming || !canRunActiveActs()) return;
+      if (!streamStartAt) streamStartAt = nowMs();
+      const elapsed = max(0, nowMs() - streamStartAt);
+      if (!longCoffeeDone) {
+        longCoffeeTimer = setTimeout(() => {
+          longCoffeeTimer = 0;
+          if (streaming && canRunActiveActs() && !awaitInput) triggerLongMilestone('coffee', false);
+        }, max(0, LONG_COFFEE_MS - elapsed));
+      }
+      if (!longSweatDone) {
+        longSweatTimer = setTimeout(() => {
+          longSweatTimer = 0;
+          if (streaming && canRunActiveActs() && !awaitInput) triggerLongMilestone('sweat', false);
+        }, max(0, LONG_SWEAT_MS - elapsed));
+      }
+    };
+
+    function performAwaitHop(isInitial = false) {
+      const alertA = pickAlertActor();
+      if (!alertA) return;
+      const now = nowMs();
+      if (!isInitial) awaitHopCount += 1;
+      if (!reducedMotion && actorFree(alertA, now) && !findDirectRider(alertA.id)) {
+        playSeq(alertA, yieldMode === 'peek' ? peekAlertHopSteps : alertHopSteps);
+      }
+      renderAllFrames(now);
+    }
+
+    const scheduleAwaitHop = () => {
+      clearAwaitTimer();
+      if (!awaitInput || !canRunActiveActs()) return;
+      awaitHopTimer = setTimeout(() => {
+        awaitHopTimer = 0;
+        if (!awaitInput || !canRunActiveActs()) return;
+        performAwaitHop(false);
+        scheduleAwaitHop();
+      }, AWAIT_HOP_MS);
+    };
+
+    const resumeActiveActsTimers = () => {
+      if (!canRunActiveActs()) return;
+      if (streaming) {
+        if (!workVarTimer) scheduleWorkVariant();
+        if (!partnerActTimer) schedulePartnerAct();
+        if ((!longCoffeeDone && !longCoffeeTimer) || (!longSweatDone && !longSweatTimer)) scheduleLongMilestones();
+      }
+      if (awaitInput && !awaitHopTimer) scheduleAwaitHop();
+    };
+
+    const setAwaitInputState = (on) => {
+      const next = !!on;
+      if (next === awaitInput) return;
+      awaitInput = next;
+      const now = nowMs();
+      if (next) {
+        dozing = false;
+        awaitHopCount = 0;
+        for (const a of activeMainActors()) {
+          if (a.overridePose && a.overridePose !== 'dangle') {
+            a.overridePose = null;
+            a.overrideUntil = 0;
+          }
+        }
+        const alertA = pickAlertActor();
+        if (alertA) {
+          alertA.clipStartTick = tickIdx;
+          performAwaitHop(true);
+          recordInteraction('await-input:on', alertA.id, now);
+        }
+        scheduleAwaitHop();
+      } else {
+        clearAwaitTimer();
+        for (const a of activeMainActors()) {
+          if (a.sym === 'bang' && a.symUntil > now) { a.sym = null; a.symUntil = 0; }
+          if (a.seq && a.seq.some((st) => st.pose === 'alertWave')) { a.seq = null; a.seqThen = null; }
+        }
+        recordInteraction('await-input:off', 'stage', now);
+        if (streaming && canRunActiveActs()) scheduleLongMilestones();
+      }
+      syncHeartbeat(now);
+      renderAllFrames(now);
+    };
+
+    const playHighFive = (interactionName = 'high-five') => {
+      const now = nowMs();
+      if (awaitInput) setAwaitInputState(false);
+      const dup = now - lastCelebrateAt < 600;
+      if (dup && interactionName !== 'aura-complete') return;
+      lastCelebrateAt = now;
+      const mains = visibleMainActors();
       if (!mains.length) {
         crabsWave();
+        recordInteraction(interactionName, 'minis', now);
         return;
       }
-      const workers = workingActors();
-      const workerSet = new Set(workers);
+      criticalUntil = max(criticalUntil, now + 1350);
+      duetUntil = max(duetUntil, now + 1350);
+      if (!dup) {
+        for (const a of mains) { if (!a.dragging) { a.seq = null; a.seqThen = null; } }
+        if (mains.length >= 2) {
+          const sorted = [...mains].sort((u, v) => u.x - v.x);
+          const leftA = sorted[0];
+          const rightA = sorted[sorted.length - 1];
+          const gap = rightA.x - leftA.x;
+          const stepIn = !reducedMotion && gap > 46 && actorFree(leftA, now) && actorFree(rightA, now) ? min(10, round((gap - 44) / 2)) : 0;
+          if (stepIn > 0) {
+            leftA.x = clampActorX(leftA.x + stepIn);
+            rightA.x = clampActorX(rightA.x - stepIn);
+            enforceGroundSeparation();
+            later(1250, () => {
+              if (!disposed && !streaming && !awaitInput && !leftA.dragging && !rightA.dragging && !leftA.stackedOn && !rightA.stackedOn) {
+                resetHomePositions(true);
+                renderAllFrames();
+              }
+            });
+          }
+          for (const a of mains) {
+            startClip(a, 'highFive', 1200, { mirror: a === rightA, sym: 'spark' });
+            if (!reducedMotion && actorFree(a, now) && !findDirectRider(a.id)) playSeq(a, highFiveHopSteps);
+          }
+        } else {
+          const a = mains[0];
+          startClip(a, 'highFive', 1200, { sym: 'spark' });
+          if (!reducedMotion && actorFree(a, now) && !findDirectRider(a.id)) playSeq(a, highFiveHopSteps);
+        }
+      }
+      recordInteraction(interactionName, mains.length >= 2 ? `${mains[0].id}-${mains[1].id}` : mains[0].id, now);
+      syncHeartbeat(now);
+    };
+
+    const playStreamError = () => {
       const now = nowMs();
-      for (const w of workers) {
-        w.sym = 'heart';
-        w.symUntil = now + 1500;
+      if (awaitInput) setAwaitInputState(false);
+      const mains = visibleMainActors();
+      criticalUntil = max(criticalUntil, now + 1600);
+      const lead = workingActors()[0] || mains[0] || null;
+      for (const a of mains) {
+        if (!a.dragging) { a.seq = null; a.seqThen = null; }
+        if (reducedMotion) {
+          startClip(a, 'wow', 1500, { sym: 'bang' });
+        } else {
+          const pose = a === lead ? 'dropPen' : 'wow';
+          startClip(a, pose, 1500, { sym: 'bang' });
+          if (actorFree(a, now) && !findDirectRider(a.id)) {
+            playSeq(a, [[pose, 2, -1, 1, -2], [pose, 1, 1, -1, 0]]);
+          }
+        }
       }
-      if (reducedMotion) {
-        mains.forEach((a) =>
-          startClip(
-            a,
-            workerSet.has(a) ? 'happy' : a.kind === 'whale' ? 'whaleSpout' : 'happy',
-            900,
-            workerSet.has(a) ? { sym: 'heart' } : {}
-          )
-        );
-        return;
-      }
-      mains.forEach((a) => hop(a, 'jiggle'));
+      recordInteraction('stream-error', lead ? lead.id : 'minis', now);
+      syncHeartbeat(now);
+    };
+
+    const celebrateDone = () => {
+      playHighFive('high-five');
     };
 
     // ── 9 大 Slash 指令专属微剧场（2.4~2.8s，演完归零 0fps）──────────────────
@@ -4887,26 +5240,23 @@
         });
       },
       'aura-complete'() {
-        const now = nowMs();
-        const mains = activeMainActors();
-        if (!mains.length) {
-          crabsWave();
-          recordInteraction('aura-complete', 'minis', now);
-          return;
+        chromaGates.forged = true;
+        playHighFive('aura-complete');
+      },
+      'work-kind'(p) {
+        const raw = String(p?.kind || 'other').toLowerCase();
+        const nextKind = hasOwn(WORK_POSES, raw) ? raw : 'other';
+        const changed = nextKind !== workKind;
+        workKind = nextKind;
+        if (changed) workVariant = 0;
+        for (const w of workingActors()) {
+          if (w.overridePose === 'salute') { w.overridePose = null; w.overrideUntil = 0; }
         }
-        duetUntil = now + 2200;
-        const cat = mains.find((a) => a.kind === 'cat');
-        const clawd = mains.find((a) => a.kind === 'clawd');
-        for (const a of mains) {
-          if (a.kind === 'dragon') startClip(a, 'dragonFlame', 2000, { sym: 'spark' });
-          else if (a.kind === 'whale') startClip(a, 'whaleSpout', 2000, { sym: 'heart' });
-          else if (a.kind === 'cat') startClip(a, 'happy', 2000, { face: clawd ? faceToward(a, clawd) : 'left', sym: 'spark' });
-          else startClip(a, 'happy', 2000, { face: cat ? faceToward(a, cat) : 'right', sym: 'heart' });
-        }
-        if (!reducedMotion) {
-          mains.forEach((a) => hop(a, 'happy'));
-        }
-        recordInteraction('aura-complete', mains.length > 2 ? 'multi' : 'clawd-cat', now);
+        if (streaming) scheduleWorkVariant();
+        recordInteraction('work-kind:' + workKind, leaderActor()?.id || 'stage', nowMs());
+      },
+      'await-input'(p) {
+        setAwaitInputState(Boolean(p?.on));
       },
       campSwitch() {
         // 与 setState 自动触发 700ms 内去重，避免主代理双路调用时重复交接
@@ -4932,11 +5282,12 @@
       },
       'files-changed'() {
         chromaGates.forged = true;
+        if (streaming || awaitInput || nowMs() - lastCelebrateAt < 1500) return;
         for (const w of workingActors()) startClip(w, 'salute', 780, { sym: 'spark' });
       },
       complete() {
         chromaGates.forged = true;
-        celebrateDone();
+        playHighFive('high-five');
       },
       orchestrator(p) {
         orchestrator = !!p.on;
@@ -4946,11 +5297,11 @@
       },
       streamDone(p) {
         if (p.error) {
-          activeMainActors().forEach((a) => startClip(a, 'worry', 1500, { sym: 'sweat' }));
+          playStreamError();
           return;
         }
         chromaGates.forged = true;
-        celebrateDone();
+        playHighFive('high-five');
       },
       ripple(p) {
         const x = Number(p.x);
@@ -4965,6 +5316,7 @@
         }
       },
       send() {
+        if (awaitInput) setAwaitInputState(false);
         const workers = workingActors();
         const leader = workers[0] || null;
         if (!leader) {
@@ -4978,10 +5330,12 @@
       },
       'host-sleep'(p) {
         hostSleep = !!(p?.sleep);
+        if (hostSleep) { clearWorkTimers(); clearAwaitTimer(); }
+        else resumeActiveActsTimers();
         syncHeartbeat();
         if (hostSleep || isVramSleepState()) {
           reclaimStageVram();
-        } else if (!isWindowBlurred()) {
+        } else if (!isWindowBlurred() || isCriticalOrWorkActive()) {
           renderAllFrames();
         }
       },
@@ -5023,6 +5377,8 @@
         syncPwr();
         return;
       }
+      clearWorkTimers();
+      clearAwaitTimer();
       syncHeartbeat();
       if (isVramSleepState()) reclaimStageVram();
     };
@@ -5095,6 +5451,7 @@
     };
 
     syncPeekInteractivity();
+    if (streaming) resumeActiveActsTimers();
     renderAllFrames();
     syncHeartbeat();
 
@@ -5169,6 +5526,24 @@
         } else if (popoverRightWidth !== prev[0] || miniPileEnabled !== prev[7]) {
           resetHomePositions(popoverRightWidth !== prev[0]);
         }
+        if (streaming !== prev[2]) {
+          if (streaming) {
+            streamStartAt = nowMs();
+            longCoffeeDone = false;
+            longSweatDone = false;
+            workVariant = 0;
+            scheduleWorkVariant();
+            schedulePartnerAct();
+            scheduleLongMilestones();
+          } else {
+            clearWorkTimers();
+            streamStartAt = 0;
+            longCoffeeDone = false;
+            longSweatDone = false;
+            workKind = 'other';
+            workVariant = 0;
+          }
+        }
         if (yieldMode !== prev[5] || leapOffsetY !== prev[6]) syncPeekInteractivity();
         if (reducedMotion !== prev[10] || streaming !== prev[2]) syncHeartbeat();
         renderAllFrames();
@@ -5222,7 +5597,13 @@
             lastHandoffAt = 0;
             campHandoff(prevC);
           },
-          streamDone: () => { markActivity(); NOTIFY.streamDone({ error: false }); },
+          streamDone: () => { markActivity(); lastCelebrateAt = -1e9; NOTIFY.streamDone({ error: false }); },
+          streamDoneError: () => { markActivity(); NOTIFY.streamDone({ error: true }); },
+          awaitInputOn: () => { markActivity(); NOTIFY['await-input']({ on: true }); },
+          awaitInputOff: () => { markActivity(); NOTIFY['await-input']({ on: false }); },
+          workVariant: () => { markActivity(); streaming = true; workVariant = workVariant ? 0 : 1; syncHeartbeat(); },
+          longCoffee: () => { markActivity(); streaming = true; triggerLongMilestone('coffee', true); syncHeartbeat(); },
+          longSweat: () => { markActivity(); streaming = true; triggerLongMilestone('sweat', true); syncHeartbeat(); },
           crabRide: () => { markActivity(); miniPileEnabled = true; roster.minis = true; mascotSpec = encodeMascotSpec(roster); resetHomePositions(false); runCrabRide(true); },
           bump: () => {
             markActivity();
@@ -5264,7 +5645,33 @@
           effortHigh: () => NOTIFY['effort-tier']({ tier: 'xhigh' }),
         };
         if (hasOwn(DEMO, kind)) DEMO[kind]();
-        else if (typeof kind === 'string' && /^(?:slash:|\/)/.test(kind)) { markActivity(); runSlashTheater(kind.replace(/^(?:slash:|\/)/, '')); }
+        else if (hasOwn(THEATER_SCRIPTS, kind)) { markActivity(); runDuet(kind); }
+        else if (typeof kind === 'string' && kind.startsWith('work:')) {
+          markActivity();
+          if (awaitInput) setAwaitInputState(false);
+          const sub = kind.slice(5);
+          streaming = true;
+          if (!streamStartAt) streamStartAt = now;
+          for (const a of activeMainActors()) { a.overridePose = null; a.overrideUntil = 0; a.seq = null; a.seqThen = null; }
+          if (sub.endsWith(':alt')) {
+            workKind = hasOwn(WORK_POSES, sub.slice(0, -4)) ? sub.slice(0, -4) : 'other';
+            workVariant = 1;
+          } else {
+            workKind = hasOwn(WORK_POSES, sub) ? sub : 'other';
+            workVariant = 0;
+          }
+          scheduleWorkVariant();
+          schedulePartnerAct();
+          syncHeartbeat(now);
+          recordInteraction('work-kind:' + workKind, leader ? leader.id : 'stage', now);
+        } else if (typeof kind === 'string' && kind.startsWith('partner:')) {
+          markActivity();
+          if (awaitInput) setAwaitInputState(false);
+          streaming = true;
+          if (!streamStartAt) streamStartAt = now;
+          triggerPartnerCompanion(kind.slice(8));
+          syncHeartbeat(now);
+        } else if (typeof kind === 'string' && /^(?:slash:|\/)/.test(kind)) { markActivity(); runSlashTheater(kind.replace(/^(?:slash:|\/)/, '')); }
         else if (leader) {
           const mapped = { fire: 'onFire', cheer: 'cheerSticks', rickroll: 'rickroll', siren: 'siren' }[kind] || kind;
           if (['onFire', 'siren', 'spinHop'].includes(mapped)) dismountRidersSideHop(leader.id);
@@ -5320,6 +5727,7 @@
       },
       onUserType(text = '') {
         const now = nowMs();
+        if (awaitInput) setAwaitInputState(false);
         markActivity();
         const workers = workingActors();
         if (!workers.length) return;
@@ -5390,12 +5798,25 @@
           },
           perf: {
             timerIntervalMs: currentTickMs,
-            timerPaused: isHostDetached() || parked || isWindowBlurred() || isHostSleeping() || currentTickMs === 0,
+            timerPaused: isHostDetached() || parked || isDocHidden() || isHostSleeping() || currentTickMs === 0,
             vramReclaimed,
             canvasDraws: perfStats.canvasDraws,
             canvasSkips: perfStats.canvasSkips,
             domTransformWrites: perfStats.domTransformWrites,
             domTransformSkips: perfStats.domTransformSkips,
+          },
+          work: {
+            kind: workKind,
+            variant: workVariant,
+            awaitInput,
+            alertActorId: awaitInput ? (pickAlertActor()?.id || null) : null,
+            longCoffeeDone,
+            longSweatDone,
+            partnerActCount,
+            partnerNapCount,
+            lastPartnerDelayMs,
+            lastWorkVarDelayMs,
+            awaitHopCount,
           },
           lastInteraction: { ...lastInteraction },
           minis: miniCrabs.map((mc) => ({
@@ -5419,7 +5840,7 @@
               footY: round(computeWorldFootY(a)),
               worldCx: round(getEntWorldCx(a)),
               pose: resolvePoseFor(a, now),
-              sym: a.sym && now < a.symUntil ? a.sym : null,
+              sym: awaitInput && a === pickAlertActor() ? 'bang' : a.sym && now < a.symUntil ? a.sym : null,
               rot: effectiveRot(a, now),
               pokeCount: a.pokeCount,
               stackedOn: a.stackedOn,
@@ -5450,22 +5871,27 @@
       park(on = true) {
         if (disposed) return;
         parked = !!on;
+        if (parked) { clearWorkTimers(); clearAwaitTimer(); }
+        else resumeActiveActsTimers();
         syncHeartbeat();
         if (parked) {
           reclaimStageVram();
-        } else if (!isVramSleepState() && !isWindowBlurred()) {
+        } else if (!isVramSleepState() && (!isWindowBlurred() || isCriticalOrWorkActive())) {
           renderAllFrames();
         }
       },
       resume() {
         if (disposed) return;
         parked = false;
+        resumeActiveActsTimers();
         syncHeartbeat();
-        if (!isVramSleepState() && !isWindowBlurred()) renderAllFrames();
+        if (!isVramSleepState() && (!isWindowBlurred() || isCriticalOrWorkActive())) renderAllFrames();
       },
       syncPowerState: syncPwr,
       dispose() {
         disposed = true;
+        clearWorkTimers();
+        clearAwaitTimer();
         rim.on = false;
         rim.s = 0;
         rimSig = '0';

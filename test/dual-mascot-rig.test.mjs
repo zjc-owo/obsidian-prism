@@ -773,7 +773,7 @@ test('reducedMotion pauses idle heartbeat to 0fps (timerIntervalMs=0) and revive
   }
 });
 
-test('OP-1 & OP-3 regressions: streamDone error worry pose, window blur drag release, dynamic DPR resize & clean DOM dispose', () => {
+test('OP-1 & OP-3 regressions: streamDone error startle pose, window blur drag release, dynamic DPR resize & clean DOM dispose', () => {
   const winListeners = new Map();
   const mockWin = {
     devicePixelRatio: 1,
@@ -830,10 +830,10 @@ test('OP-1 & OP-3 regressions: streamDone error worry pose, window blur drag rel
   const hostEl = doc.createElement('div');
   const stage = rig.mountDualMascotStage(hostEl, { miniPileEnabled: true, reducedMotion: true });
 
-  // 1. Error termination sets 'worry' + 'sweat' instead of celebrating
+  // 1. Error termination sets static 'wow' + 'bang' under reducedMotion instead of celebrating
   stage.notify('streamDone', { error: true });
   const errSnap = stage.getLayoutSnapshot();
-  assert.ok(errSnap.actors.every((a) => a.pose === 'worry' && a.sym === 'sweat'));
+  assert.ok(errSnap.actors.every((a) => a.pose === 'wow' && a.sym === 'bang'));
 
   // 2. Dynamic multi-monitor DPR change resizes actor & mini-crab canvases on next render
   const catActorEl = hostEl.children.find((n) => n.getAttribute('data-mascot-id') === 'cat');

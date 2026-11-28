@@ -271,7 +271,7 @@
   let lastFormalConvEl = null;
   let lastFormalCascadeId = '';
   let lastStoreSnapKey = '';
-  const DIRTY_KEYS = 'f|t|r|s|a|c|b|o|l|tk|cf|g|m'.split('|');
+  const DIRTY_KEYS = 'f|t|r|s|a|c|b|o|l|tk|cf|g|m|w'.split('|');
   const dirtyFlags = {};
   const setAllDirty = (v) => { for (const k of DIRTY_KEYS) dirtyFlags[k] = v; };
   setAllDirty(true);
@@ -542,10 +542,46 @@
 
   // ── Official Dual Mascot Stage ─────────────────────────────────────────
   let msRoot = null, msRig = null, msAnc = null, msOrch = null, msLastTier, msLastHostSleep = false, msActAt = 0;
+  let msWK = '', msWA = 0, msLS = false, awOn = false, awDis = false;
 
   const notifyMascot = (eventName, payload) => {
     try { msRig?.notify?.(eventName, payload || {}); } catch {}
   };
+
+  const WK_IGN = /^(worked\s+for\b|已(运行|工作)\s+\d)/i, WK_TH = /^(thinking|正在思考)(\b|\.{2}|…)/i;
+  const WK_SK = /^(planner-response|turn-cards|cascade-system|changed-files|step-plan|worked-for)/;
+  const WK_R = [
+    ['think', /^(think(ing)?|thought|reason(ing)?)\b|^(正在|已)思考/i],
+    ['web', /^((brows|fetch|navigat|click|typ)(ed|ing)|screenshot|web\s*search)\b|^(已|正在)在浏览器中点击|^浏览|^截图/i],
+    ['read', /^((analyz|view|list|search|grepp?|inspect|check|open)(ed|ing)|read(ing)?|find(ing)?|found)\b|^(已|正在)(分析|查看|检查)|^搜索/i],
+    ['run', /^(ran|run(ning)?|execut(ed|ing)|command|terminal|shell|bash)\b|^(已|正在)?(运行|执行)|^终端/i],
+    ['edit', /^((edit|creat|updat|delet|patch|remov|renam)(ed|ing)|wrote|writ(e|ing)|modif(ied|ying))\b|^(已|正在)(编辑|创建|修改)|^(更新|创建)于|^写入文件|^删除/i],
+  ];
+  const wkTrim = (v) => String(v || '').replace(/\s+/g, ' ').trim();
+  const classifyWorkStepText = (raw) => { try { const s = wkTrim(raw); if (!s || WK_IGN.test(s)) return null; for (const [k, r] of WK_R) if (r.test(s)) return k; return 'other'; } catch { return 'other'; } };
+  const detectWorkKind = (sc) => {
+    try {
+      const rs = AF(qa(sc?.querySelectorAll ? sc : D, '[data-testid="agent-response"]')).filter((r) => !cl(r, S_SUB)), lat = rs[rs.length - 1];
+      if (!lat) return 'think';
+      const cs = AF(qa(lat, 'button,[role="button"],li,div'));
+      for (let i = cs.length - 1, lo = Math.max(0, cs.length - 64); i >= lo; i--) {
+        const el = cs[i]; if (!el || el.hidden || ha(el, 'hidden') || el.style?.display === 'none') continue;
+        const tid = tidOf(el), t = wkTrim(el[K_TC]);
+        if (tid === 'thinking-collapsible-trigger') { if (ga(el, 'data-op-thought-state') === 'streaming' || ha(el, 'data-ag-thought-streaming') || WK_TH.test(t)) return 'think'; continue; }
+        if (tid === 'planner-response-text') { if (t) return 'other'; continue; }
+        let sk = 0; for (let c = el; c && c !== lat; c = c[K_PE]) if (WK_SK.test(tidOf(c)) || ha(c, 'data-ag-owned') || ha(c, 'data-op-thought') || tagU(c) === 'PRE') { sk = 1; break; }
+        if (sk || el.children?.length > 4 || qs(el, '[data-testid="step-plan"]') || t.length < 2 || t.length > 200 || WK_IGN.test(t)) continue;
+        const k = classifyWorkStepText(t);
+        if (k && k !== 'other') { if (k === 'think' && !WK_TH.test(t)) continue; return k; }
+        const tg = tagU(el);
+        if (tg === 'BUTTON' || tg === 'LI' || ga(el, 'role') === 'button' || ha(el, 'data-step-index') || /(step|tool)[-_](row|item|call)/i.test(tid)) return 'other';
+      }
+      return 'think';
+    } catch { return 'other'; }
+  };
+  const syncWorkKind = (sc, run) => { if (!run) { if (msLS) msLS = false, msWK = '', msWA = 0; return; } msLS = true; const k = detectWorkKind(sc), now = performance.now(); if (k === msWK && now - msWA < 3000) return; msWK = k; msWA = now; notifyMascot('work-kind', { kind: k }); };
+  const pollWorkKind = (sc) => isMascotEnabled() && isConvRunning(true) && syncWorkKind(sc || activeConvView, 1);
+  const setAwait = (on, dis) => { if (dis) { if (!awOn) return; awDis = true; on = false; } else if (!on) awDis = false; const v = !!(on && !awDis); if (v !== awOn) { awOn = v; notifyMascot('await-input', { on: v }); } };
 
   const getLightweightActiveInfo = (card) => {
     if (!card) return null;
@@ -764,6 +800,7 @@
     msRoot = msRig = msAnc = msOrch = queuedCrabAnchor = null;
     msLastTier = undefined;
     msLastHostSleep = false;
+    msWK = ''; msWA = 0; msLS = awOn = awDis = false;
   };
 
   const syncCrab = (activeCard, activeInfo, modelInfo, yieldMode = 'none') => {
@@ -824,7 +861,7 @@
     if (!msRig && mountFn && canMountRealCanvas(msRoot)) {
       try {
         msRig = mountFn(msRoot, nextState);
-        if (msRig) { msRig.__r = rigMod; msRig.__h = rigHash; }
+        if (msRig) { msRig.__r = rigMod; msRig.__h = rigHash; if (awOn) notifyMascot('await-input', { on: true }); else if (activeInfo?.isRunning && msWK) notifyMascot('work-kind', { kind: msWK }); }
       } catch {
         msRig = null;
       }
@@ -1683,6 +1720,7 @@
     queuedCrabAnchor = priPlan?.queuedAnchor || null;
     syncCrab(primaryCard, activeInfoForCrab, primaryModelInfo, mascotShouldPeek ? 'peek' : 'none');
     syncCrabGeometryObservers(cards, primaryCard, primaryConv, mascotOn && !!(msRoot && msRoot[K_IC] !== false));
+    if (mascotOn) { setAwait(cPlan.awaitingDecision); syncWorkKind(primaryConv, !!activeInfoForCrab?.isRunning); }
     if (hs.pendingModelShiftNotify) {
       hs.pendingModelShiftNotify = false;
       notifyMascot('model-shift');
@@ -2348,6 +2386,7 @@
       if (tid === T_TK || tid === 'queued-messages-card' || tid === 'side-question-panel' || tid === T_RP || tid === 'agent-loading' || q(`${TK_SEL}, [data-testid="queued-messages-card"], ${S_RP}`)) {
         dirtyFlags.c = true;
       }
+      if (isAdded && isConvRunning(true)) dirtyFlags.w = true;
       if (role === 'dialog' || ancDlg) chkDlg(role === 'dialog');
       else if (tid === 'overview-panel' || cls.includes('agy-overlay')) dirtyFlags.o = true;
     }
@@ -2565,8 +2604,9 @@
       }
       if (flags.f || flags.c || modelOverlayChanged) {
         syncComposers(measured, deferHeavyConvWork);
-      } else if (!deferHeavyConvWork && flags.tk) {
-        streamChoreoCtl.syncThinkingSparks(latestPrimaryModelInfo, latestPaneModelMap);
+      } else {
+        if (!deferHeavyConvWork && flags.tk) streamChoreoCtl.syncThinkingSparks(latestPrimaryModelInfo, latestPaneModelMap);
+        if (flags.w || flags.l || flags.tk) pollWorkKind(measured.formalConv);
       }
       if (flags.f || flags.r || flags.c) {
         streamChoreoCtl.syncHeroRouteChoreography(measured);
@@ -2844,6 +2884,7 @@
   let lastSlashNotifyAt = 0;
   let lastSlashNotifyCmd = '';
   const dispatchComposerSubmit = (scopeEl) => {
+    setAwait(0, 1);
     const box = cl(scopeEl, `${S_IB}, .surface-composer-card, [data-testid="${T_SQ}"], [data-side-panel-focus-scope="true"]`);
     const ed = (box && qs(box, '[contenteditable="true"], textarea, input')) || scopeEl;
     const m = SLASH_CMD_RE.exec(String(ed?.innerText ?? ed?.[K_TC] ?? ed?.value ?? '').trim());
@@ -2935,6 +2976,7 @@
       const t = ev?.target;
       if (t?.closest) {
         trackActivePaneFromTarget(t, true);
+        if (cl(t, S_IB) && !cl(t, '.ag-cs-crab')) setAwait(0, 1);
         const sbRow = cl(t, '[data-testid="conversation-row-sidebar"]');
         if (sbRow) streamChoreoCtl.lockSidebarRowRunningOnPointerDown?.(sbRow);
         if (isSplitResizeHandle(t)) {
@@ -2981,6 +3023,7 @@
       const immediate = type === 'focusin' || type === 'mouseup' || type === 'transitionend';
       smoothCaretCtl.queue(isTyping, immediate, type === 'focusin', type === 'scroll');
       if (type === 'input' && cl(ev?.target, S_IB)) {
+        setAwait(0, 1);
         try { msRig?.onUserType?.((cl(ev.target, '[contenteditable="true"]') || ev.target)?.[K_TC] || ''); } catch {}
       }
     } catch {}
@@ -3247,6 +3290,7 @@
         if (homeStudioCtl.wasHero()) homeStudioCtl.scheduleUsageRollupRefresh(1800);
         else if (!getHomeStudioMod() && qs(D, '.agy-home')) requestHomeStudioChannelIfNeeded();
       }
+      pollWorkKind();
     }, nextMs);
   };
 
@@ -3288,6 +3332,7 @@
     version: VERSION,
     legacyApiVersion: LEGACY_API_VERSION,
     codeHash: CODE_HASH,
+    classifyWorkStepText,
     flattenCss: flattenMainStyleSheet,
     saveSettingsBatch,
     refreshConfig(next) {

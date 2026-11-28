@@ -173,9 +173,31 @@ The host exposes `off / minimal / low / medium / high / xhigh / max` plus `auto 
   - All plugin-owned DOM roots carry the 5 anti-translation attributes + `data-ag-no-i18n` with zero `innerHTML`; fixed a pre-existing `stepPacer` field collision (`entry.sk` -> `entry.skp`) so streamed finals commit immediately, and guarded `localStorage` access for opaque-origin documents.
   - [stream-choreography.js](../../stream-choreography.js) and the thought client share the same multilingual streaming detector. Stream choreography sets `data-ag-thought-streaming="1"` on live thought bodies so [vendor/omni-viewer/omni-client.js](../../vendor/omni-viewer/omni-client.js) skips partial URLs and rescans when streaming ends. Batch 4 retired `.ag-cs-thinking-spark[data-ag-owned="1"]` (sparing unmarked host nodes), `ag-cs-spark-orbit`, `data-ag-cs-thought-streaming` (including workbench comet painting), `data-ag-cs-spark-streaming`, `ag-cs-comet-tip`, `--_cb`/`--_cs`, and `data-ag-cs-pane-camp` across [style.css](../../style.css), [ui-runtime.js](../../ui-runtime.js), [stream-choreography.js](../../stream-choreography.js), and [cdp.js](../../cdp.js) (`LEGACY_RETIRED_CLEANUP` synced with `REMOVE_EXPRESSION`).
 
+## 伙伴动作
+
+第一批「工作态动态 + 关键时刻提醒」将像素伙伴（螃蟹 + 猫，[dual-mascot-rig.js](../../dual-mascot-rig.js)）与流式工作信号（[ui-runtime.js](../../ui-runtime.js)）解耦联动，消除长时间 AI 流式执行期间的定格与整段沉睡：
+
+- **工作信号（Ch1 `ui-runtime.js` → Ch10 `NOTIFY`）**：
+  - `work-kind`：流式进行中从最新一条 `[data-testid="agent-response"]`（排除子代理标签页、任务清单卡片 `[data-testid="step-plan"]` 与汇总折叠头 `[data-testid="worked-for-collapsible"]`）逆序扫描最新步骤行，按开头动词归类为 `read`（Analyzed / Read / Viewed / Listed / Searched / Grepped / Checked / 已分析 / 正在分析 / 已查看 / 已检查 / 搜索）、`run`（Ran / Run / Executed / Terminal / Shell / 运行 / 已运行 / 正在执行 / 终端）、`edit`（Edited / Created / Wrote / Updated / Deleted / Modified / 已编辑 / 已创建 / 已修改 / 更新于 / 写入文件 / 删除）、`web`（Browsed / Fetched / Navigated / Clicked / Typed / Screenshot / 已在浏览器中点击 / 浏览 / 截图）、`think`（思考块正在流式或尚无步骤行 / 正在思考）或 `other`（兜底，绝不抛错）。同类 3 秒内去抖不重复发；复用现有 `MutationObserver`（`dirtyFlags.w`）与低频轮询，不新增 document 级 subtree 观察，0 空转 rAF。
+  - `await-input`：复用 `detectVisibleDecisionTakeover` / `awaitingDecision`，决策卡片（`interaction-takeover-card` / `side-question-panel`）出现时发 `{ on: true }`，消失或用户开始打字 / 点击输入区时立即发 `{ on: false }`。
+  - `streamDone` / `complete` / `aura-complete`：沿用现有完成与错误信号；三类成功事件统一收敛到面对面击掌（`aura-complete` 保留 `lastInteraction.type` 兼容）并 600ms 去重，避免叠播。
+- **干活时的动作与新像素道具（全部沿用 `PX=3` 像素 DSL 与柔和中间调，零发光零彩虹色）**：
+  - **Worker 按 `work-kind` 换姿势并在同类持续时每 20–40 秒双变体轮换**：`read`（`slashLearnBook` 翻书 ↔ `workReadScan` 扫读）、`run`（`workRun` 敲新像素键盘 `keyboard0/keyboard1` ↔ `workRunCheck` 抬头看终端）、`edit` / `other`（`write` 写字 ↔ `workInspect` 举起纸看一眼）、`web`（`workWeb` 举新望远镜 `scope0/scope1` ↔ `workWebScan` 远望）、`think`（`slashLearnBulb` 头顶灯泡 ↔ `workThink` 思索）。
+  - **Partner 陪伴轮换**：流式期间默认清醒趴着/坐着看（不再整段冒 Z 沉睡），每 20–40 秒随机执行 1 次陪伴动作：抬头看 worker（`lookNod`）、递咖啡（`feedCoffee`）、扇扇子（`fanWind` + 新折扇道具 `fan0/fan1`）、猫理毛（`groom`）、伸懒腰后继续趴（`catStretch` / `stretch`）；偶尔（≤20% 概率，实测 18%）打盹 10–20 秒。
+  - **长时间里程碑（每段流式各最多 1 次）**：连续流式 `> 5` 分钟 partner 递一次咖啡（`long-coffee`）；`> 15` 分钟 worker 擦一次汗（`wipeSweat` + `sweat`，`long-sweat`）。
+- **关键时刻与旧反应去重**：
+  - `await-input on`：worker 停下手里的活；猫（可见时，窄屏藏猫或只螃蟹时自动交给螃蟹）立即切换 `alertWave` 朝用户挥手并显示 `!`（`bang`），之后每 8 秒轻跳一次，直到 `await-input off` 或用户打字/点击输入区。无发光、无闪屏、无声音。
+  - `await-input + peek` 几何防遮挡：决策卡片打开时舞台继续保持 `data-ag-mascot-peek="1"` 与 `z-index: 8; pointer-events: none`；rig 自动将 `!` 切换为头侧位 `bangSide`（`ox=-1, oy=-3`），并将轻跳峰值限制在 `2` 格（`6px`），使角色与 `!` 符号最高点均落在 `42px <= 52px` 卡片让位空间内，绝不压卡片内容也不被卡片盖住。
+  - `streamDone` 成功：两只面对面击掌（`highFive`，约 1.2s）+ 小跳；出错：两只惊吓（`wow` + `bang`），非减少动态下 worker 额外播放掉笔（`dropPen` + `quillDrop`），随后恢复。流式/提醒/刚完成期间抑制旧 `files-changed` 的 `salute`，`work-kind` 立即接管 `send` 的 `salute`，不再两套叠播。
+- **频率、性能与防遮挡规则**：
+  - 频率适中：干活变体与伙伴陪伴轮换均为 20–40s；关键时刻立即触发、`await-input` 每 8s 轻跳；空闲日常剧场维持原 4.6–7.2s 节奏。
+  - 窗口状态：可见但未聚焦（`isWindowBlurred`）时，干活轮换与关键时刻提醒照常播放（空闲仍保持 0fps 停摆）；`document.hidden` 时全部心跳与动作计时器暂停并回收显存，切回可见时恢复；每个 clip 播完不留 rAF，空闲 0 rAF。
+  - `prefers-reduced-motion`：保持 `timerIntervalMs = 0`（0fps），仅切换静态姿势与符号（如 `await-input` 静态 `alertWave` + `bang`、`streamDone` 出错静态 `wow` + `bang`），不跳不走。
+  - 道具越界与陈列页：所有新增道具/符号（`keyboard0/1`、`scope0/1`、`fan0/1`、`quillDrop`、`bangSide`）均不超出角色头顶 16px（最高 `oy = -3`，即头顶上 9px / 猫耳上 6px）。动作陈列页位于 [workbench/mascot-gallery.html](../../workbench/mascot-gallery.html)（`npm run workbench` 后访问 `/mascot-gallery.html`，支持 `?act=<name>` 与 `window.__galleryPlay(name)`）。
+
 ## Budgets & Measurements
 
-- **Channel 1 (`buildInjectExpression(DEFAULT_CONFIG)`)**: **`442,237 B`** (`auto` / default; max locale `ja`: **`442,569 B`**; cap **`< 450,000 B`**). [home-studio-panel.js](../../home-studio-panel.js) stays in deferred Channel 12 and [dual-mascot-rig.js](../../dual-mascot-rig.js) stays in deferred Channel 10 (**`99,146 B`**, zero cat assets in Ch1).
+- **Channel 1 (`buildInjectExpression(DEFAULT_CONFIG)`)**: **`444,701 B`** (`auto` / default, `+2,464 B` over `59eee51` baseline `442,237 B`, within `<= 2,500 B` delta & `<= 444,800 B` batch cap; max locale `ja`: **`445,033 B`**; gate cap **`< 450,000 B`**). [home-studio-panel.js](../../home-studio-panel.js) stays in deferred Channel 12 and [dual-mascot-rig.js](../../dual-mascot-rig.js) stays in deferred Channel 10 (**`105,414 B`**, cap **`<= 120,000 B`**, zero cat assets in Ch1).
 - **[pulse-vial-bridge.js](../../pulse-vial-bridge.js)**: **`49,977 B`** (uncompressed readable source; cap **`<= 50,000 B`**).
 - **Same-hash config refresh payloads**: **`2,685 B`** for the small fixture (`{ palette: 'warm' }`, cap **`< 4,096 B`**) and **`6,513 B`** for the worst-case full default config (`LC_ALL=ja`, `language: 'auto'`, `{ __ackEpoch: Number.MAX_SAFE_INTEGER }`, cap **`< 6,600 B`**; explicit `ja` without ack: **`5,641 B`**), since all new popover, effort-card, thought-card, home/heatmap/streak, and mascot i18n keys live across 8 languages + `yue` in [i18n-locales.js](../../i18n-locales.js) and module fallback tables without expanding `CH1_RUNTIME_UI_KEYS`.
 
