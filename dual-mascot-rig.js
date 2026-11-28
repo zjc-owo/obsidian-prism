@@ -20,7 +20,8 @@
    */
   const PX = 3;
   const TICK = 100;
-  const { max, min, round, abs, floor, random, sin, cos, PI } = Math;
+  const { max, min, round, abs, floor, sin, cos, PI } = Math;
+  const random = () => Math.random();
   const clamp = (v, lo, hi) => max(lo, min(hi, v));
   const isFin = Number.isFinite;
   const isFn = (v) => typeof v === 'function';
@@ -1628,6 +1629,7 @@
     let lastActivityAt = nowMs();
     let lastHandoffAt = 0;
     let duetUntil = 0;
+    let demoActiveUntil = 0;
     let lastUserTypeAt = -1e9;
     let typingLookUntil = 0;
     let typingResetTimer = 0;
@@ -2547,6 +2549,7 @@
         actor.walkSpeed = 0;
         actor.walkMinX = null;
         actor.walkMaxX = null;
+        actor.walkNoBounce = false;
       }
       if (awaitInput) {
         const alertA = pickAlertActor();
@@ -3052,7 +3055,7 @@
           const loX = isFin(a.walkMinX) ? max(8, a.walkMinX) : 8;
           const hiX = isFin(a.walkMaxX) ? min(clampActorX(9999), a.walkMaxX) : clampActorX(9999);
           a.x = clampActorX(clamp(a.x + a.patrolDir * stepPx, loX, hiX));
-          if (a.x <= max(12, loX) || a.x >= max(loX, hiX - 2)) a.patrolDir *= -1;
+          if (!a.walkNoBounce && (a.x <= max(12, loX) || a.x >= max(loX, hiX - 2))) a.patrolDir *= -1;
           syncAllStackedFollowers();
         }
 
@@ -3479,6 +3482,7 @@
       actor.walkSpeed = Number(opts.walkSpeed) || 0;
       actor.walkMinX = isFin(opts.walkMinX) ? opts.walkMinX : null;
       actor.walkMaxX = isFin(opts.walkMaxX) ? opts.walkMaxX : null;
+      actor.walkNoBounce = !!opts.walkNoBounce;
       actor.ptrEye = null;
       actor.ptrBody = null;
       if (opts.sym) {
@@ -3518,6 +3522,7 @@
       ent.walkSpeed = 0;
       ent.walkMinX = null;
       ent.walkMaxX = null;
+      ent.walkNoBounce = false;
       if (!opts.keepSeq) {
         ent.seq = null;
         ent.seqThen = null;
@@ -3681,11 +3686,31 @@
       for (const [k, w] of cands) if ((r -= w) < 0) return k;
       return cands[cands.length - 1][0];
     };
+    const findScrollBtnClearMinX = (w) => {
+      const scope = (isFn(hostEl.closest) && hostEl.closest('[data-testid="conversation-view"]')) || doc;
+      if (!scope || !isFn(scope.querySelector)) return null;
+      const sb = scope.querySelector('.agy-scroll-bottom, button[aria-label="Scroll to Bottom"]');
+      if (!sb || sb.isConnected === false || sb.hidden || sb.hasAttribute?.('hidden') || sb.classList?.contains?.('hidden')) return null;
+      const cs = win && isFn(win.getComputedStyle) ? win.getComputedStyle(sb) : null;
+      const dp = cs?.display || sb.style?.display || '';
+      if (dp === 'none') return null;
+      const vs = cs?.visibility || sb.style?.visibility || '';
+      if (vs === 'hidden' || vs === 'collapse') return null;
+      const sbR = isFn(sb.getBoundingClientRect) ? sb.getBoundingClientRect() : null;
+      if (sbR && (sbR.width <= 0 || sbR.height <= 0)) return null;
+      const sr = readCachedStageRect();
+      if (sbR && sr && isFin(sbR.right) && isFin(sr.left) && sbR.width > 0) {
+        return Math.ceil(sbR.right - sr.left + 12);
+      }
+      return Math.ceil(w / 2 + 28);
+    };
     const chaseBoundsX = () => {
       const w = readStageWidth();
       const maxX = clampActorX(9999);
-      const minX = clampActorX(min(maxX, max(8, Math.ceil(w / 2 + 30))));
-      return { minX, maxX };
+      const sbMinX = findScrollBtnClearMinX(w);
+      const rawMin = sbMinX !== null ? sbMinX : round(w * 0.25);
+      const minX = clampActorX(min(maxX, max(8, rawMin)));
+      return { minX, maxX, scrollBtnVisible: sbMinX !== null };
     };
 
     const stageBusy = () =>
@@ -3811,20 +3836,51 @@
           };
         }
         const b = chaseBoundsX();
-        const optL = { patrolDir: -1, face: 'left', mirror: true, walkSpeed: 6, walkMinX: b.minX, walkMaxX: b.maxX };
-        const optR = { patrolDir: 1, face: 'right', mirror: false, walkSpeed: 6, walkMinX: b.minX, walkMaxX: b.maxX };
+        const span = max(0, b.maxX - b.minX);
+        const minSep = span >= 140 ? min(64, max(50, round(span * 0.18))) : min(50, max(0, floor(span * 0.45)));
+        const runRange = max(0, span - minSep);
+        const spd = clamp(round(runRange / 9), 10, 30);
+        const leftHi = max(b.minX, b.maxX - minSep);
+        const rightLo = min(b.maxX, b.minX + minSep);
+        const startRight = (leftA.x + rightA.x) / 2 >= (b.minX + b.maxX) / 2;
+        const mkOpt = (dir, lo, hi, extra = null) => ({
+          patrolDir: dir,
+          face: dir < 0 ? 'left' : 'right',
+          mirror: dir < 0,
+          walkSpeed: spd,
+          walkMinX: lo,
+          walkMaxX: hi,
+          walkNoBounce: true,
+          ...(extra || {}),
+        });
+        if (startRight) {
+          return {
+            dur: 3850,
+            steps: [
+              [0, leftA.id, 'walk', 1150, mkOpt(-1, b.minX, leftHi)],
+              [150, rightA.id, 'walk', 1000, mkOpt(-1, rightLo, b.maxX, { sym: 'spark', symDurationMs: 650 })],
+              [1150, rightA.id, 'walk', 1050, mkOpt(1, rightLo, b.maxX)],
+              [1300, leftA.id, 'walk', 900, mkOpt(1, b.minX, leftHi, { sym: 'note', symDurationMs: 650 })],
+              [2200, leftA.id, 'walk', 550, mkOpt(-1, b.minX, leftHi)],
+              [2300, rightA.id, 'walk', 450, mkOpt(-1, rightLo, b.maxX)],
+              [2750, leftA.id, 'pant', 1000, { sym: 'puff' }],
+              [2750, rightA.id, 'pant', 1000, { sym: 'puff' }],
+              [3800, 'resetHome'],
+            ],
+          };
+        }
         return {
-          dur: 3650,
+          dur: 3850,
           steps: [
-            [0, leftA.id, 'walk', 850, optL],
-            [0, rightA.id, 'walk', 850, { ...optL, sym: 'spark', symDurationMs: 650 }],
-            [850, leftA.id, 'walk', 950, { ...optR, sym: 'note', symDurationMs: 650 }],
-            [850, rightA.id, 'walk', 950, optR],
-            [1800, leftA.id, 'walk', 550, optL],
-            [1800, rightA.id, 'walk', 550, optL],
-            [2350, leftA.id, 'pant', 1150, { sym: 'puff' }],
-            [2350, rightA.id, 'pant', 1150, { sym: 'puff' }],
-            [3550, 'resetHome'],
+            [0, rightA.id, 'walk', 1150, mkOpt(1, rightLo, b.maxX)],
+            [150, leftA.id, 'walk', 1000, mkOpt(1, b.minX, leftHi, { sym: 'spark', symDurationMs: 650 })],
+            [1150, leftA.id, 'walk', 1050, mkOpt(-1, b.minX, leftHi)],
+            [1300, rightA.id, 'walk', 900, mkOpt(-1, rightLo, b.maxX, { sym: 'note', symDurationMs: 650 })],
+            [2200, rightA.id, 'walk', 550, mkOpt(1, rightLo, b.maxX)],
+            [2300, leftA.id, 'walk', 450, mkOpt(1, b.minX, leftHi)],
+            [2750, leftA.id, 'pant', 1000, { sym: 'puff' }],
+            [2750, rightA.id, 'pant', 1000, { sym: 'puff' }],
+            [3800, 'resetHome'],
           ],
         };
       },
@@ -3937,10 +3993,11 @@
       if (NEW_DUETS.has(scriptName)) duetCooldownUntil[scriptName] = now + NEW_DUET_CD_MS;
       const serial = (duetSerial += 1);
       duetUntil = now + (spec.dur || 2500);
+      const fromDemo = !!opts.fromDemo;
+      if (fromDemo) demoActiveUntil = max(demoActiveUntil, duetUntil);
       clearPointerGaze(false);
       recordInteraction('duet:' + scriptName, mains.length >= 2 ? `${mains[0].id}-${mains[1].id}` : mains[0].id, now);
       const allowRed = !!opts.allowReduced;
-      const fromDemo = !!opts.fromDemo;
       const alive = () => serial === duetSerial && !disposed && !dozing && !stageBusy() && (allowRed || !reducedMotion) && !isHostSleeping() && (fromDemo || !isWindowBlurred());
       const exec = (step) => {
         const [, who, pose, dur, sOpts] = step;
@@ -3953,6 +4010,7 @@
         if (!st[0]) exec(st);
         else later(st[0], () => { if (alive()) { exec(st); renderAllFrames(); } });
       }
+      if (fromDemo) syncHeartbeat(now);
       renderAllFrames(now);
     };
 
@@ -3961,8 +4019,8 @@
         theaterTimer = 0;
         return;
       }
-      if (!stageBusy() && !reducedMotion && !dozing && !isHostSleeping() && !isWindowBlurred()) {
-        const now = nowMs();
+      const now = nowMs();
+      if (!stageBusy() && !reducedMotion && !dozing && !isHostSleeping() && !isWindowBlurred() && now >= duetUntil) {
         const mains = visibleMainActors();
         const allIdle = mains.every((a) => !a.overridePose || now >= a.overrideUntil);
         const crabBusy = miniCrabs.some((mc) => mc.act);
@@ -4893,7 +4951,7 @@
     const onHeartbeat = () => {
       if (disposed) return;
       const now = nowMs();
-      const blurPaused = isWindowBlurred() && !isCriticalOrWorkActive(now) && (dozing || !inTrans());
+      const blurPaused = isWindowBlurred() && !isCriticalOrWorkActive(now) && now >= demoActiveUntil && (dozing || !inTrans());
       if (
         isHostDetached() ||
         parked ||
@@ -4915,7 +4973,7 @@
 
     function syncHeartbeat(now = nowMs()) {
       let targetMs = TICK;
-      const blurPaused = isWindowBlurred() && !isCriticalOrWorkActive(now) && (dozing || !inTrans());
+      const blurPaused = isWindowBlurred() && !isCriticalOrWorkActive(now) && now >= demoActiveUntil && (dozing || !inTrans());
       if (
         disposed ||
         isHostDetached() ||
@@ -6142,6 +6200,7 @@
             clearPointerGaze(false);
             clearTypingGaze(false);
             duetUntil = 0;
+            demoActiveUntil = 0;
             for (const e of allActiveEnts()) { e.stackedOn = null; e.perchUntil = 0; resetActorTransient(e); e.y = 0; }
             resetHomePositions(false);
           },
@@ -6421,6 +6480,7 @@
           cuddleDozing,
           cuddleZzzId,
           lastDuetName,
+          chaseBounds: chaseBoundsX(),
           gaze: {
             active: pointerGazeActive,
             typing: typingLookUntil > now,

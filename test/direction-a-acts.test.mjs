@@ -900,6 +900,8 @@ test('B.2 partner stays awake (no Zzz) by default during streaming, rotates comp
       t.mock.timers.tick(21000);
     }
 
+    // Dispose first stage before seeding Math.random so its unseeded timers cannot shift stage2's LCG stream
+    stage.dispose();
     // Verify random partner rotation across 40 rounds keeps delays in [20000, 40000] and naps rare
     let origRand = Math.random;
     let seed = 1337;

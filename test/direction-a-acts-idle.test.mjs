@@ -157,6 +157,12 @@ function createRigMockDom({ width = 720, hidden = false, blurred = false, rect =
   const winListenerOpts = [];
   const mockWin = {
     devicePixelRatio: 1,
+    getComputedStyle(el) {
+      return {
+        display: el?.style?.display || 'block',
+        visibility: el?.style?.visibility || 'visible',
+      };
+    },
     MutationObserver: class {
       constructor(cb) { moCallback = cb; }
       observe() {}
@@ -223,11 +229,38 @@ function createRigMockDom({ width = 720, hidden = false, blurred = false, rect =
     },
   };
 
+  let scrollBtnEl = null;
+  const convViewEl = {
+    nodeType: 1,
+    querySelector(sel) {
+      if (scrollBtnEl && String(sel).includes('agy-scroll-bottom')) return scrollBtnEl;
+      return null;
+    },
+  };
+
   const host = mockDoc.createElement('div');
   host.clientWidth = width;
+  host.closest = (sel) => (String(sel).includes('conversation-view') ? convViewEl : null);
   host.getBoundingClientRect = () => {
     hostRectCalls += 1;
     return { ...stageRect };
+  };
+
+  const setScrollButton = (cfg) => {
+    if (!cfg) { scrollBtnEl = null; return null; }
+    const sbAttrs = new Map(Object.entries(cfg.attrs || {}));
+    const sbClasses = new Set(cfg.classes || ['agy-scroll-bottom']);
+    const sbRect = { left: 344, top: 360, right: 376, bottom: 392, width: 32, height: 32, ...(cfg.rect || {}) };
+    scrollBtnEl = {
+      nodeType: 1,
+      isConnected: cfg.isConnected !== false,
+      hidden: !!cfg.hidden,
+      style: { display: cfg.display || 'flex', visibility: cfg.visibility || 'visible' },
+      hasAttribute: (k) => sbAttrs.has(k),
+      classList: { contains: (c) => sbClasses.has(c) },
+      getBoundingClientRect: () => ({ ...sbRect }),
+    };
+    return scrollBtnEl;
   };
 
   const triggerResize = (nextWidth) => {
@@ -242,6 +275,7 @@ function createRigMockDom({ width = 720, hidden = false, blurred = false, rect =
     mockHtml,
     host,
     triggerResize,
+    setScrollButton,
     setStageRect(r) { stageRect = { ...stageRect, ...r }; },
     getHostRectCalls() { return hostRectCalls; },
     resetHostRectCalls() { hostRectCalls = 0; },
@@ -517,22 +551,22 @@ test('A.1 all 5 new DUETS execute cleanly, stay inside patrol bounds, and never 
     assert.ok(snap.actors.every((a) => a.pose === 'highFive' && a.sym === 'spark'), 'highFive duet must reach highFive+spark');
     t.mock.timers.tick(1800);
 
-    // chase: runs back & forth inside patrol range (>= W/2 + 30 clear of scroll-to-bottom), ends in pant + puff
+    // chase: runs back & forth inside patrol range (25% left bound when scroll-to-bottom hidden), ends in pant + puff
     stage.triggerDemo('duet:chase');
     assert.equal(stage.getLayoutSnapshot().lastInteraction.type, 'duet:chase');
-    const sbClearMinX = Math.ceil(720 / 2 + 14 + 16);
+    const minPatrolX = Math.round(720 * 0.25);
     const maxPatrolX = 720 - 88;
-    for (let step = 0; step < 22; step++) {
+    for (let step = 0; step < 27; step++) {
       t.mock.timers.tick(100);
       const s = stage.getLayoutSnapshot();
       for (const a of s.actors) {
-        assert.ok(a.x >= sbClearMinX && a.x <= maxPatrolX, `chase actor ${a.id} x=${a.x} must stay within [${sbClearMinX}, ${maxPatrolX}]`);
+        assert.ok(a.x >= minPatrolX && a.x <= maxPatrolX, `chase actor ${a.id} x=${a.x} must stay within [${minPatrolX}, ${maxPatrolX}]`);
       }
     }
-    t.mock.timers.tick(300);
+    t.mock.timers.tick(150);
     snap = stage.getLayoutSnapshot();
     assert.ok(snap.actors.every((a) => a.pose === 'pant' && a.sym === 'puff'), 'chase must conclude with both panting (pant + puff)');
-    t.mock.timers.tick(1400);
+    t.mock.timers.tick(1200);
 
     // pokeClaw: cat reaches -> clawd snaps -> cat hops back with ! -> both happy
     stage.triggerDemo('duet:pokeClaw');
@@ -569,6 +603,86 @@ test('A.1 all 5 new DUETS execute cleanly, stay inside patrol bounds, and never 
     t.mock.timers.tick(550);
     assert.equal(stage.getLayoutSnapshot().actors.filter((a) => a.pose === 'yawn').length, 2, 'second actor must catch yawn within 0.6-1.0s');
     t.mock.timers.tick(1200);
+  } finally {
+    stage.dispose();
+    env.restore();
+    restoreClock();
+  }
+});
+
+test('A.1b chaseBoundsX & chase displacement: 25% left bound when scroll-to-bottom hidden, button-right + 12px when visible, and real >=120px cumulative / >=100px span sprint', (t) => {
+  const restoreClock = enableSyncedFakeTimers(t);
+  const env = createRigMockDom({ width: 640, rect: { left: 100, top: 400, right: 740, bottom: 444, width: 640, height: 44 } });
+  const stage = rig.mountDualMascotStage(env.host, { camp: 'gemini', streaming: false, reducedMotion: false });
+  try {
+    // 1. Scroll-to-bottom button absent/hidden -> minX = round(w * 0.25) = 160, maxX = 640 - 88 = 552
+    let snap = stage.getLayoutSnapshot();
+    assert.equal(snap.chaseBounds.scrollBtnVisible, false);
+    assert.equal(snap.chaseBounds.minX, Math.round(640 * 0.25));
+    assert.equal(snap.chaseBounds.maxX, 640 - 88);
+    assert.ok(snap.chaseBounds.maxX - snap.chaseBounds.minX >= 220);
+
+    // Run chase with button hidden -> track per-actor minX, maxX, and cumulative displacement
+    const trackChase = (expectedMinX, expectedMaxX) => {
+      stage.triggerDemo('resetIdle');
+      const startSnap = stage.getLayoutSnapshot();
+      const prev = new Map(startSnap.actors.map((a) => [a.id, a.x]));
+      const lo = new Map(startSnap.actors.map((a) => [a.id, a.x]));
+      const hi = new Map(startSnap.actors.map((a) => [a.id, a.x]));
+      const cum = new Map(startSnap.actors.map((a) => [a.id, 0]));
+      stage.triggerDemo('duet:chase');
+      for (let i = 0; i < 36; i++) {
+        t.mock.timers.tick(100);
+        const s = stage.getLayoutSnapshot();
+        for (const a of s.actors) {
+          assert.ok(a.x >= expectedMinX && a.x <= expectedMaxX, `chase ${a.id} x=${a.x} must stay inside [${expectedMinX}, ${expectedMaxX}]`);
+          cum.set(a.id, cum.get(a.id) + Math.abs(a.x - prev.get(a.id)));
+          prev.set(a.id, a.x);
+          lo.set(a.id, Math.min(lo.get(a.id), a.x));
+          hi.set(a.id, Math.max(hi.get(a.id), a.x));
+        }
+      }
+      const out = {};
+      for (const id of prev.keys()) out[id] = { span: hi.get(id) - lo.get(id), cumulative: cum.get(id), minX: lo.get(id), maxX: hi.get(id) };
+      t.mock.timers.tick(400);
+      return out;
+    };
+
+    const hiddenStats = trackChase(Math.round(640 * 0.25), 640 - 88);
+    for (const [id, st] of Object.entries(hiddenStats)) {
+      assert.ok(st.span >= 100, `button-hidden chase ${id} visual span ${st.span}px must be >= 100px`);
+      assert.ok(st.cumulative >= 120, `button-hidden chase ${id} cumulative displacement ${st.cumulative}px must be >= 120px`);
+    }
+
+    // 2. Scroll-to-bottom button visible (right=436 in viewport, stage.left=100 -> sbRight-stageLeft+12 = 348)
+    env.setScrollButton({ rect: { left: 404, top: 360, right: 436, bottom: 392, width: 32, height: 32 } });
+    snap = stage.getLayoutSnapshot();
+    const expectedVisMinX = Math.ceil(436 - 100 + 12);
+    assert.equal(snap.chaseBounds.scrollBtnVisible, true);
+    assert.equal(snap.chaseBounds.minX, expectedVisMinX);
+    assert.equal(snap.chaseBounds.maxX, 640 - 88);
+
+    // Run chase with button visible on 720px stage (span >= 220px) -> strictly >= buttonRight + 12 & cumulative >= 120px
+    env.triggerResize(720);
+    env.setScrollButton({ rect: { left: 444, top: 360, right: 476, bottom: 392, width: 32, height: 32 } });
+    const visMin720 = Math.ceil(476 - 100 + 12); // 388
+    const visMax720 = 720 - 88; // 632 (span = 244 >= 220)
+    assert.equal(stage.getLayoutSnapshot().chaseBounds.minX, visMin720);
+    const visStats = trackChase(visMin720, visMax720);
+    for (const [id, st] of Object.entries(visStats)) {
+      assert.ok(st.minX >= visMin720, `button-visible chase ${id} minX=${st.minX} must stay >= ${visMin720}`);
+      assert.ok(st.cumulative >= 120, `button-visible chase (span>=220) ${id} cumulative ${st.cumulative}px must be >= 120px`);
+      assert.ok(st.span >= 100, `button-visible chase (span>=220) ${id} span ${st.span}px must be >= 100px`);
+    }
+
+    // 3. Hiding the scroll-to-bottom button (display:none or hidden) relaxes left bound back to 25%
+    env.setScrollButton({ hidden: true, rect: { left: 444, top: 360, right: 476, bottom: 392, width: 32, height: 32 } });
+    assert.equal(stage.getLayoutSnapshot().chaseBounds.scrollBtnVisible, false);
+    assert.equal(stage.getLayoutSnapshot().chaseBounds.minX, Math.round(720 * 0.25));
+
+    env.setScrollButton({ display: 'none', rect: { left: 444, top: 360, right: 476, bottom: 392, width: 32, height: 32 } });
+    assert.equal(stage.getLayoutSnapshot().chaseBounds.scrollBtnVisible, false);
+    assert.equal(stage.getLayoutSnapshot().chaseBounds.minX, Math.round(720 * 0.25));
   } finally {
     stage.dispose();
     env.restore();
@@ -1132,11 +1246,24 @@ test('C, E & F Chromium E2E: scroll-up opacity .35 + pointer-events none + overl
           const vp = document.querySelector('[data-testid="autoscroll-viewport"]');
           const st = document.querySelector('.ag-cs-crab.ag-cs-dual-stage');
           const act = st.querySelector('.ag-v2-mascot-actor');
-          const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          const waitForState = async (pred, timeoutMs = 1500) => {
+            const dl = Date.now() + timeoutMs;
+            while (Date.now() < dl) {
+              const running = typeof st.getAnimations === 'function'
+                ? st.getAnimations({ subtree: true }).some((a) => a.playState === 'running')
+                : false;
+              if (!running && pred()) return;
+              await new Promise((r) => requestAnimationFrame(r));
+            }
+          };
           // Ensure at bottom
           vp.scrollTop = vp.scrollHeight;
           vp.dispatchEvent(new Event('scroll'));
-          await wait(220);
+          await waitForState(() =>
+            st.getAttribute('data-ag-mascot-scrolled') === null &&
+            getComputedStyle(st).opacity === '1' &&
+            getComputedStyle(act).pointerEvents === 'auto'
+          );
           const atBottom = {
             attr: st.getAttribute('data-ag-mascot-scrolled'),
             op: getComputedStyle(st).opacity,
@@ -1148,7 +1275,12 @@ test('C, E & F Chromium E2E: scroll-up opacity .35 + pointer-events none + overl
           const maxScroll = Math.max(0, vp.scrollHeight - vp.clientHeight);
           vp.scrollTop = Math.max(0, maxScroll - 120);
           vp.dispatchEvent(new Event('scroll'));
-          await wait(240);
+          await waitForState(() =>
+            st.getAttribute('data-ag-mascot-scrolled') === '1' &&
+            getComputedStyle(st).opacity === '0.35' &&
+            getComputedStyle(st).pointerEvents === 'none' &&
+            getComputedStyle(act).pointerEvents === 'none'
+          );
           const scrolledUp = {
             maxScroll,
             attr: st.getAttribute('data-ag-mascot-scrolled'),
@@ -1159,7 +1291,11 @@ test('C, E & F Chromium E2E: scroll-up opacity .35 + pointer-events none + overl
 
           // Stack with Effort Card overlay -> z-index drops to 8 while opacity remains .35 & pointer-events none
           document.documentElement.setAttribute('data-ces-card-open', '1');
-          await wait(40);
+          await waitForState(() =>
+            getComputedStyle(st).zIndex === '8' &&
+            getComputedStyle(st).opacity === '0.35' &&
+            getComputedStyle(act).pointerEvents === 'none'
+          );
           const stacked = {
             attr: st.getAttribute('data-ag-mascot-scrolled'),
             op: getComputedStyle(st).opacity,
@@ -1171,7 +1307,11 @@ test('C, E & F Chromium E2E: scroll-up opacity .35 + pointer-events none + overl
           // Scroll back to bottom -> restores opacity 1 and pointer-events auto
           vp.scrollTop = vp.scrollHeight;
           vp.dispatchEvent(new Event('scroll'));
-          await wait(240);
+          await waitForState(() =>
+            st.getAttribute('data-ag-mascot-scrolled') === null &&
+            getComputedStyle(st).opacity === '1' &&
+            getComputedStyle(act).pointerEvents === 'auto'
+          );
           const backBottom = {
             attr: st.getAttribute('data-ag-mascot-scrolled'),
             op: getComputedStyle(st).opacity,
@@ -1199,12 +1339,21 @@ test('C, E & F Chromium E2E: scroll-up opacity .35 + pointer-events none + overl
 
         // Reduced motion disables opacity transition on stage
         await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-        const rmDur = await evalJson(`getComputedStyle(document.querySelector('.ag-cs-crab.ag-cs-dual-stage')).transitionDuration`);
+        const rmDur = await evalJson(`(async () => {
+          const st = document.querySelector('.ag-cs-crab.ag-cs-dual-stage');
+          const dl = Date.now() + 1500;
+          while (Date.now() < dl) {
+            const d = getComputedStyle(st).transitionDuration;
+            if (d === '0s') return d;
+            await new Promise((r) => requestAnimationFrame(r));
+          }
+          return getComputedStyle(st).transitionDuration;
+        })()`);
         assert.equal(rmDur, '0s', 'prefers-reduced-motion must set stage transition-duration to 0s');
         await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 
-        // 2. mascot-gallery.html: ?act=duet:pokeClaw + all 16 new buttons & __galleryPlay
-        await send('Page.navigate', { url: `${baseUrl}/mascot-gallery.html?act=duet:pokeClaw` });
+        // 2. mascot-gallery.html: ?act=duet:pokeClaw + all 16 new buttons & __galleryPlay + real duet:chase displacement at width=640
+        await send('Page.navigate', { url: `${baseUrl}/mascot-gallery.html?act=duet:pokeClaw&width=640` });
         await evalJson(`(async () => {
           const dl = Date.now() + 5000;
           while (Date.now() < dl) {
@@ -1249,7 +1398,31 @@ test('C, E & F Chromium E2E: scroll-up opacity .35 + pointer-events none + overl
           window.__galleryPlay('scroll:bottom');
           checks.scrollBottomAttr = st.getAttribute('data-ag-mascot-scrolled');
 
-          return { missing, initType, checks };
+          // Real duet:chase at width=640: verify real visual displacement >= 100px span & >= 120px cumulative inside bounds
+          window.__galleryStage.triggerDemo('resetIdle');
+          const chaseBounds = window.__galleryStage.getLayoutSnapshot().chaseBounds;
+          const startActors = window.__galleryStage.getLayoutSnapshot().actors;
+          const prev = new Map(startActors.map((a) => [a.id, a.x]));
+          const lo = new Map(startActors.map((a) => [a.id, a.x]));
+          const hi = new Map(startActors.map((a) => [a.id, a.x]));
+          const cum = new Map(startActors.map((a) => [a.id, 0]));
+          let outOfBounds = false;
+          window.__galleryPlay('duet:chase');
+          for (let i = 0; i < 24; i++) {
+            await new Promise((r) => setTimeout(r, 110));
+            const s = window.__galleryStage.getLayoutSnapshot();
+            for (const a of s.actors) {
+              if (a.x < chaseBounds.minX || a.x > chaseBounds.maxX) outOfBounds = true;
+              cum.set(a.id, cum.get(a.id) + Math.abs(a.x - prev.get(a.id)));
+              prev.set(a.id, a.x);
+              lo.set(a.id, Math.min(lo.get(a.id), a.x));
+              hi.set(a.id, Math.max(hi.get(a.id), a.x));
+            }
+          }
+          const chaseStats = {};
+          for (const id of prev.keys()) chaseStats[id] = { span: hi.get(id) - lo.get(id), cumulative: cum.get(id) };
+
+          return { missing, initType, checks, chaseBounds, chaseStats, outOfBounds };
         })()`);
 
         assert.deepEqual(galleryRes.missing, [], `gallery missing buttons: ${galleryRes.missing.join(', ')}`);
@@ -1262,6 +1435,12 @@ test('C, E & F Chromium E2E: scroll-up opacity .35 + pointer-events none + overl
         assert.equal(galleryRes.checks.send, true);
         assert.equal(galleryRes.checks.scrollUpAttr, '1');
         assert.equal(galleryRes.checks.scrollBottomAttr, null);
+        assert.equal(galleryRes.chaseBounds.scrollBtnVisible, false);
+        assert.equal(galleryRes.outOfBounds, false, 'gallery chase must stay strictly within chaseBounds');
+        for (const [id, cs] of Object.entries(galleryRes.chaseStats)) {
+          assert.ok(cs.span >= 100, `gallery width=640 chase ${id} visual span ${cs.span}px must be >= 100px`);
+          assert.ok(cs.cumulative >= 120, `gallery width=640 chase ${id} cumulative ${cs.cumulative}px must be >= 120px`);
+        }
       },
     });
   } finally {

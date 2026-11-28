@@ -201,7 +201,7 @@ The host exposes `off / minimal / low / medium / high / xhigh / max` plus `auto 
   - 仅当两只主角色均可见、均空闲、窗口聚焦且非 `prefers-reduced-motion` 时，由现有空闲剧场（节拍维持 4.6–7.2s 不变）触发；窄屏藏猫（`< 380px`）时不跑双人剧本，维持单人日常池。
   - 在 `DUETS` 中新增 5 个双人剧本（共 9 个），总出现概率从 30% 提升至约 40%，同剧本不连续重复，且 5 个新剧本各自独立冷却 `>= 60s`：
     - `highFive`（约 2s）：两只向中间走近 → 击掌（复用 `highFive` + `spark`）→ 回原位。
-    - `chase`（约 3–4s）：一只追另一只来回 1.5 趟后坐下喘气（`pant` + `puff` 符号）；水平移动严格受 `clampActorX` 及滚到底部按钮右侧安全区间限制，不侵入输入框按钮、滚到底部按钮或 Turbo 盾牌区域。
+    - `chase`（约 3–4s）：逃跑方先向空旷端冲刺，追逐方随后跟上再一起折返半趟，最后坐下喘气（`pant` + `puff` 符号）；水平范围由 `chaseBoundsX` 决定——滚到底部按钮不可见时左端放宽至舞台宽度的 `25%`，按钮可见时左端收紧至按钮右缘 `+ 12px`（仅在剧本/靠拢启动时读现有几何，0 每帧布局读取），右端维持 `clampActorX` 上限，不侵入输入框按钮、滚到底部按钮或 Turbo 盾牌区域。
     - `pokeClaw`（约 2.5s）：猫伸爪戳螃蟹钳子（`pokeReach`）→ 螃蟹钳子一夹（`clawSnap`）→ 猫往后小跳并冒低位 `!`（`pokeHop` + `bangLow`）→ 两只 `happy` 眼。
     - `butterflyWatch`（约 3s）：复用蝴蝶绘制，蝴蝶从两只之间飞过，两只眼睛与朝向同步追视（`bfWatch`），猫最后伸爪扑空（`bfPounce` → `tilt`）。
     - `yawnContagion`（约 2s）：一只打哈欠，0.6–1.0s 后传染给另一只打哈欠。
@@ -217,7 +217,7 @@ The host exposes `off / minimal / low / medium / high / xhigh / max` plus `auto 
 
 ## Budgets & Measurements
 
-- **Channel 1 (`buildInjectExpression(DEFAULT_CONFIG)`)**: **`445,594 B`** (`auto` / default, `+483 B` vs `445,111 B`, within `<= 445,600 B` batch cap; max explicit locale `ja`: **`445,926 B`**, `LC_ALL=ja` `auto`: **`446,768 B`**; gate cap **`< 450,000 B`**). [home-studio-panel.js](../../home-studio-panel.js) stays in deferred Channel 12 and [dual-mascot-rig.js](../../dual-mascot-rig.js) stays in deferred Channel 10 (**`115,510 B`**, cap **`<= 120,000 B`**, zero cat assets in Ch1).
+- **Channel 1 (`buildInjectExpression(DEFAULT_CONFIG)`)**: **`445,594 B`** (`auto` / default, `+483 B` vs `445,111 B`, within `<= 445,600 B` batch cap; max explicit locale `ja`: **`445,926 B`**, `LC_ALL=ja` `auto`: **`446,768 B`**; gate cap **`< 450,000 B`**). [home-studio-panel.js](../../home-studio-panel.js) stays in deferred Channel 12 and [dual-mascot-rig.js](../../dual-mascot-rig.js) stays in deferred Channel 10 (**`116,966 B`**, cap **`<= 120,000 B`**, zero cat assets in Ch1).
 - **[pulse-vial-bridge.js](../../pulse-vial-bridge.js)**: **`49,977 B`** (uncompressed readable source; cap **`<= 50,000 B`**).
 - **Same-hash config refresh payloads**: **`2,685 B`** for the small fixture (`{ palette: 'warm' }`, cap **`< 4,096 B`**) and **`6,513 B`** for the worst-case full default config (`LC_ALL=ja`, `language: 'auto'`, `{ __ackEpoch: Number.MAX_SAFE_INTEGER }`, cap **`< 6,600 B`**; explicit `ja` without ack: **`5,641 B`**), since all new popover, effort-card, thought-card, home/heatmap/streak, and mascot i18n keys live across 8 languages + `yue` in [i18n-locales.js](../../i18n-locales.js) and module fallback tables without expanding `CH1_RUNTIME_UI_KEYS`.
 
