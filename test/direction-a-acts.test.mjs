@@ -510,24 +510,34 @@ test('A.1 work-kind classifier covers EN/ZH verbs, ignores summaries, falls back
 
     // Real screenshot & English step lines
     assert.equal(classify('Analyzed index.html #L295-380'), 'read');
+    assert.equal(classify('Analyzedindex.html'), 'read');
+    assert.equal(classify('Analyzedindex.html#L295-380'), 'read');
     assert.equal(classify('Read dual-mascot-rig.js'), 'read');
+    assert.equal(classify('Reading…'), 'read');
+    assert.equal(classify('Readingindex.html'), 'read');
     assert.equal(classify('Viewed style.css'), 'read');
+    assert.equal(classify('Viewedstyle.css'), 'read');
     assert.equal(classify('Listed files in test/'), 'read');
     assert.equal(classify('Searched for work-kind'), 'read');
     assert.equal(classify('Grepped "NOTIFY" across repo'), 'read');
 
     assert.equal(classify('Ran read settings and provider sample on U30 Air ›'), 'run');
+    assert.equal(classify('Ran'), 'run');
     assert.equal(classify('Running npm run test:gates'), 'run');
+    assert.equal(classify('Runningnpm test'), 'run');
     assert.equal(classify('Executed git status'), 'run');
     assert.equal(classify('Terminal command finished'), 'run');
 
     assert.equal(classify('Edited dual-mascot-rig.js'), 'edit');
+    assert.equal(classify('Editedmihomo_gen.go+20'), 'edit');
     assert.equal(classify('Created test/direction-a-acts.test.mjs'), 'edit');
+    assert.equal(classify('Createdmascot.js'), 'edit');
     assert.equal(classify('Wrote workbench/mascot-gallery.html'), 'edit');
     assert.equal(classify('Updated docs/ops/README.md'), 'edit');
     assert.equal(classify('Deleted obsolete.tmp'), 'edit');
 
     assert.equal(classify('Browsed https://example.com'), 'web');
+    assert.equal(classify('Browsedhttps://example.com'), 'web');
     assert.equal(classify('Fetched API schema'), 'web');
     assert.equal(classify('Navigated to /mascot-gallery.html'), 'web');
     assert.equal(classify('Clicked Submit button'), 'web');
@@ -536,6 +546,15 @@ test('A.1 work-kind classifier covers EN/ZH verbs, ignores summaries, falls back
 
     assert.equal(classify('Thinking...'), 'think');
     assert.equal(classify('Thought for 4s'), 'think');
+
+    // Prose words starting with short verb prefixes must NOT false-positive
+    assert.equal(classify('Ready to deploy changes'), 'other');
+    assert.equal(classify('Reader mode enabled'), 'other');
+    assert.equal(classify('Readability improved'), 'other');
+    assert.equal(classify('Random note in prose'), 'other');
+    assert.equal(classify('Range check failed'), 'other');
+    assert.equal(classify('Writer buffer flushed'), 'other');
+    assert.equal(classify('Adding Apple App Store direct rules and overseas QUIC reject'), 'other');
 
     // Chinese verbs (host-i18n zh-CN + common patterns)
     assert.equal(classify('已分析 index.html'), 'read');
@@ -581,6 +600,8 @@ test('A.1 & A.2 ui-runtime DOM work-kind detection, 3s same-kind debounce, and a
     h.card.appendChild(cancelBtn);
 
     const resp = h.makeEl('div', { attrs: { 'data-testid': 'agent-response' } });
+    const stepList = h.makeEl('div', { attrs: { 'data-step-list': 'true' } });
+    resp.appendChild(stepList);
     h.viewport.appendChild(resp);
 
     // 1. Streaming with no step rows yet -> think
@@ -600,33 +621,33 @@ test('A.1 & A.2 ui-runtime DOM work-kind detection, 3s same-kind debounce, and a
     h.sandbox.__agPrism.sync();
     assert.equal(wkEvents().length, 2, 'same work-kind after >=3s may emit');
 
-    // 4. Add real step rows -> immediate emit on kind change
+    // 4. Add real step rows inside [data-step-list] -> emits on kind change after >=800ms throttle window
     const row1 = h.makeEl('button', { textContent: 'Analyzed index.html #L295-380' });
-    resp.appendChild(row1);
-    h.advancePerf(200);
+    stepList.appendChild(row1);
+    h.advancePerf(850);
     h.sandbox.__agPrism.sync();
     assert.equal(wkEvents().at(-1).payload.kind, 'read');
 
     const row2 = h.makeEl('button', { textContent: 'Ran read settings and provider sample on U30 Air ›' });
-    resp.appendChild(row2);
-    h.advancePerf(200);
+    stepList.appendChild(row2);
+    h.advancePerf(850);
     h.sandbox.__agPrism.sync();
     assert.equal(wkEvents().at(-1).payload.kind, 'run');
 
     // Step-plan and worked-for summary must be ignored in favor of real latest step row
     const plan = h.makeEl('div', { attrs: { 'data-testid': 'step-plan' } });
     plan.appendChild(h.makeEl('button', { textContent: 'Edited plan item' }));
-    resp.appendChild(plan);
+    stepList.appendChild(plan);
     const worked = h.makeEl('button', { attrs: { 'data-testid': 'worked-for-collapsible' }, textContent: 'Worked for 15s' });
-    resp.appendChild(worked);
+    stepList.appendChild(worked);
     h.advancePerf(3500);
     h.sandbox.__agPrism.sync();
     assert.equal(wkEvents().at(-1).payload.kind, 'run', 'step-plan & worked-for must not override latest step row');
 
-    // Unrecognized step button falls back cleanly to 'other'
-    const row3 = h.makeEl('button', { textContent: 'Hydrated state snapshot' });
-    resp.appendChild(row3);
-    h.advancePerf(100);
+    // Unrecognized real step slot falls back cleanly to 'other'
+    const row3 = h.makeEl('div', { attrs: { 'data-testid': 'tool-call-row' }, textContent: 'Hydrated state snapshot' });
+    stepList.appendChild(row3);
+    h.advancePerf(850);
     h.sandbox.__agPrism.sync();
     assert.equal(wkEvents().at(-1).payload.kind, 'other');
 
@@ -659,6 +680,146 @@ test('A.1 & A.2 ui-runtime DOM work-kind detection, 3s same-kind debounce, and a
     // Clicking composer input area dismisses await-input too
     h.doc.dispatch('pointerdown', { type: 'pointerdown', target: h.editor });
     assert.deepEqual(awEvents().map((e) => e.payload.on), [true, false, true, false], 'clicking composer input must dismiss await-input');
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('A.1 real Antigravity host DOM fixture (glued span+filename+diff, collapsed group, tool-group header, agent-loading, fade-in prose/li) & 800ms scan throttle', () => {
+  const h = createUiRuntimeVmHarness();
+  try {
+    const cancelBtn = h.makeEl('button', { attrs: { 'data-testid': 'input-cancel-button' } });
+    h.card.appendChild(cancelBtn);
+
+    const resp = h.makeEl('div', { attrs: { 'data-testid': 'agent-response' } });
+    const stepList = h.makeEl('div', { attrs: { 'data-step-list': 'true' } });
+    resp.appendChild(stepList);
+    h.viewport.appendChild(resp);
+
+    // Count DOM queries for [data-step-list] on agent-response to prove 800ms throttle skips DOM work
+    let stepListQueries = 0;
+    const origRespQsa = resp.querySelectorAll.bind(resp);
+    resp.querySelectorAll = (sel) => {
+      if (String(sel).includes('data-step-list')) stepListQueries += 1;
+      return origRespQsa(sel);
+    };
+
+    const wkEvents = () => h.events.filter((e) => e.type === 'notify' && e.name === 'work-kind');
+
+    // 1. Tool-group header ONLY (no inner rows yet) + agent-loading + fade-in streaming prose + markdown <li>
+    //    NONE of these may trigger edit/read/run/web classification!
+    const group = h.makeEl('div', { attrs: { 'data-testid': 'tool-group-collapsible' } });
+    const groupBtn = h.makeEl('button', { attrs: { 'aria-expanded': 'true' } });
+    groupBtn.appendChild(h.makeEl('span', { textContent: 'Edited Apple App Store direct rules and overseas QUIC reject' }));
+    groupBtn.appendChild(h.makeEl('span', { attrs: { 'data-testid': 'tool-group-elapsed', class: 'text-muted-foreground' }, textContent: '1m 4s' }));
+    const groupBody = h.makeEl('div');
+    group.appendChild(groupBtn);
+    group.appendChild(groupBody);
+    stepList.appendChild(group);
+
+    // Streaming final answer prose inside the SAME agent-response (planner-response-text + bare fade-in span + markdown <li>)
+    const prose = h.makeEl('div', { attrs: { 'data-testid': 'planner-response-text' } });
+    const proseP = h.makeEl('p');
+    proseP.appendChild(h.makeEl('span', { attrs: { style: 'animation: ag-fade-in 150ms ease' }, textContent: 'Edited the config file:' }));
+    const proseUl = h.makeEl('ul');
+    proseUl.appendChild(h.makeEl('li', { textContent: 'Edited mihomo_gen.go rules' }));
+    proseUl.appendChild(h.makeEl('li', { textContent: 'Ran validation checks' }));
+    prose.appendChild(proseP);
+    prose.appendChild(proseUl);
+    resp.appendChild(prose);
+
+    // Bare fade-in span & markdown <li> directly inside step-list / agent-response
+    const bareFade = h.makeEl('span', { attrs: { class: 'text-muted-foreground', style: 'animation: 180ms ease fade-in' }, textContent: 'Browsed docs' });
+    stepList.appendChild(bareFade);
+    const bareUl = h.makeEl('ul');
+    const bareLi = h.makeEl('li');
+    bareLi.appendChild(h.makeEl('span', { attrs: { class: 'text-muted-foreground' }, textContent: 'Deleted old cache' }));
+    bareUl.appendChild(bareLi);
+    stepList.appendChild(bareUl);
+
+    // [data-testid="agent-loading"] repeating tool-group title
+    const loadingEl = h.makeEl('div', { attrs: { 'data-testid': 'agent-loading' } });
+    loadingEl.appendChild(h.makeEl('span', { attrs: { class: 'text-muted-foreground' }, textContent: 'Edited Apple App Store direct rules' }));
+    resp.appendChild(loadingEl);
+
+    h.events.length = 0;
+    h.sandbox.__agPrism.sync();
+    assert.equal(stepListQueries, 1, 'initial scan must query [data-step-list] once');
+    assert.deepEqual(
+      wkEvents().map((e) => e.payload.kind),
+      ['think'],
+      'tool-group header, agent-loading, fade-in prose, and markdown <li> must NOT trigger step classification',
+    );
+
+    // 2. Real Edited row: <span class="text-muted-foreground">Edited</span> + "mihomo_gen.go" + [data-testid="diff-line-count"] "+" "2" "-" "0"
+    const editedRow = h.makeEl('div');
+    editedRow.appendChild(h.makeEl('span', { attrs: { class: 'text-muted-foreground' }, textContent: 'Edited' }));
+    editedRow.appendChild(h.makeEl('span', { textContent: 'mihomo_gen.go' }));
+    const diffCount = h.makeEl('span', { attrs: { 'data-testid': 'diff-line-count' } });
+    diffCount.appendChild(h.makeEl('span', { textContent: '+' }));
+    diffCount.appendChild(h.makeEl('span', { textContent: '2' }));
+    diffCount.appendChild(h.makeEl('span', { textContent: '-' }));
+    diffCount.appendChild(h.makeEl('span', { textContent: '0' }));
+    editedRow.appendChild(diffCount);
+    assert.equal(editedRow.textContent, 'Editedmihomo_gen.go+2-0', 'fixture must mirror real no-whitespace textContent');
+    groupBody.appendChild(editedRow);
+
+    // 800ms throttle check: 4 rapid sync() calls within 790ms must perform ZERO DOM scans!
+    for (const dt of [100, 200, 200, 290]) {
+      h.advancePerf(dt);
+      h.sandbox.__agPrism.sync();
+    }
+    assert.equal(stepListQueries, 1, 'calls within <800ms must be throttled BEFORE querying DOM');
+    assert.equal(wkEvents().length, 1, 'throttled calls must not re-scan or emit early');
+
+    // Cross 800ms threshold (+20ms -> 810ms total) -> scans once and classifies Edited row as 'edit'
+    h.advancePerf(20);
+    h.sandbox.__agPrism.sync();
+    assert.equal(stepListQueries, 2, 'scan must run once >=800ms elapsed');
+    assert.equal(wkEvents().at(-1).payload.kind, 'edit', 'Edited + filename + diff-line-count must classify as edit');
+
+    // 3. Real Analyzed row with filename chip + trailing muted line range (#L295-380)
+    const analyzedRow = h.makeEl('div');
+    analyzedRow.appendChild(h.makeEl('svg'));
+    analyzedRow.appendChild(h.makeEl('span', { attrs: { class: 'text-muted-foreground' }, textContent: 'Analyzed' }));
+    analyzedRow.appendChild(h.makeEl('span', { textContent: 'index.html' }));
+    analyzedRow.appendChild(h.makeEl('span', { attrs: { class: 'text-muted-foreground' }, textContent: '#L295-380' }));
+    assert.equal(analyzedRow.textContent, 'Analyzedindex.html#L295-380');
+    groupBody.appendChild(analyzedRow);
+
+    h.advancePerf(850);
+    h.sandbox.__agPrism.sync();
+    assert.equal(stepListQueries, 3);
+    assert.equal(wkEvents().at(-1).payload.kind, 'read', 'Analyzed + filename chip + trailing muted range must classify as read');
+
+    // 4. Real Ran row with command text + trailing Copy button
+    const ranRow = h.makeEl('div');
+    ranRow.appendChild(h.makeEl('span', { attrs: { class: 'text-muted-foreground' }, textContent: 'Ran' }));
+    ranRow.appendChild(h.makeEl('span', { textContent: 'read settings and provider sample on U30 Air ›' }));
+    ranRow.appendChild(h.makeEl('button', { textContent: 'Copy' }));
+    groupBody.appendChild(ranRow);
+
+    h.advancePerf(850);
+    h.sandbox.__agPrism.sync();
+    assert.equal(stepListQueries, 4);
+    assert.equal(wkEvents().at(-1).payload.kind, 'run', 'Ran + command text (+ Copy button) must classify as run');
+
+    // 5. Collapsed tool-group appended AFTER active group must be skipped (keeps 'run', does not switch to 'web')
+    const collapsedGroup = h.makeEl('div', { attrs: { 'data-testid': 'tool-group-collapsible' } });
+    const collapsedBtn = h.makeEl('button', { attrs: { 'aria-expanded': 'false' }, textContent: 'Older collapsed group' });
+    const collapsedBody = h.makeEl('div');
+    const collapsedRow = h.makeEl('div');
+    collapsedRow.appendChild(h.makeEl('span', { attrs: { class: 'text-muted-foreground' }, textContent: 'Browsed' }));
+    collapsedRow.appendChild(h.makeEl('span', { textContent: 'https://example.com' }));
+    collapsedBody.appendChild(collapsedRow);
+    collapsedGroup.appendChild(collapsedBtn);
+    collapsedGroup.appendChild(collapsedBody);
+    stepList.appendChild(collapsedGroup);
+
+    h.advancePerf(3500);
+    h.sandbox.__agPrism.sync();
+    assert.equal(stepListQueries, 5);
+    assert.equal(wkEvents().at(-1).payload.kind, 'run', 'collapsed tool-group must be skipped');
   } finally {
     h.cleanup();
   }

@@ -542,46 +542,73 @@
 
   // ── Official Dual Mascot Stage ─────────────────────────────────────────
   let msRoot = null, msRig = null, msAnc = null, msOrch = null, msLastTier, msLastHostSleep = false, msActAt = 0;
-  let msWK = '', msWA = 0, msLS = false, awOn = false, awDis = false;
+  let msWK = '', msWA = 0, msWD = -1e9, msLS = 0, awOn = 0, awDis = 0;
 
   const notifyMascot = (eventName, payload) => {
     try { msRig?.notify?.(eventName, payload || {}); } catch {}
   };
 
   const WK_IGN = /^(worked\s+for\b|已(运行|工作)\s+\d)/i, WK_TH = /^(thinking|正在思考)(\b|\.{2}|…)/i;
-  const WK_SK = /^(planner-response|turn-cards|cascade-system|changed-files|step-plan|worked-for)/;
+  const WK_SK = /^(planner-response|turn-cards|changed-files|step-plan|worked-for|agent-loading|tool-group-e|diff-line)/;
   const WK_R = [
-    ['think', /^(think(ing)?|thought|reason(ing)?)\b|^(正在|已)思考/i],
-    ['web', /^((brows|fetch|navigat|click|typ)(ed|ing)|screenshot|web\s*search)\b|^(已|正在)在浏览器中点击|^浏览|^截图/i],
-    ['read', /^((analyz|view|list|search|grepp?|inspect|check|open)(ed|ing)|read(ing)?|find(ing)?|found)\b|^(已|正在)(分析|查看|检查)|^搜索/i],
-    ['run', /^(ran|run(ning)?|execut(ed|ing)|command|terminal|shell|bash)\b|^(已|正在)?(运行|执行)|^终端/i],
-    ['edit', /^((edit|creat|updat|delet|patch|remov|renam)(ed|ing)|wrote|writ(e|ing)|modif(ied|ying))\b|^(已|正在)(编辑|创建|修改)|^(更新|创建)于|^写入文件|^删除/i],
+    ['think', /^thinking|^(think|thought)\b|^(正在|已)思考/i],
+    ['web', /^((brows|fetch|navigat|click|typ)(ed|ing)|screenshot)|^web\s*search\b|^(已|正在)在浏览器中点击|^浏览|^截图/i],
+    ['read', /^((analyz|view|list|search|grepp?|inspect|check|open)(ed|ing)|reading)|^(read|found)\b|^(已|正在)(分析|查看|检查)|^搜索/i],
+    ['run', /^(running|execut(ed|ing))|^(ran|run|command|terminal|shell|bash)\b|^(已|正在)?(运行|执行)|^终端/i],
+    ['edit', /^((edit|creat|updat|delet)(ed|ing)|wrote|writing|modif(ied|ying))|^write\b|^(已|正在)(编辑|创建|修改)|^(更新|创建)于|^写入文件|^删除/i],
   ];
   const wkTrim = (v) => String(v || '').replace(/\s+/g, ' ').trim();
   const classifyWorkStepText = (raw) => { try { const s = wkTrim(raw); if (!s || WK_IGN.test(s)) return null; for (const [k, r] of WK_R) if (r.test(s)) return k; return 'other'; } catch { return 'other'; } };
+  const wkTxt = (n, d = 0) => {
+    if (!n || d > 5 || tagU(n) === 'SVG') return '';
+    if (n.nodeType === 3) return wkTrim(n.nodeValue);
+    for (const c of n.childNodes || n.children || []) { const t = wkTxt(c, d + 1); if (t) return t; }
+    return wkTrim(n[K_TC]);
+  };
+  const S_EX = 'button[aria-expanded]';
+  const wkSkip = (el, stop) => {
+    for (let c = el; c && c !== stop; c = c[K_PE]) {
+      const tid = tidOf(c), tg = tagU(c);
+      if (c.hidden || ha(c, 'hidden') || ga(c, 'aria-hidden') === 'true' || ga(c, 'data-state') === 'closed' || c.style?.display === 'none'
+        || WK_SK.test(tid) || ha(c, 'data-ag-owned') || tg === 'PRE' || tg === 'LI'
+        || (ga(c, 'style') || c.style?.animation || '').includes('fade-in')) return true;
+      if (tid === 'tool-group-collapsible') {
+        const tb = qs(c, S_EX);
+        if (tb && (ga(tb, 'aria-expanded') === 'false' || cl(el, S_EX) === tb)) return true;
+      }
+    }
+    return false;
+  };
   const detectWorkKind = (sc) => {
+    const now = performance.now();
+    if (now - msWD < 800) return msWK || 'think';
+    msWD = now;
     try {
-      const rs = AF(qa(sc?.querySelectorAll ? sc : D, '[data-testid="agent-response"]')).filter((r) => !cl(r, S_SUB)), lat = rs[rs.length - 1];
+      const lat = AF(qa(sc?.querySelectorAll ? sc : D, '[data-testid="agent-response"]')).filter((r) => !cl(r, S_SUB)).at(-1);
       if (!lat) return 'think';
-      const cs = AF(qa(lat, 'button,[role="button"],li,div'));
-      for (let i = cs.length - 1, lo = Math.max(0, cs.length - 64); i >= lo; i--) {
-        const el = cs[i]; if (!el || el.hidden || ha(el, 'hidden') || el.style?.display === 'none') continue;
-        const tid = tidOf(el), t = wkTrim(el[K_TC]);
-        if (tid === 'thinking-collapsible-trigger') { if (ga(el, 'data-op-thought-state') === 'streaming' || ha(el, 'data-ag-thought-streaming') || WK_TH.test(t)) return 'think'; continue; }
-        if (tid === 'planner-response-text') { if (t) return 'other'; continue; }
-        let sk = 0; for (let c = el; c && c !== lat; c = c[K_PE]) if (WK_SK.test(tidOf(c)) || ha(c, 'data-ag-owned') || ha(c, 'data-op-thought') || tagU(c) === 'PRE') { sk = 1; break; }
-        if (sk || el.children?.length > 4 || qs(el, '[data-testid="step-plan"]') || t.length < 2 || t.length > 200 || WK_IGN.test(t)) continue;
-        const k = classifyWorkStepText(t);
-        if (k && k !== 'other') { if (k === 'think' && !WK_TH.test(t)) continue; return k; }
-        const tg = tagU(el);
-        if (tg === 'BUTTON' || tg === 'LI' || ga(el, 'role') === 'button' || ha(el, 'data-step-index') || /(step|tool)[-_](row|item|call)/i.test(tid)) return 'other';
+      const ths = qa(lat, '[data-testid="thinking-collapsible-trigger"]'), th = ths[ths.length - 1];
+      if (th && !wkSkip(th, lat) && (ga(th, 'data-op-thought-state') === 'streaming' || ha(th, 'data-ag-thought-streaming') || WK_TH.test(wkTrim(th[K_TC])))) return 'think';
+      const sls = qa(lat, '[data-step-list]');
+      let s = sls.length;
+      while (s--) {
+        const sl = sls[s]; if (!sl || wkSkip(sl, lat)) continue;
+        const ns = qa(sl, 'span.text-muted-foreground,[data-testid="tool-call-row"],button');
+        for (let i = ns.length - 1, n = 0; i >= 0 && i >= ns.length - 24 && n < 8; i--) {
+          const el = ns[i]; if (!el || el === th || wkSkip(el, lat)) continue;
+          const tid = tidOf(el), tg = tagU(el), t = wkTxt(el);
+          if (!t || t.length > 160 || WK_IGN.test(t) || (tg === 'SPAN' && el[K_PE] && wkTxt(el[K_PE]) !== t)) continue;
+          n += 1;
+          const k = classifyWorkStepText(t);
+          if (k && k !== 'other') { if (k === 'think' && !WK_TH.test(t)) continue; return k; }
+          if (tg !== 'BUTTON' || tid === 'tool-call-row') return 'other';
+        }
       }
       return 'think';
     } catch { return 'other'; }
   };
-  const syncWorkKind = (sc, run) => { if (!run) { if (msLS) msLS = false, msWK = '', msWA = 0; return; } msLS = true; const k = detectWorkKind(sc), now = performance.now(); if (k === msWK && now - msWA < 3000) return; msWK = k; msWA = now; notifyMascot('work-kind', { kind: k }); };
+  const syncWorkKind = (sc, run) => { if (!run) { if (msLS) msLS = 0, msWK = '', msWA = 0, msWD = -1e9; return; } msLS = 1; const k = detectWorkKind(sc), now = performance.now(); if (k === msWK && now - msWA < 3000) return; msWK = k; msWA = now; notifyMascot('work-kind', { kind: k }); };
   const pollWorkKind = (sc) => isMascotEnabled() && isConvRunning(true) && syncWorkKind(sc || activeConvView, 1);
-  const setAwait = (on, dis) => { if (dis) { if (!awOn) return; awDis = true; on = false; } else if (!on) awDis = false; const v = !!(on && !awDis); if (v !== awOn) { awOn = v; notifyMascot('await-input', { on: v }); } };
+  const setAwait = (on, dis) => { if (dis) { if (!awOn) return; awDis = 1; on = 0; } else if (!on) awDis = 0; const v = !!(on && !awDis); if (v !== !!awOn) { awOn = v ? 1 : 0; notifyMascot('await-input', { on: v }); } };
 
   const getLightweightActiveInfo = (card) => {
     if (!card) return null;
@@ -800,7 +827,7 @@
     msRoot = msRig = msAnc = msOrch = queuedCrabAnchor = null;
     msLastTier = undefined;
     msLastHostSleep = false;
-    msWK = ''; msWA = 0; msLS = awOn = awDis = false;
+    msWK = ''; msWA = 0; msWD = -1e9; msLS = awOn = awDis = 0;
   };
 
   const syncCrab = (activeCard, activeInfo, modelInfo, yieldMode = 'none') => {
