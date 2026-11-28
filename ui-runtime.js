@@ -634,11 +634,22 @@
   };
 
   let crabRemoveAttrTimer = 0, queuedCrabAnchor = null;
-  const A_CA = 'data-ag-cs-crab-anchor', A_CV = 'data-ag-cs-crab-view', A_SB = 'data-ag-cs-scroll-seat', A_SC = 'data-ag-cs-scroll-clr', A_PC = 'data-ag-cs-pulse-card-open';
+  const A_CA = 'data-ag-cs-crab-anchor', A_CV = 'data-ag-cs-crab-view', A_SB = 'data-ag-cs-scroll-seat', A_SC = 'data-ag-cs-scroll-clr', A_PC = 'data-ag-cs-pulse-card-open', A_MS = 'data-ag-mascot-scrolled';
   const S_SB = '.agy-scroll-bottom, button[aria-label="Scroll to Bottom"]', S_VP = '[data-testid="autoscroll-viewport"]';
   const P_CC = '--ag-crab-clearance', P_SC = '--ag-scroll-clearance', P_SBB = '--ag-scroll-btn-bottom', P_SBL = '--ag-scroll-btn-left';
   let crabGeomRO = null, crabStyleMO = null, crabGeomRaf = 0, crabGeomDirty = false, crabGeomTargets = new Set(), crabStyleTargets = new Set(), crabGeomState = null;
   let modelMenuAttrMO = null, modelMenuWatchSet = new Set();
+  const vpSc = new WeakMap();
+  let crVp = null;
+  const onCrSc = () => !destroyed && syncMS();
+  const syncMS = (vp = crabGeomState?.vp, st = crabGeomState?.stage || msRoot) => {
+    const nv = vp && vp[K_IC] !== false ? vp : null;
+    if (crVp !== nv) { crVp?.removeEventListener?.('scroll', onCrSc); (crVp = nv)?.addEventListener?.('scroll', onCrSc, { passive: true }); }
+    if (!st || st[K_IC] === false) return;
+    const on = !!(nv && (nv.scrollHeight || 0) - (nv.clientHeight || 0) - (nv.scrollTop || 0) > (vpSc.get(nv) ? 24 : 48));
+    if (nv) vpSc.set(nv, on);
+    if (on !== ha(st, A_MS)) runGuardedMut(() => (on ? sa(st, A_MS, '1') : ra(st, A_MS)));
+  };
 
   const isOverlayYieldActive = () => {
     const h = de();
@@ -663,6 +674,7 @@
   const disconnectCrabGeom = (clearSeat = false) => {
     crabGeomDirty = false;
     cancelCrabGeomRaf();
+    syncMS(null);
     try { crabGeomRO?.disconnect?.(); } catch {}
     crabGeomRO = null;
     try { crabStyleMO?.disconnect?.(); } catch {}
@@ -748,6 +760,7 @@
         }
       }
     });
+    if (mascotOn) syncMS();
   };
   const scheduleCrabGeometry = () => {
     if (!destroyed && !crabGeomRaf && crabGeomState && isFn(W.ResizeObserver) && isFn(W.requestAnimationFrame)) crabGeomRaf = W.requestAnimationFrame(flushCrabGeometry);
@@ -773,6 +786,7 @@
     if (!on && !panes.length) {
       crabGeomDirty = false;
       cancelCrabGeomRaf();
+      syncMS(null);
       try { crabGeomRO?.disconnect?.(); } catch {}
       try { crabStyleMO?.disconnect?.(); } catch {}
       crabGeomTargets.clear();
@@ -781,6 +795,7 @@
       return;
     }
     crabGeomState = { card: priCard, cv: priCv, vp, stage: on ? msRoot : null, mascotOn: on, panes };
+    syncMS(on ? vp : null);
     if (!isFn(W.ResizeObserver)) { crabGeomDirty = false; return; }
     if (!crabGeomRO) { try { crabGeomRO = new W.ResizeObserver(scheduleCrabGeometry); } catch { crabGeomRO = null; crabGeomDirty = false; return; } }
     const want = new Set(), wantStyle = new Set();
@@ -819,6 +834,7 @@
       CT(crabRemoveAttrTimer);
       crabRemoveAttrTimer = 0;
     }
+    syncMS(null, msRoot);
     try { msRig?.dispose?.(); } catch {}
     msRoot?.[K_PE]?.removeChild(msRoot);
     ra(msAnc, A_CA);
@@ -3435,7 +3451,7 @@
         const a = 'data-ag-cs-' + s;
         qa(D, `[${a}]`).forEach((e) => ra(e, a));
       }
-      for (const a of ['data-has-sep', 'data-pv-warn', 'data-ag-sp-running', 'data-ag-ui-camp', 'data-ag-thought-streaming']) qa(D, `[${a}]`).forEach((e) => ra(e, a));
+      for (const a of ['data-has-sep', 'data-pv-warn', 'data-ag-sp-running', 'data-ag-ui-camp', 'data-ag-thought-streaming', A_MS]) qa(D, `[${a}]`).forEach((e) => ra(e, a));
       qa(D, '#ag-prism-settings-v101-css,#ag-prism-studio-v101-css,#ag-prism-omni-css,#ag-prism-motion-off-css,#ag-prism-wallpaper-root,#ag-prism-wallpaper-css,#ag-prism-suggester-css,.ag-omni-dock,.ag-omni-menu,.ag-prism-omni-menu,.ag-prism-omni-pane,.ag-cs-ctx-menu,.ag-cs-ctx-toast,.ag-cs-sb-more-wrap,[data-ag-prism-omni-owned="1"],.ag-cs-home-panel,.ag-cs-home-panel-seat,.ag-cs-liftoff-veil,.ag-cs-sidebar-glide-pill,.ag-cs-pill-glide,.ag-cs-code-fold-btn,.ag-cs-nav-outline-popover,.ag-cs-model-glyph,.ag-cs-panel-row-glyph,[data-testid="orchestrator-effort-bar"],.ag-cs-thinking-spark[data-ag-owned="1"],.ag-cs-orbital-backdrop,.ag-cs-perf-backdrop,.ag-v2-habitat-prop,#' + SETTINGS_SEC_ID).forEach((e) => e.remove());
       const html = de();
       if (html) {

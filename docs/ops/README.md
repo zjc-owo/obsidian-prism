@@ -195,9 +195,29 @@ The host exposes `off / minimal / low / medium / high / xhigh / max` plus `auto 
   - `prefers-reduced-motion`：保持 `timerIntervalMs = 0`（0fps），仅切换静态姿势与符号（如 `await-input` 静态 `alertWave` + `bang`、`streamDone` 出错静态 `wow` + `bang`），不跳不走。
   - 道具越界与陈列页：所有新增道具/符号（`keyboard0/1`、`scope0/1`、`fan0/1`、`quillDrop`、`bangSide`）均不超出角色头顶 16px（最高 `oy = -3`，即头顶上 9px / 猫耳上 6px）。动作陈列页位于 [workbench/mascot-gallery.html](../../workbench/mascot-gallery.html)（`npm run workbench` 后访问 `/mascot-gallery.html`，支持 `?act=<name>` 与 `window.__galleryPlay(name)`）。
 
+第二批「空闲双人互动 + 用户互动 + 上翻半透明」在保持活跃度适中与空闲 0 rAF 的前提下补全非工作态互动与阅读防遮挡：
+
+- **空闲双人互动（Ch10 [dual-mascot-rig.js](../../dual-mascot-rig.js)）**：
+  - 仅当两只主角色均可见、均空闲、窗口聚焦且非 `prefers-reduced-motion` 时，由现有空闲剧场（节拍维持 4.6–7.2s 不变）触发；窄屏藏猫（`< 380px`）时不跑双人剧本，维持单人日常池。
+  - 在 `DUETS` 中新增 5 个双人剧本（共 9 个），总出现概率从 30% 提升至约 40%，同剧本不连续重复，且 5 个新剧本各自独立冷却 `>= 60s`：
+    - `highFive`（约 2s）：两只向中间走近 → 击掌（复用 `highFive` + `spark`）→ 回原位。
+    - `chase`（约 3–4s）：一只追另一只来回 1.5 趟后坐下喘气（`pant` + `puff` 符号）；水平移动严格受 `clampActorX` 及滚到底部按钮右侧安全区间限制，不侵入输入框按钮、滚到底部按钮或 Turbo 盾牌区域。
+    - `pokeClaw`（约 2.5s）：猫伸爪戳螃蟹钳子（`pokeReach`）→ 螃蟹钳子一夹（`clawSnap`）→ 猫往后小跳并冒低位 `!`（`pokeHop` + `bangLow`）→ 两只 `happy` 眼。
+    - `butterflyWatch`（约 3s）：复用蝴蝶绘制，蝴蝶从两只之间飞过，两只眼睛与朝向同步追视（`bfWatch`），猫最后伸爪扑空（`bfPounce` → `tilt`）。
+    - `yawnContagion`（约 2s）：一只打哈欠，0.6–1.0s 后传染给另一只打哈欠。
+  - **靠拢打盹 `cuddleDoze`**（替换双人 `startDoze`，不入 `DUETS`）：两只主角色均可见时，哈欠结束后向中间靠拢挨着睡并共享一组 `Zzz`（不叠双组 Zzz，猫仍保持睡态零重绘缓存）；`wakeUp` 时错峰伸懒腰并回到原位。单只可见或窄屏藏猫时保持原单人打盹；`DOZE_TICK = 400ms` 与睡态心跳放宽机制不变。
+- **跟用户互动（Ch10 [dual-mascot-rig.js](../../dual-mascot-rig.js)）**：
+  - **打字（`onUserType`）**：像素 DSL 新增向下看眼睛（`downL` / `down` / `downR`）。用户输入时两只均看向输入框；空闲那只每阵打字（相邻 `input` 间隔 `> 1.2s` 计为新一阵）仅点一次头，worker 保留每键点头与 `?`/`!` 反应；停止打字 `1.5s` 后眼睛回正；当前文本 `> 200` 字时，空闲那只切为 `readAlong` 专注看。
+  - **鼠标追视**：仅注册 1 个 `window` 级 `passive` `pointermove` 监听，最小节流间隔 `120ms`，舞台矩形缓存仅在 `resize` / `scroll` / 舞台尺寸变化时刷新（移动期间 0 布局读取），方位分桶未变时不重绘，0 rAF。指针位于舞台矩形水平 `±280px`、垂直 `±160px` 内时，空闲两只眼睛按相对方位分桶（`upL`/`up`/`upR`/`openL`/`open`/`openR`/`downL`/`down`/`downR`）追随，水平偏移 `> 60px` 时身体同步转向；离开范围或静止 `4s` 后回正。失焦、`document.hidden`、打盹（指针滑到舞台仍照旧唤醒）、拖拽或播放 clip/剧场期间暂停追视。
+  - **发送（`NOTIFY.send`）**：存在主角色时，两只先原地小跳再抬头目送（`sendWatch`，约 `0.9s`），替换原 `salute`/`lookNod` 避免叠播；纯迷你螃蟹（`r:+m`）保留 `crabsWave`；`work-kind` 到达立即打断 worker 的目送动作进入干活姿势；slash 命令仍走 `runSlashTheater`。
+- **上翻正文自动半透明（Ch1 [ui-runtime.js](../../ui-runtime.js) + [style.css](../../style.css)）**：
+  - 复用 `flushCrabGeometry` / `syncCrabGeometryObservers` 绑定的当前对话 `[data-testid="autoscroll-viewport"]`（不新增 document 级 subtree observer，不新增常驻 rAF），当距底距离 `> 48px` 时给舞台打 `data-ag-mascot-scrolled="1"`，滚回距底 `<= 24px` 时移除（回滞防抖）；分屏多对话按各自 viewport 独立记录与判定，互不串扰。
+  - CSS 将整个舞台（含 `await-input` 的 `!`）置为 `opacity: .35 !important; pointer-events: none !important`（子元素同步穿透，下方正文可直接选中），`180ms` 透明度过渡；`prefers-reduced-motion: reduce` 与 `motion="off"` 下 `transition: none !important` 即时切换；与浮层让位（`z-index: 8; pointer-events: none`）无冲突叠加。
+- **像素规范、防越界与陈列页**：新增眼睛（`downL`/`down`/`downR`）、符号（`puff` `oy=-3`、`bangLow` `oy=-5`，均 `<= 16px` 头顶上限）与姿势（`pant`/`pokeReach`/`clawSnap`/`pokeHop`/`bfPounce`/`sendWatch`）全部沿用 `PX=3` DSL 与现有调色板，零发光零彩虹。[workbench/mascot-gallery.html](../../workbench/mascot-gallery.html) 追加 16 个演示入口（`duet:highFive` / `duet:chase` / `duet:pokeClaw` / `duet:butterflyWatch` / `duet:yawnContagion` / `doze:cuddle` / `doze:wake` / `user:typing` / `user:typing-long` / `user:gaze-left` / `user:gaze-right` / `user:gaze-up` / `user:gaze-down` / `user:send` / `scroll:up` / `scroll:bottom`）。
+
 ## Budgets & Measurements
 
-- **Channel 1 (`buildInjectExpression(DEFAULT_CONFIG)`)**: **`445,111 B`** (`auto` / default, within `<= 445,200 B` batch cap; max locale `ja`: **`445,443 B`**; gate cap **`< 450,000 B`**). [home-studio-panel.js](../../home-studio-panel.js) stays in deferred Channel 12 and [dual-mascot-rig.js](../../dual-mascot-rig.js) stays in deferred Channel 10 (**`105,414 B`**, cap **`<= 120,000 B`**, zero cat assets in Ch1).
+- **Channel 1 (`buildInjectExpression(DEFAULT_CONFIG)`)**: **`445,594 B`** (`auto` / default, `+483 B` vs `445,111 B`, within `<= 445,600 B` batch cap; max explicit locale `ja`: **`445,926 B`**, `LC_ALL=ja` `auto`: **`446,768 B`**; gate cap **`< 450,000 B`**). [home-studio-panel.js](../../home-studio-panel.js) stays in deferred Channel 12 and [dual-mascot-rig.js](../../dual-mascot-rig.js) stays in deferred Channel 10 (**`115,510 B`**, cap **`<= 120,000 B`**, zero cat assets in Ch1).
 - **[pulse-vial-bridge.js](../../pulse-vial-bridge.js)**: **`49,977 B`** (uncompressed readable source; cap **`<= 50,000 B`**).
 - **Same-hash config refresh payloads**: **`2,685 B`** for the small fixture (`{ palette: 'warm' }`, cap **`< 4,096 B`**) and **`6,513 B`** for the worst-case full default config (`LC_ALL=ja`, `language: 'auto'`, `{ __ackEpoch: Number.MAX_SAFE_INTEGER }`, cap **`< 6,600 B`**; explicit `ja` without ack: **`5,641 B`**), since all new popover, effort-card, thought-card, home/heatmap/streak, and mascot i18n keys live across 8 languages + `yue` in [i18n-locales.js](../../i18n-locales.js) and module fallback tables without expanding `CH1_RUNTIME_UI_KEYS`.
 

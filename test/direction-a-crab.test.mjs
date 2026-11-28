@@ -1087,13 +1087,43 @@ test('Direction A Batch 6 (Chromium): crab-only, anti-occlusion scroll clearance
         await waitReady(send, `${baseUrl}/?prism=1&theme=light&mascot=crab`, 1280, 820);
         const lightRes = await evalJson(send, `(async () => {
           const vp = document.querySelector('[data-testid="autoscroll-viewport"]');
-          vp.scrollTop = vp.scrollHeight;
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           const stage = document.querySelector('.ag-cs-crab.ag-cs-dual-stage');
+          const sb = document.querySelector('.agy-scroll-bottom');
+          const snapGeom = () => {
+            const actors = Array.from(stage.querySelectorAll('.ag-v2-mascot-actor'));
+            const turns = Array.from(vp.querySelectorAll('.ag-conv-column > *'));
+            const lastMsg = turns[turns.length - 1];
+            const sbR = sb.getBoundingClientRect();
+            const stR = stage.getBoundingClientRect();
+            const lmR = lastMsg.getBoundingClientRect();
+            const aKey = actors.map((a) => {
+              const b = a.getBoundingClientRect();
+              return [b.left, b.top, b.right, b.bottom].map((n) => Math.round(n * 2)).join(',');
+            }).join('|');
+            return [aKey, Math.round(lmR.bottom * 2), Math.round(stR.top * 2), Math.round(sbR.right * 2), Math.round(sbR.top * 2)].join(';');
+          };
+          const deadline = Date.now() + 1500;
+          let prevKey = '';
+          let stable = 0;
+          while (Date.now() < deadline) {
+            vp.scrollTop = vp.scrollHeight;
+            await new Promise((r) => requestAnimationFrame(r));
+            const runningAnims = typeof stage.getAnimations === 'function'
+              ? stage.getAnimations({ subtree: true }).some((a) => a.playState === 'running')
+              : false;
+            const key = snapGeom();
+            if (!runningAnims && key === prevKey) {
+              stable += 1;
+              if (stable >= 2) break;
+            } else {
+              prevKey = key;
+              stable = 0;
+            }
+          }
+          vp.scrollTop = vp.scrollHeight;
           const actors = Array.from(stage.querySelectorAll('.ag-v2-mascot-actor'));
           const turns = Array.from(vp.querySelectorAll('.ag-conv-column > *'));
           const lastMsg = turns[turns.length - 1];
-          const sb = document.querySelector('.agy-scroll-bottom');
           return {
             cfgMascot: window.__agPrism.getState().cfg.mascot,
             actorIds: actors.map((a) => a.getAttribute('data-mascot-id')),

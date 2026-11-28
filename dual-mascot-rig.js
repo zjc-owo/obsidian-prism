@@ -91,7 +91,7 @@
 
   // ── 紧凑 RLE 图集（去重派生 + 自动进入 cdp.js 共享 LZ 压缩池，纯函数解码还原同构对象）──
   const SPRITE_ATLAS_RAW =
-    'c.shadow!w12=2,10,g:12h;w14=1,10,g:14h;w10=3,10,g:10h|c.body!stand=2,0:12#*8;tall=2,-1:12#*9;squash=1,2:.12s./14#*6;squash2=1,4:.12s./14#*4;flat=2,7:12s/12#*2;turnL=2,0:11#s*8;turnR=~turnL;leanR=2,0:.12#*4/12#.*4;leanL=~leanR;peek=2,2:12#*6|c.eyes!open=4,2:o6.o*2;openL=@open,3,2;openR=@open,5,2;half=4,3:o6.o;shut=3,3:oo6.oo;happy=3,2:.o6.o./o.o4.o.o;squint=4,2:o6.o/.o4.o./o6.o;wide=3,2:oo6.oo*2;peekOpen=@open,4,4;peekHalf=@half,4,5;flatEyes=4,8:oo4.oo;blink=3,3:ss6.ss;upL=@open,3,1;up=@open,4,1;upR=@open,5,1|c.mouth!small=6,5:.ss.;yawn=6,5:4s/.ss.|c.legs!stand=2,8:.#.#4.#.#.*2;crouch=2,9:.#.#4.#.#.;tuck=2,8:..#.#..#.#..*2;walkA=2,8:.#.s4.#.s./.#6.#3.;walkB=~walkA;dangle=2,8:.#.#4.#.#./.#.#8.*2;dangle2=~dangle;flailA=2,8:#3.#..#3.#/#10.#;flailB=2,8:..#.#..#.#../4.#..#4.;flailC=2,8:#..#4.#..#/3.#4.#..#|c.clawL!stub=0,5:##*2;front=0,5:ss*2;up=0,-2:##*2/#.;peekGrip=1,7:ss;flatLeft=@peekGrip,0,8;open=0,4:##/.#/##|c.clawR!stub=14,5:##*2;front=14,5:ss*2;up=14,-2:##*2/.#;low=14,8:3#*2;reach1=14,4:3.##/5#;write1=@front,13,6;write2=@front;peekGrip=13,7:ss;flatRight=@peekGrip,14,8;open=14,4:##/#./##;waveOut=14,-1:.##*2/#..|k.ears!stand=2,-1:#10.#/##8.##;nod=@stand,2,0;loaf=@stand,2,2;airplane=0,0:##12.##/3#10.3#;peek=@stand,2,1;flat=1,6:#12.#;twitchL=2,-1:11.#/##8.##;twitchR=~twitchL|k.body!stand=2,1:12#*7;loaf=1,4:.12s./14#*5;stretch=2,0:s11#/12#*2/.11#*2/..10#/12#*2;turnL=2,1:11#s*7;turnR=~turnL;leanR=2,1:.12#*4/12#.*3;leanL=~leanR|k.eyes!loafShut=3,6:oo6.oo;loafHalf=4,6:o6.o|k.paws!none=0,0:;groom1=12,4:ss*2;groom2=@groom1,12,3;cheer=0,2:#14.#*2;up=0,-1:##12.##*2;peekGrip=1,7:ss10.ss;write1=@groom1,13,5;write2=@groom1,14,6;upR=14,0:##*2|' +
+    'c.shadow!w12=2,10,g:12h;w14=1,10,g:14h;w10=3,10,g:10h|c.body!stand=2,0:12#*8;tall=2,-1:12#*9;squash=1,2:.12s./14#*6;squash2=1,4:.12s./14#*4;flat=2,7:12s/12#*2;turnL=2,0:11#s*8;turnR=~turnL;leanR=2,0:.12#*4/12#.*4;leanL=~leanR;peek=2,2:12#*6|c.eyes!open=4,2:o6.o*2;openL=@open,3,2;openR=@open,5,2;half=4,3:o6.o;shut=3,3:oo6.oo;happy=3,2:.o6.o./o.o4.o.o;squint=4,2:o6.o/.o4.o./o6.o;wide=3,2:oo6.oo*2;peekOpen=@open,4,4;peekHalf=@half,4,5;flatEyes=4,8:oo4.oo;blink=3,3:ss6.ss;upL=@open,3,1;up=@open,4,1;upR=@open,5,1;downL=@open,3,3;down=@open,4,3;downR=@open,5,3|c.mouth!small=6,5:.ss.;yawn=6,5:4s/.ss.|c.legs!stand=2,8:.#.#4.#.#.*2;crouch=2,9:.#.#4.#.#.;tuck=2,8:..#.#..#.#..*2;walkA=2,8:.#.s4.#.s./.#6.#3.;walkB=~walkA;dangle=2,8:.#.#4.#.#./.#.#8.*2;dangle2=~dangle;flailA=2,8:#3.#..#3.#/#10.#;flailB=2,8:..#.#..#.#../4.#..#4.;flailC=2,8:#..#4.#..#/3.#4.#..#|c.clawL!stub=0,5:##*2;front=0,5:ss*2;up=0,-2:##*2/#.;peekGrip=1,7:ss;flatLeft=@peekGrip,0,8;open=0,4:##/.#/##|c.clawR!stub=14,5:##*2;front=14,5:ss*2;up=14,-2:##*2/.#;low=14,8:3#*2;reach1=14,4:3.##/5#;write1=@front,13,6;write2=@front;peekGrip=13,7:ss;flatRight=@peekGrip,14,8;open=14,4:##/#./##;waveOut=14,-1:.##*2/#..|k.ears!stand=2,-1:#10.#/##8.##;nod=@stand,2,0;loaf=@stand,2,2;airplane=0,0:##12.##/3#10.3#;peek=@stand,2,1;flat=1,6:#12.#;twitchL=2,-1:11.#/##8.##;twitchR=~twitchL|k.body!stand=2,1:12#*7;loaf=1,4:.12s./14#*5;stretch=2,0:s11#/12#*2/.11#*2/..10#/12#*2;turnL=2,1:11#s*7;turnR=~turnL;leanR=2,1:.12#*4/12#.*3;leanL=~leanR|k.eyes!loafShut=3,6:oo6.oo;loafHalf=4,6:o6.o|k.paws!none=0,0:;groom1=12,4:ss*2;groom2=@groom1,12,3;cheer=0,2:#14.#*2;up=0,-1:##12.##*2;peekGrip=1,7:ss10.ss;write1=@groom1,13,5;write2=@groom1,14,6;upR=14,0:##*2|' +
     'k.tail!up=14,3:.s/.#*2/##;sway=14,3:.#*2/s#/#.;curl=14,4:##/.#/s#;loaf=14,6:.#*2/s#;puff=14,2:.#/##*2/s#/#.|' +
     'd.ears!stand=1,-1:.T12.T./..XT8.TX..;nod=@stand,1,0;loaf=@stand,1,0;airplane=1,-1:T14.T/.XT10.TX.;peek=@stand,1,1;flat=1,6:.T12.T.;twitchL=1,-1:.E12.T./..XT8.TX..;twitchR=~twitchL,1,-1|' +
     'd.body!stand=2,1:12#*4/3#6U3#/3#6q3#/3#6U3#;squash=1,2:.12s./14#*2/4#6U4#/4#6q4#/4#6U4#;loaf=@squash;stretch=2,0:s11#/12#*2/.11#*2/..3#6U#/3#6q3#/3#6U3#;flat=2,7:12s/12#/3#6U3#;turnL=2,1:11#s*4/##6U3#s/##6q3#s/##6U3#s;turnR=~turnL;leanR=2,1:.12#*4/3#6U3#./3#6q3#./3#6U3#.;leanL=~leanR;peek=2,2:12#*4/3#6U3#/3#6q3#|' +
@@ -101,7 +101,7 @@
     'w.body!stand=2,1:.10#./12#*4/##8U##/#10U#/.#8U#./..8T..;squash=1,3:..10s../.12#./14#*2/##10U##/.#10U#./..10T..;loaf=2,4:.10s./12#*2/##8U##/#10U#/.10T.;stretch=2,0:.s9#./12#*4/##8U##/#10U#/.#8U#./..8T..;flat=2,7:.10s./12#/#10U#;turnL=2,1:.9#s./11#s*4/#8U##s/10U#s/.8U#s./..8T..;turnR=~turnL;leanR=2,1:..10#/.12#*4/.##8U##/#10U#./.#8U#../..8T..;leanL=1,1:.10#../12#.*4/##8U##./.#10U#/..#8U#./..8T..;peek=2,2:.10#./12#*4/##8T##|' +
     'w.paws!none=0,6:.s/ss;flap=0,5:ss/.s;cheer=0,4:ss12.ss/.s12.s.;up=@cheer,0,2;upR=14,4:ss/.s;groom1=0,5:.s11.ss/ss11.ss;groom2=@groom1,0,4;write1=@groom1,0,5;write2=0,6:.s12.ss/ss12.ss;peekGrip=1,7:ss10.ss;tuck=1,7:s|' +
     'w.tail!up=13,1:..#..#/..4#/3.##./..3#./.3#../##s3.;sway=13,2:3.#..#/..4#./..3#../.3#3./##s4.;curl=13,3:..#.#./..3#./.3#../##s3.;loaf=13,5:..#.#./.3#../##s3.;puff=13,0:..#..#/..4#/..3#./.3#../3#3./##s3.|' +
-    'p!dragonFlame0=14,4:.f./YVf/.f.;dragonFlame1=14,3:..fF./.YVfF/VYYfF/.fF..;dragonFlame2=14,3:3.fF./.fYVfF/VYYfF./..fF..;whaleSpout0=5,-3:.B..B./..AA../..BA../..AA..;whaleSpout1=4,-5:.B4.B./B.A..A.B/..AB.BA./3.AA3./3.BA3./3.AA3.;whaleSpout2=3,-5:..B4.B../.A6.A./B3.BB3.B/4.AA4./.B..BA..B./4.AA4.;quill1=15,3:..B/.B./k..;quill2=@quill1,16,4;sheet=12,8:6c/ckk3c/6g;mug=13,4:..4D/3DbwD/D.DbbD/3DbbD/..4D;cloth1=13,2:cw../w3c/.cwc/..c.;cloth2=14,3:..cw/3cw/.cwc/..c.;bowl=12,7:5w/DBwBD/.3D.;bowlEmpty=12,8:D3gD/.3D.;chop1=12,4:3.n/..n./.n../n3.;chop2=12,3:3.n/..n./.n../w3.;fishDish=11,7:.PPsPP./7D/.5D.;fishBone=11,7:.M.M.M./7D/.5D.;envS=12,5:6d/ddwwdd/dwddwd/d4wd/6d;envSOpen=12,4:..dd../.dwwd./6d/d4wd*2/6d;letter=14,1:7d/d5cd/d3gccd/d5cd/d4gcd/d5cd/dggccrd/7d;seed=15,8,g:On/nO;p1=16,7,g:O/l*2;p2=16,6,g:O/l*3;p3=14,5,g:..O../..l../O.l.O/.3l./..l..;p4=14,3,g:..O../O.l.O/.3l./O.l.O/.3l./..l..*2;d1=13,0,g:3.O3./O5.O/.O3.O./7./O5.O/7.*2/3.O3.;d2=13,-2,g:.q3.q./3.q3./q5.q/7./.q3.q./7./3.q3.;wilt1=14,3,g:..q../q.l.q/.3l./q.l.q/.3l./..l..*2;wilt2=14,4,g:q4./.q.q./..ll./.q.l./..ll./..l..;wilt3=15,6,g:Q.Q/.l./Ql./.l.;bfUp=13,-4:B3.B/BB.BB/.BkB./..k..;bfDn=13,-4:5.*2/BBkBB/.BkB.;bfLeftUp=@bfUp,1,-5;bfLeftDn=@bfDn,1,-5;bfRest=7,-3:..B../.BB../..k..;stickUp=14,-9:WW/GG*6;stickLT=9,-9:5.tt/WG3.tt/.GG..tt/..GG.tt/3.GGtt/4.GGt/5.GG;stickRT=~stickLT,14,-9;sirenDim=5,-4:..LL../.4x.*2/6l;sirenL=5,-4:..Lx../.HLxx./.LLxx./6l;sirenF=5,-4:..HH../.LHHL./.4L./6l;sirenR=~sirenL;beamL=-1,-7:J5./.j4./..j3./6./J3j../6./.Jjj..;beamF=4,-7:J..JJ..J/.j.jj.j.;micStand=1,4,g:6.ZZ6./6.Zz6./6.ZZ6./6.Z7.*2/5.4Z5.;micSink1=1,6,g:6.ZZ6./6.Zz6./6.ZZ6./5.4Z5.;micSink2=1,8,g:6.ZZ6./5.4Z5.;smoke=6,-4:.m./mm./.mm/.m.;iceCrystal=5,-6:..av../.aavv./3a3v/.aavv./..av..;iceCrystalHi=@iceCrystal,5,-7;laser0=16,7,g:.p./pRp/.p.;laser1=18,8,g:.R./RpR;laser2=15,8,g:pRp/.R.;blueprint=12,2:7B/B4EBB/BE3BEB/B4EBB/BE3BEB/7B;headband=1,1:.12L.L/..10H..L;goalFlame0=4,-7,g:3.Y3./..fYf../.FfYfF./FfYVYfF;goalFlame1=4,-7,g:..Y4./.fYf..Y/FfYVYf./.FfYfF.;goggles=3,0:gAAg..gAAg/gEAg..gEAg;iceCrystalSpin=6,-7:.av./aavv*2/.av.;flag0=14,-6:l4A./lAAyA./l4A./l5.*4;flag1=14,-6:l..3A/lAAyAA/l3A../l5.*4;shadesProp=3,2:4Z..4Z/ZEZZ..ZEZZ;surfboard=1,8,g:..10A../.A10EA.;waveSplash0=-3,6,g:..E./E.A./.AA.;waveSplash1=-3,6,g:E3./.EA./AA..;cloudBig=12,2:..3w../.w3Ew./5wbw/.5b.;cloudMid=13,3:.3w./wEEbw/.3b.;cubeGlow=13,3:.y.y./A3EA/AEyEA/5A;hourglass0=13,1:5n/.byb./..y../.b.b./5n;hourglass1=13,1:5n/.b.b./..y../.byb./5n;pocketWatch=12,4:..y../.ywy./ywnwy/.3y.;micHand=13,2:.ZZ./ZwZZ/.gg./..g.*2;spotlight=5,-9:..VV../.VyyV./V.yy.V;book0=12,4:5B/B3wB/BwgwB/B3wB/5B;book1=12,4:BB.BB/BwBwB/BwgwB/BwBwB/BB.BB;bulbOff=5,-8:..gg../.g..g.*2/..cc..;bulbOn=5,-9:y.yy.y/.yVVy./y4Vy/..yy../..cc..;hotCup0=12,3:.m..m./m..m../5D./D3nDD/D3nD./.3D..;hotCup1=12,3:m..m../.m..m./5D./D3nDD/D3nD./.3D..;donut0=12,4:.3p./pywpp/pp.pn/5n/.3n.;donut1=12,4:.pp../pyw../pp.pn/5n/.3n.;habCactus=0,0,g:3.P3./..lGl../l.lGl../lGlGl.l/..lGlGl/.5n./..3n..;habLamp=0,0,g:..3l../.l3Vl./.l3Yl./..3l../3.z3.*4/..3z..;habHourglass=0,0,g:.5n./..byb../3.y3./..byb../.5n.;keyboard0=11,7:l5el/lwgwgwl/lg3wgl;keyboard1=11,7:l5el/lgwgwgl/l2g2wgl;scope0=13,2:..yBBb/yyDBbb/..yDD.;scope1=13,1:3.yBb/.yDBbb/yyDD..;fan0=13,2:.cwc./cwBwc/cwnwc/.3n./..n..;fan1=13,3:..cwc/.cwBw/3nc./.n3.;quillDrop=14,8:.B../kBB.|s!heart=5,-7:.r.r./5r/.3r./..r..;spark=5,-8:..y..*2/5y/..y..*2;z1=10,-6:4k/..k./.k../4k;z2=12,-9:3k/.k./3k;vein=5,-7:.r.r./rr.rr/5./rr.rr/.r.r.;bang=6,-8:.r.*3/3./.r.;bangSide=-1,-3:.r.*3/3./.r.;q=5,-9:.3k./k3.k/3.k./..k../5./..k..;note=5,-8:..kk./..k.k/..k../3k../kk3.;sweat=13,-4:.B./BbB*2/.B.;tilde=5,-7:.k3./k.k.k/3.k.;dozeZ0=@z2,12,-3;dozeZ1=@z1,13,-7;dozeZ2=14,-12:5k/3.k./..k../.k3./5k;fireSpark0=5,-8:..Y../f3.V/..f..;fireSpark1=5,-9:.V..f/..Y../f4.;fireSpark2=5,-8:f..Y./4.V/.f3.;sleepBubble0=12,4:.b./bEb/.b.;sleepBubble1=12,3:.bb./bEwb/bEEb/.bb.|m!cowboy=0,-2:5.6H5./3.10H3./..12R../..12#../..##o6#o##../16#/..12#../3.#.#4.#.#3.;shades=0,0:..12#../..4Gg##g4G../..12G../16#/..12#../3.#.#4.#.#3.;wizard=0,-3:7.MM7./6.MyMM6./5.6M5./..12M../..12#../..##o6#o##../16#/..12#../3.#.#4.#.#3.|ma.cowboy!trick=0,-2:4.6H6./..10H4./.12R3./..12#../..##o6#o##../16#/..12#../..#..#4.#..#..|ma.shades!trick=0,0:..12#../..GwGGw##GwGGw../..12G../16#/..12#../3.#.#4.#.#3.|ma.wizard!trick=0,-3:5.y10./4.yMyMM7./5.6M5./..12M../..12#../..##o6#o##../16#/..12#y./3.#.#4.#.#.y.';
+    'p!dragonFlame0=14,4:.f./YVf/.f.;dragonFlame1=14,3:..fF./.YVfF/VYYfF/.fF..;dragonFlame2=14,3:3.fF./.fYVfF/VYYfF./..fF..;whaleSpout0=5,-3:.B..B./..AA../..BA../..AA..;whaleSpout1=4,-5:.B4.B./B.A..A.B/..AB.BA./3.AA3./3.BA3./3.AA3.;whaleSpout2=3,-5:..B4.B../.A6.A./B3.BB3.B/4.AA4./.B..BA..B./4.AA4.;quill1=15,3:..B/.B./k..;quill2=@quill1,16,4;sheet=12,8:6c/ckk3c/6g;mug=13,4:..4D/3DbwD/D.DbbD/3DbbD/..4D;cloth1=13,2:cw../w3c/.cwc/..c.;cloth2=14,3:..cw/3cw/.cwc/..c.;bowl=12,7:5w/DBwBD/.3D.;bowlEmpty=12,8:D3gD/.3D.;chop1=12,4:3.n/..n./.n../n3.;chop2=12,3:3.n/..n./.n../w3.;fishDish=11,7:.PPsPP./7D/.5D.;fishBone=11,7:.M.M.M./7D/.5D.;envS=12,5:6d/ddwwdd/dwddwd/d4wd/6d;envSOpen=12,4:..dd../.dwwd./6d/d4wd*2/6d;letter=14,1:7d/d5cd/d3gccd/d5cd/d4gcd/d5cd/dggccrd/7d;seed=15,8,g:On/nO;p1=16,7,g:O/l*2;p2=16,6,g:O/l*3;p3=14,5,g:..O../..l../O.l.O/.3l./..l..;p4=14,3,g:..O../O.l.O/.3l./O.l.O/.3l./..l..*2;d1=13,0,g:3.O3./O5.O/.O3.O./7./O5.O/7.*2/3.O3.;d2=13,-2,g:.q3.q./3.q3./q5.q/7./.q3.q./7./3.q3.;wilt1=14,3,g:..q../q.l.q/.3l./q.l.q/.3l./..l..*2;wilt2=14,4,g:q4./.q.q./..ll./.q.l./..ll./..l..;wilt3=15,6,g:Q.Q/.l./Ql./.l.;bfUp=13,-4:B3.B/BB.BB/.BkB./..k..;bfDn=13,-4:5.*2/BBkBB/.BkB.;bfLeftUp=@bfUp,1,-5;bfLeftDn=@bfDn,1,-5;bfRest=7,-3:..B../.BB../..k..;stickUp=14,-9:WW/GG*6;stickLT=9,-9:5.tt/WG3.tt/.GG..tt/..GG.tt/3.GGtt/4.GGt/5.GG;stickRT=~stickLT,14,-9;sirenDim=5,-4:..LL../.4x.*2/6l;sirenL=5,-4:..Lx../.HLxx./.LLxx./6l;sirenF=5,-4:..HH../.LHHL./.4L./6l;sirenR=~sirenL;beamL=-1,-7:J5./.j4./..j3./6./J3j../6./.Jjj..;beamF=4,-7:J..JJ..J/.j.jj.j.;micStand=1,4,g:6.ZZ6./6.Zz6./6.ZZ6./6.Z7.*2/5.4Z5.;micSink1=1,6,g:6.ZZ6./6.Zz6./6.ZZ6./5.4Z5.;micSink2=1,8,g:6.ZZ6./5.4Z5.;smoke=6,-4:.m./mm./.mm/.m.;iceCrystal=5,-6:..av../.aavv./3a3v/.aavv./..av..;iceCrystalHi=@iceCrystal,5,-7;laser0=16,7,g:.p./pRp/.p.;laser1=18,8,g:.R./RpR;laser2=15,8,g:pRp/.R.;blueprint=12,2:7B/B4EBB/BE3BEB/B4EBB/BE3BEB/7B;headband=1,1:.12L.L/..10H..L;goalFlame0=4,-7,g:3.Y3./..fYf../.FfYfF./FfYVYfF;goalFlame1=4,-7,g:..Y4./.fYf..Y/FfYVYf./.FfYfF.;goggles=3,0:gAAg..gAAg/gEAg..gEAg;iceCrystalSpin=6,-7:.av./aavv*2/.av.;flag0=14,-6:l4A./lAAyA./l4A./l5.*4;flag1=14,-6:l..3A/lAAyAA/l3A../l5.*4;shadesProp=3,2:4Z..4Z/ZEZZ..ZEZZ;surfboard=1,8,g:..10A../.A10EA.;waveSplash0=-3,6,g:..E./E.A./.AA.;waveSplash1=-3,6,g:E3./.EA./AA..;cloudBig=12,2:..3w../.w3Ew./5wbw/.5b.;cloudMid=13,3:.3w./wEEbw/.3b.;cubeGlow=13,3:.y.y./A3EA/AEyEA/5A;hourglass0=13,1:5n/.byb./..y../.b.b./5n;hourglass1=13,1:5n/.b.b./..y../.byb./5n;pocketWatch=12,4:..y../.ywy./ywnwy/.3y.;micHand=13,2:.ZZ./ZwZZ/.gg./..g.*2;spotlight=5,-9:..VV../.VyyV./V.yy.V;book0=12,4:5B/B3wB/BwgwB/B3wB/5B;book1=12,4:BB.BB/BwBwB/BwgwB/BwBwB/BB.BB;bulbOff=5,-8:..gg../.g..g.*2/..cc..;bulbOn=5,-9:y.yy.y/.yVVy./y4Vy/..yy../..cc..;hotCup0=12,3:.m..m./m..m../5D./D3nDD/D3nD./.3D..;hotCup1=12,3:m..m../.m..m./5D./D3nDD/D3nD./.3D..;donut0=12,4:.3p./pywpp/pp.pn/5n/.3n.;donut1=12,4:.pp../pyw../pp.pn/5n/.3n.;habCactus=0,0,g:3.P3./..lGl../l.lGl../lGlGl.l/..lGlGl/.5n./..3n..;habLamp=0,0,g:..3l../.l3Vl./.l3Yl./..3l../3.z3.*4/..3z..;habHourglass=0,0,g:.5n./..byb../3.y3./..byb../.5n.;keyboard0=11,7:l5el/lwgwgwl/lg3wgl;keyboard1=11,7:l5el/lgwgwgl/l2g2wgl;scope0=13,2:..yBBb/yyDBbb/..yDD.;scope1=13,1:3.yBb/.yDBbb/yyDD..;fan0=13,2:.cwc./cwBwc/cwnwc/.3n./..n..;fan1=13,3:..cwc/.cwBw/3nc./.n3.;quillDrop=14,8:.B../kBB.|s!heart=5,-7:.r.r./5r/.3r./..r..;spark=5,-8:..y..*2/5y/..y..*2;z1=10,-6:4k/..k./.k../4k;z2=12,-9:3k/.k./3k;vein=5,-7:.r.r./rr.rr/5./rr.rr/.r.r.;bang=6,-8:.r.*3/3./.r.;bangSide=-1,-3:.r.*3/3./.r.;bangLow=6,-5:.r.*2/3./.r.;puff=13,-3:.m./mkm/.m.;q=5,-9:.3k./k3.k/3.k./..k../5./..k..;note=5,-8:..kk./..k.k/..k../3k../kk3.;sweat=13,-4:.B./BbB*2/.B.;tilde=5,-7:.k3./k.k.k/3.k.;dozeZ0=@z2,12,-3;dozeZ1=@z1,13,-7;dozeZ2=14,-12:5k/3.k./..k../.k3./5k;fireSpark0=5,-8:..Y../f3.V/..f..;fireSpark1=5,-9:.V..f/..Y../f4.;fireSpark2=5,-8:f..Y./4.V/.f3.;sleepBubble0=12,4:.b./bEb/.b.;sleepBubble1=12,3:.bb./bEwb/bEEb/.bb.|m!cowboy=0,-2:5.6H5./3.10H3./..12R../..12#../..##o6#o##../16#/..12#../3.#.#4.#.#3.;shades=0,0:..12#../..4Gg##g4G../..12G../16#/..12#../3.#.#4.#.#3.;wizard=0,-3:7.MM7./6.MyMM6./5.6M5./..12M../..12#../..##o6#o##../16#/..12#../3.#.#4.#.#3.|ma.cowboy!trick=0,-2:4.6H6./..10H4./.12R3./..12#../..##o6#o##../16#/..12#../..#..#4.#..#..|ma.shades!trick=0,0:..12#../..GwGGw##GwGGw../..12G../16#/..12#../3.#.#4.#.#3.|ma.wizard!trick=0,-3:5.y10./4.yMyMM7./5.6M5./..12M../..12#../..##o6#o##../16#/..12#y./3.#.#4.#.#.y.';
 
   function decodeSpriteAtlas(raw) {
     const out = { c: {}, k: {}, d: {}, w: {}, p: {}, s: {}, m: {}, ma: {} };
@@ -617,9 +617,9 @@
   // 冰晶让位：头顶已有道具的姿态不挂冰晶；居中符号出现时冰晶暂隐，仅侧边汗滴与打盹 z 可共存
   const CRYSTAL_HIDE_POSES = new Set([
     'siren', 'onFire', 'cheerSticks', 'peek', 'flat', 'rickroll', 'carry', 'whaleSpout',
-    'slashGoal', 'slashBoost', 'slashSchedule', 'slashGrill', 'slashLearnBulb', 'workThink', 'alertWave',
+    'slashGoal', 'slashBoost', 'slashSchedule', 'slashGrill', 'slashLearnBulb', 'workThink', 'alertWave', 'pokeHop',
   ]);
-  const CRYSTAL_OK_SYMS = new Set([SYMS.sweat, SYMS.z1, SYMS.z2, SYMS.dozeZ0, SYMS.dozeZ1, SYMS.dozeZ2, SYMS.sleepBubble0, SYMS.sleepBubble1]);
+  const CRYSTAL_OK_SYMS = new Set([SYMS.sweat, SYMS.puff, SYMS.z1, SYMS.z2, SYMS.dozeZ0, SYMS.dozeZ1, SYMS.dozeZ2, SYMS.sleepBubble0, SYMS.sleepBubble1]);
   // 哈欠接伸懒腰：前 10 拍打哈欠，之后伸懒腰
   const YAWN_STRETCH_SPLIT = 10;
 
@@ -687,7 +687,13 @@
     'wipeSweat:e=half/shut~c,y=sweat,C:R=up/front~c,K:a=nod,K:w=groom1/groom2~f,K:t=curl|' +
     'highFive:b=stand/squash~c,e=happy,y=spark,C:R=up/waveOut~c,K:a=stand/nod~c,K:w=upR/cheer~c,K:t=puff/up~c|' +
     'dropPen:e=wide,1=quillDrop,y=bang,C:b=tall,C:L=up,C:R=up,K:a=airplane,K:w=up,K:t=puff|' +
-    'alertWave:e=wide/happy~c,y=bang,C:R=up/up/waveOut/waveOut~4,K:a=stand/nod~c,K:w=upR/upR/none/none~4,K:t=puff/up~c';
+    'alertWave:e=wide/happy~c,y=bang,C:R=up/up/waveOut/waveOut~4,K:a=stand/nod~c,K:w=upR/upR/none/none~4,K:t=puff/up~c|' +
+    'pant:b=squash/stand~c,l=crouch/stand~c,e=half,m=small/~c,y=puff,C:L=front,C:R=front,K:a=nod,K:t=curl/sway~c|' +
+    'pokeReach:b=leanR,e=openR,C:R=reach1,K:a=nod,K:w=write2/write1~c,K:t=up/sway~c|' +
+    'clawSnap:b=stand/squash~c,l=stand/crouch~c,e=wide,C:L=open/front~c,C:R=open/front~c,K:a=airplane,K:w=cheer/none~c,K:t=puff|' +
+    'pokeHop:e=wide,y=bangLow,C:b=tall,C:L=up,C:R=up,K:a=airplane,K:w=up,K:t=puff|' +
+    'bfPounce:b=leanR/squash~c,l=stand/crouch~c,e=wide,1=bfUp/bfDn~c,C:R=reach1/up~c,K:a=airplane,K:w=up/cheer~c,K:t=puff|' +
+    'sendWatch:e=up,C:L=stub,C:R=stub,K:a=stand,K:t=up/sway~c';
 
   const DSL_KEY_MAP = { 0: 'backProp', sh: 'shadow', b: 'body', e: 'eyes', l: 'legs', L: 'clawL', R: 'clawR', a: 'ears', w: 'paws', t: 'tail', m: 'mouth', 1: 'prop1', 2: 'prop2', y: 'extraSym', Y: 'forceSym', z: 'sink' };
   const POSE_DSL = Object.create(null);
@@ -810,6 +816,16 @@
       s.body = fL ? 'turnL' : 'turnR'; s.eyes = up ? (fL ? 'upL' : 'upR') : fL ? 'openL' : 'openR';
       if ((isCat || isDragon) && (opts.earTwitch === 'L' || opts.earTwitch === 'R')) s.ears = opts.earTwitch === 'L' ? 'twitchL' : 'twitchR';
     },
+    bfWatch(s, { isFelineRig, clipMod, opts, sym }) {
+      const m = Number(opts.clipParam ?? 0);
+      const lookR = m === 1 || m === 2;
+      s.body = lookR ? 'turnR' : 'turnL';
+      s.eyes = lookR ? (clipMod ? 'upR' : 'openR') : (clipMod ? 'upL' : 'openL');
+      if (m === 1) s.prop1 = clipMod ? 'bfUp' : 'bfDn';
+      else if (m === 3) s.prop1 = clipMod ? 'bfLeftUp' : 'bfLeftDn';
+      if (isFelineRig) { s.ears = 'stand'; s.tail = clipMod ? 'sway' : 'up'; }
+      s.extraSym = sym;
+    },
   };
 
   const ALL_POSE_KEYS = Array.from(new Set([...Object.keys(POSE_DSL), ...Object.keys(POSE_RECIPES), 'yawnStretch']));
@@ -873,6 +889,8 @@
       s.tail = opts.reduced ? 'up' : floor(tickIdx / 3) % 2 ? 'sway' : 'up';
     }
     if (poseKey === 'idle') {
+      if (opts.bodyTurn === 'turnL' || opts.bodyTurn === 'turnR') s.body = opts.bodyTurn;
+      if (opts.eyeOverride && p.eyes[opts.eyeOverride]) s.eyes = opts.eyeOverride;
       if (isCat) {
         if (opts.earTwitch === 'L') s.ears = 'twitchL';
         else if (opts.earTwitch === 'R') s.ears = 'twitchR';
@@ -892,6 +910,8 @@
         if (!isWhale) s.legs = 'crouch';
         if (s.shadow) s.shadow = 'w14';
       }
+    } else if (poseKey === 'readAlong' && opts.eyeOverride && s.eyes === 'open' && p.eyes[opts.eyeOverride]) {
+      s.eyes = opts.eyeOverride;
     }
     if (isWhale && s.sink > 0) {
       if (s.body === 'stand') s.body = 'squash';
@@ -908,10 +928,24 @@
     let prop2 = resolvePart(PROPS, s.prop2);
     let extraSym = resolvePart(SYMS, s.extraSym) || (typeof s.extraSym === 'object' ? s.extraSym : null);
     if (opts.peekAlert && extraSym === SYMS.bang) extraSym = SYMS.bangSide;
+    if (poseKey === 'pokeHop' && extraSym === SYMS.bang) extraSym = SYMS.bangLow;
 
     if (blinkStage && BLINKABLE_POSES.has(poseKey)) {
-      const eyeDx = eyes === p.eyes.open ? 0 : eyes === p.eyes.openL ? -1 : eyes === p.eyes.openR ? 1 : null;
-      if (eyeDx !== null) eyes = shiftFrame(blinkStage === 'half' ? p.eyes.half : p.eyes.blink, eyeDx, 0);
+      const eyeDx =
+        eyes === p.eyes.open || eyes === p.eyes.up || eyes === p.eyes.down
+          ? 0
+          : eyes === p.eyes.openL || eyes === p.eyes.upL || eyes === p.eyes.downL
+            ? -1
+            : eyes === p.eyes.openR || eyes === p.eyes.upR || eyes === p.eyes.downR
+              ? 1
+              : null;
+      const eyeDy =
+        eyes === p.eyes.up || eyes === p.eyes.upL || eyes === p.eyes.upR
+          ? -1
+          : eyes === p.eyes.down || eyes === p.eyes.downL || eyes === p.eyes.downR
+            ? 1
+            : 0;
+      if (eyeDx !== null) eyes = shiftFrame(blinkStage === 'half' ? p.eyes.half : p.eyes.blink, eyeDx, eyeDy);
     }
 
     if (!isFelineRig) {
@@ -1433,11 +1467,11 @@
         walkStepTick: -1,
         lastRender: fillKeys({ cw: 0, ch: 0 }, 'poseKey,frameIdx,flip,tintState,tyPx,sqW,sqH,lastRot,clipBottomY', null),
       };
-      fillKeys(a, 'x,y,vx,vy,rot,overrideUntil,overrideRot,clipStartTick,symUntil,flying,throws,lastThrowAt,pokeCount,lastPokeAt,nodY,nodUntil,eyeScan,seqStartTick,glanceDir,glanceUntil,balRot,passBoostUntil,lastDomRot', 0);
+      fillKeys(a, 'x,y,vx,vy,rot,overrideUntil,overrideRot,clipStartTick,symUntil,flying,throws,lastThrowAt,pokeCount,lastPokeAt,nodY,nodUntil,eyeScan,seqStartTick,glanceDir,glanceUntil,balRot,passBoostUntil,lastDomRot,walkSpeed,burstNodCount', 0);
       fillKeys(a, 'sqx,sqy,patrolDir,twitchLen', 1);
       fillKeys(a, 'blinkTick,breathTick,twitchTick,snapTick,forceTwitchStart', -99);
-      fillKeys(a, 'overridePose,sym,stackedOn,el,canvas,seq,seqThen,faceDir,clipParam,prevX,lastFx,lastSq,lastDomX,lastDomY,lastDomZ', null);
-      fillKeys(a, 'dragging,ballisticActive,mirror,blinkDouble,glanceSecond', false);
+      fillKeys(a, 'overridePose,sym,stackedOn,el,canvas,seq,seqThen,faceDir,clipParam,prevX,lastFx,lastSq,lastDomX,lastDomY,lastDomZ,walkMinX,walkMaxX,typingEye,ptrEye,ptrBody', null);
+      fillKeys(a, 'dragging,ballisticActive,mirror,blinkDouble,glanceSecond,typingReadAlong', false);
       fillKeys(a, 'twitchSide,snapSide,forceTwitchSide', 'R');
       return a;
     };
@@ -1588,9 +1622,20 @@
     const DOZE_AFTER_MS = 45000;
     const DOZE_AFTER_NIGHT_MS = 30000;
     let dozing = false;
+    let cuddleDozing = false;
+    let cuddleZzzId = null;
+    let cuddleDozeSerial = 0;
     let lastActivityAt = nowMs();
     let lastHandoffAt = 0;
     let duetUntil = 0;
+    let lastUserTypeAt = -1e9;
+    let typingLookUntil = 0;
+    let typingResetTimer = 0;
+    let cachedStageRect = null;
+    let stageRectDirty = true;
+    let lastPointerGazeAt = -1e9;
+    let ptrGazeResetTimer = 0;
+    let pointerGazeActive = false;
     let lastCrabStepTick = -1;
     const pairCooldowns = new Map();
     const canTriggerPair = (key, now, cdMs) => {
@@ -2046,6 +2091,7 @@
         else hostEl.removeAttribute?.(A_HOST_NARROW);
       }
       if (changed && next && cat) {
+        if (cuddleDozing) { cuddleDozing = false; cuddleZzzId = null; }
         if (cat.dragging && typeof dragReleaseHooks !== 'undefined') dragReleaseHooks.forEach((fn) => { try { fn(); } catch {} });
         if (cat.stackedOn) { cat.stackedOn = null; cat.y = 0; }
         for (const e of [...activeMainActors(), ...miniCrabs]) {
@@ -2181,6 +2227,7 @@
             const prevW = cachedHostWidth || 720;
             hasMeasuredHostWidth = true;
             cachedHostWidth = nw;
+            stageRectDirty = true;
             if (nw !== prevW) schedStageResize(prevW, nw);
           }
           if (dprChanged) renderAllFrames();
@@ -2480,6 +2527,11 @@
       ['highFive', 2, 0, 0, -1],
       ['highFive', 1, 1, -1, 0],
     ];
+    const sendHopSteps = [
+      ['sendWatch', 1, 2, -1, 0],
+      ['sendWatch', 1, -1, 1, -3],
+      ['sendWatch', 1, 0, 0, -1],
+    ];
 
     const resolvePoseFor = (actor, now) => {
       if (actor.dragging) return 'dangle';
@@ -2492,6 +2544,9 @@
         actor.mirror = false;
         actor.faceDir = null;
         actor.clipParam = null;
+        actor.walkSpeed = 0;
+        actor.walkMinX = null;
+        actor.walkMaxX = null;
       }
       if (awaitInput) {
         const alertA = pickAlertActor();
@@ -2509,7 +2564,7 @@
         return actor.kind === 'cat' || actor.kind === 'whale' ? 'loaf' : actor.kind === 'dragon' ? 'sleep' : 'idle';
       }
       if (dozing) return 'sleep';
-      if (!isWorker && (actor.kind === 'cat' || actor.kind === 'whale') && floor(now / 9000) % 2 === 1) return 'loaf';
+      if (!isWorker && (actor.kind === 'cat' || actor.kind === 'whale') && now >= typingLookUntil && !pointerGazeActive && floor(now / 9000) % 2 === 1) return 'loaf';
       return actor.pose || 'idle';
     };
 
@@ -2677,7 +2732,12 @@
         const sk = tickIdx - a.snapTick;
         if (sk >= 0 && sk < 4 && sk % 2 === 0) fx.clawSnap = a.snapSide;
       }
-      // 左顾右盼：随机方向 + 随机驻留，30% 概率回看另一侧
+      // 左顾右盼：随机方向 + 随机驻留，30% 概率回看另一侧（打字/鼠标跟随时暂停随机扫视）
+      if ((a.typingEye && now < typingLookUntil) || a.ptrEye) {
+        a.glanceDir = 0;
+        fx.glance = 0;
+        return fx;
+      }
       if (!a.glanceDir && now >= a.nextGlanceAt) {
         a.glanceDir = random() < 0.5 ? -1 : 1;
         a.glanceUntil = now + rand(600, 1800);
@@ -2988,9 +3048,11 @@
         // 待机巡逻位移（每拍定步推进，底下散步时稳稳驮着头顶整串伙伴同步移动）
         if (pose === 'walk' && !a.dragging && !a.stackedOn && !a.leap && now < a.overrideUntil && !reducedMotion && a.walkStepTick !== tickIdx) {
           a.walkStepTick = tickIdx;
-          const stepPx = now < a.passBoostUntil ? 1.4 * 1.55 : 1.4;
-          a.x = clampActorX(a.x + a.patrolDir * stepPx);
-          if (a.x <= 12 || a.x >= clampActorX(9999) - 2) a.patrolDir *= -1;
+          const stepPx = a.walkSpeed > 0 ? a.walkSpeed : (now < a.passBoostUntil ? 1.4 * 1.55 : 1.4);
+          const loX = isFin(a.walkMinX) ? max(8, a.walkMinX) : 8;
+          const hiX = isFin(a.walkMaxX) ? min(clampActorX(9999), a.walkMaxX) : clampActorX(9999);
+          a.x = clampActorX(clamp(a.x + a.patrolDir * stepPx, loX, hiX));
+          if (a.x <= max(12, loX) || a.x >= max(loX, hiX - 2)) a.patrolDir *= -1;
           syncAllStackedFollowers();
         }
 
@@ -3049,7 +3111,7 @@
               : a.sym && now < a.symUntil
                 ? a.sym
                 : dozing && pose === 'sleep'
-                  ? dozeSymFor(a)
+                  ? (cuddleDozing && cuddleZzzId && a.id !== cuddleZzzId ? null : dozeSymFor(a))
                   : pose === 'sleep' || (pose === 'loaf' && !streaming)
                     ? tickIdx % 8 < 4
                       ? 'z1'
@@ -3079,6 +3141,11 @@
         const ftk = tickIdx - a.forceTwitchStart;
         const forcedTwitch = ftk >= 0 && ftk < 4 && ftk !== 2 ? a.forceTwitchSide : null;
 
+        const activeTypingEye = a.typingEye && now < typingLookUntil
+          ? (a.eyeScan === -1 ? 'downL' : a.eyeScan === 1 ? 'downR' : a.typingEye)
+          : null;
+        const activeEyeOverride = inspectState ? null : (activeTypingEye || a.ptrEye || null);
+        const activeBodyTurn = inspectState ? null : (!activeTypingEye ? a.ptrBody || null : null);
         const crystalActive = id === 'clawd' && orchestrator && !hasRider && !crabRiding();
         const layers = buildClipLayers(a.kind, effectivePose, localTick, {
           clipTick: inspectState ? inspectState.tick : max(0, tickIdx - a.clipStartTick),
@@ -3093,6 +3160,8 @@
           crystal: crystalActive,
           crystalBob: !reducedMotion && floor(tickIdx / 6) % 2 === 1,
           eyeScan: inspectState ? 0 : a.eyeScan || fx.glance,
+          eyeOverride: activeEyeOverride,
+          bodyTurn: activeBodyTurn,
           noShadow: a.dragging || a.y < -2 || !!a.stackedOn,
           dir: a.faceDir || (a.vx < 0 || a.patrolDir < 0 ? 'left' : 'right'),
         });
@@ -3407,9 +3476,17 @@
       actor.faceDir = opts.face || null;
       actor.clipParam = opts.param ?? null;
       actor.clipStartTick = tickIdx;
+      actor.walkSpeed = Number(opts.walkSpeed) || 0;
+      actor.walkMinX = isFin(opts.walkMinX) ? opts.walkMinX : null;
+      actor.walkMaxX = isFin(opts.walkMaxX) ? opts.walkMaxX : null;
+      actor.ptrEye = null;
+      actor.ptrBody = null;
       if (opts.sym) {
         actor.sym = opts.sym;
         actor.symUntil = now + (opts.symDurationMs || durationMs);
+      } else if (opts.sym === null) {
+        actor.sym = null;
+        actor.symUntil = 0;
       }
       if (opts.patrolDir) actor.patrolDir = opts.patrolDir;
     };
@@ -3438,6 +3515,9 @@
       if (!opts.keepMirror) ent.mirror = false;
       ent.faceDir = null;
       ent.clipParam = null;
+      ent.walkSpeed = 0;
+      ent.walkMinX = null;
+      ent.walkMaxX = null;
       if (!opts.keepSeq) {
         ent.seq = null;
         ent.seqThen = null;
@@ -3577,11 +3657,35 @@
       return pool[pool.length - 1];
     };
     const EGGS = ['onFire', 'cheerSticks', 'rickroll', 'siren'];
-    const DUETS = [['chatGreet', 0.4], ['lookNod', 0.25], ['catRub', 0.2], ['readAlong', 0.15]];
-    const pickDuet = () => {
-      let r = random();
-      for (const [k, w] of DUETS) if ((r -= w) < 0) return k;
-      return 'chatGreet';
+    const DUETS = [
+      ['chatGreet', 0.14],
+      ['lookNod', 0.11],
+      ['catRub', 0.1],
+      ['readAlong', 0.09],
+      ['highFive', 0.12],
+      ['chase', 0.1],
+      ['pokeClaw', 0.12],
+      ['butterflyWatch', 0.12],
+      ['yawnContagion', 0.1],
+    ];
+    const NEW_DUETS = new Set(['highFive', 'chase', 'pokeClaw', 'butterflyWatch', 'yawnContagion']);
+    const NEW_DUET_CD_MS = 60000;
+    let lastDuetName = '';
+    const duetCooldownUntil = Object.create(null);
+    const pickDuet = (now = nowMs()) => {
+      let cands = DUETS.filter(([k]) => k !== lastDuetName && !(NEW_DUETS.has(k) && now < (duetCooldownUntil[k] || 0)));
+      if (!cands.length) cands = DUETS.filter(([k]) => k !== lastDuetName);
+      if (!cands.length) cands = DUETS;
+      const total = cands.reduce((s, [, w]) => s + w, 0);
+      let r = random() * total;
+      for (const [k, w] of cands) if ((r -= w) < 0) return k;
+      return cands[cands.length - 1][0];
+    };
+    const chaseBoundsX = () => {
+      const w = readStageWidth();
+      const maxX = clampActorX(9999);
+      const minX = clampActorX(min(maxX, max(8, Math.ceil(w / 2 + 30))));
+      return { minX, maxX };
     };
 
     const stageBusy = () =>
@@ -3644,26 +3748,206 @@
         steps.push([wm * 2 + 1800, 'resetHome']);
         return { dur: wm * 2 + 2000, steps };
       },
+      highFive: (ctx) => {
+        const sorted = [...ctx.mains].sort((u, v) => u.x - v.x);
+        if (sorted.length < 2) {
+          const a = sorted[0];
+          return { dur: 1400, steps: a ? [[0, a.id, 'highFive', 1200, { sym: 'spark' }]] : [] };
+        }
+        const leftA = sorted[0], rightA = sorted[sorted.length - 1];
+        if (reducedMotion) {
+          return {
+            dur: 1400,
+            steps: [
+              [0, leftA.id, 'highFive', 1200, { sym: 'spark' }],
+              [0, rightA.id, 'highFive', 1200, { mirror: true, sym: 'spark' }],
+            ],
+          };
+        }
+        const b = chaseBoundsX();
+        const mid = round((leftA.x + rightA.x) / 2);
+        const meetL = clamp(clampActorX(mid - 25), b.minX, max(b.minX, b.maxX - 50));
+        const meetR = clamp(clampActorX(meetL + 50), b.minX, b.maxX);
+        return {
+          dur: 2050,
+          steps: [
+            [0, leftA.id, 'walk', 400, { patrolDir: 1, face: 'right', walkSpeed: 2, walkMinX: b.minX, walkMaxX: b.maxX }],
+            [0, rightA.id, 'walk', 400, { patrolDir: -1, face: 'left', mirror: true, walkSpeed: 2, walkMinX: b.minX, walkMaxX: b.maxX }],
+            [250, () => {
+              if (!leftA.dragging && !rightA.dragging && !leftA.stackedOn && !rightA.stackedOn) {
+                leftA.x = meetL;
+                rightA.x = meetR;
+                enforceGroundSeparation();
+              }
+            }],
+            [450, leftA.id, 'highFive', 950, { sym: 'spark' }],
+            [450, rightA.id, 'highFive', 950, { mirror: true, sym: 'spark' }],
+            [450, () => {
+              const now = nowMs();
+              for (const a of [leftA, rightA]) {
+                if (actorFree(a, now) && !findDirectRider(a.id)) playSeq(a, highFiveHopSteps);
+              }
+            }],
+            [1450, leftA.id, 'walk', 400, { patrolDir: -1, face: 'left', mirror: true, walkSpeed: 2, walkMinX: b.minX, walkMaxX: b.maxX }],
+            [1450, rightA.id, 'walk', 400, { patrolDir: 1, face: 'right', walkSpeed: 2, walkMinX: b.minX, walkMaxX: b.maxX }],
+            [1880, 'resetHome'],
+          ],
+        };
+      },
+      chase: (ctx) => {
+        const sorted = [...ctx.mains].sort((u, v) => u.x - v.x);
+        if (sorted.length < 2) {
+          const a = sorted[0];
+          return { dur: 1600, steps: a ? [[0, a.id, 'pant', 1400, { sym: 'puff' }]] : [] };
+        }
+        const leftA = sorted[0], rightA = sorted[sorted.length - 1];
+        if (reducedMotion) {
+          return {
+            dur: 1600,
+            steps: [
+              [0, leftA.id, 'pant', 1400, { sym: 'puff' }],
+              [0, rightA.id, 'pant', 1400, { sym: 'puff' }],
+            ],
+          };
+        }
+        const b = chaseBoundsX();
+        const optL = { patrolDir: -1, face: 'left', mirror: true, walkSpeed: 6, walkMinX: b.minX, walkMaxX: b.maxX };
+        const optR = { patrolDir: 1, face: 'right', mirror: false, walkSpeed: 6, walkMinX: b.minX, walkMaxX: b.maxX };
+        return {
+          dur: 3650,
+          steps: [
+            [0, leftA.id, 'walk', 850, optL],
+            [0, rightA.id, 'walk', 850, { ...optL, sym: 'spark', symDurationMs: 650 }],
+            [850, leftA.id, 'walk', 950, { ...optR, sym: 'note', symDurationMs: 650 }],
+            [850, rightA.id, 'walk', 950, optR],
+            [1800, leftA.id, 'walk', 550, optL],
+            [1800, rightA.id, 'walk', 550, optL],
+            [2350, leftA.id, 'pant', 1150, { sym: 'puff' }],
+            [2350, rightA.id, 'pant', 1150, { sym: 'puff' }],
+            [3550, 'resetHome'],
+          ],
+        };
+      },
+      pokeClaw: (ctx) => {
+        const cat = ctx.mains.find((a) => a.kind === 'cat') || ctx.mains[0];
+        const clawd = ctx.mains.find((a) => a !== cat && a.kind === 'clawd') || ctx.mains.find((a) => a !== cat);
+        if (!cat || !clawd) return THEATER_SCRIPTS.chatGreet(ctx);
+        const dir = clawd.x >= cat.x ? 1 : -1;
+        const faceCat = dir > 0 ? 'right' : 'left';
+        const faceClawd = dir > 0 ? 'left' : 'right';
+        if (reducedMotion) {
+          return {
+            dur: 2500,
+            steps: [
+              [0, cat.id, 'pokeReach', 650, { mirror: dir < 0, face: faceCat }],
+              [550, clawd.id, 'clawSnap', 550, { mirror: dir > 0, face: faceClawd }],
+              [700, cat.id, 'pokeHop', 750, { sym: 'bang' }],
+              [1500, cat.id, 'happy', 850, { sym: null }],
+              [1500, clawd.id, 'happy', 850, { sym: null }],
+            ],
+          };
+        }
+        const b = chaseBoundsX();
+        return {
+          dur: 2500,
+          steps: [
+            [0, () => {
+              if (!cat.dragging && !cat.stackedOn && abs(clawd.x - cat.x) > 54) {
+                cat.x = clamp(clampActorX(clawd.x - dir * 50), b.minX, b.maxX);
+                enforceGroundSeparation();
+              }
+            }],
+            [0, cat.id, 'pokeReach', 650, { mirror: dir < 0, face: faceCat }],
+            [550, clawd.id, 'clawSnap', 550, { mirror: dir > 0, face: faceClawd }],
+            [700, cat.id, 'pokeHop', 750, { sym: 'bang' }],
+            [700, () => {
+              if (!cat.dragging && !cat.stackedOn) {
+                cat.x = clamp(clampActorX(cat.x - dir * 18), b.minX, b.maxX);
+                enforceGroundSeparation();
+                if (actorFree(cat, nowMs()) && !findDirectRider(cat.id)) {
+                  playSeq(cat, [['pokeHop', 2, 0, 0, -1], ['pokeHop', 1, 1, -1, 0]]);
+                }
+              }
+            }],
+            [1500, cat.id, 'happy', 850, { sym: null }],
+            [1500, clawd.id, 'happy', 850, { sym: null }],
+            [2400, 'resetHome'],
+          ],
+        };
+      },
+      butterflyWatch: (ctx) => {
+        const sorted = [...ctx.mains].sort((u, v) => u.x - v.x);
+        if (sorted.length < 2) {
+          const a = sorted[0];
+          return { dur: 2600, steps: a ? [[0, a.id, 'butterfly', 2400, {}]] : [] };
+        }
+        const leftA = sorted[0], rightA = sorted[sorted.length - 1];
+        const cat = ctx.mains.find((a) => a.kind === 'cat') || rightA;
+        const other = cat === leftA ? rightA : leftA;
+        const catOnRight = cat === rightA;
+        return {
+          dur: 3050,
+          steps: [
+            [0, other.id, 'bfWatch', 900, { param: catOnRight ? 1 : 3 }],
+            [0, cat.id, 'bfWatch', 900, { param: catOnRight ? 0 : 2 }],
+            [900, other.id, 'bfWatch', 900, { param: catOnRight ? 2 : 0 }],
+            [900, cat.id, 'bfWatch', 900, { param: catOnRight ? 3 : 1 }],
+            [1800, cat.id, 'bfPounce', 600, { mirror: catOnRight }],
+            [1800, other.id, 'bfWatch', 600, { param: catOnRight ? 2 : 0 }],
+            [1800, () => {
+              if (!reducedMotion && actorFree(cat, nowMs()) && !findDirectRider(cat.id)) {
+                playSeq(cat, [['bfPounce', 2, 0, 0, -1], ['bfPounce', 1, 1, -1, 0]]);
+              }
+            }],
+            [2400, cat.id, 'tilt', 600, { rot: reducedMotion ? 0 : -6, sym: null }],
+            [2400, other.id, 'happy', 600, { sym: null }],
+          ],
+        };
+      },
+      yawnContagion: (ctx) => {
+        const mains = ctx.mains;
+        if (mains.length < 2) {
+          const a = mains[0];
+          return { dur: 1300, steps: a ? [[0, a.id, 'yawn', 1100, {}]] : [] };
+        }
+        const swap = random() < 0.5;
+        const first = swap ? mains[1] : mains[0];
+        const second = swap ? mains[0] : mains[1];
+        const delay = 600 + round(random() * 400);
+        return {
+          dur: delay + 1150,
+          steps: [
+            [0, first.id, 'yawn', 1100, {}],
+            [delay, second.id, 'yawn', 1100, { face: faceToward(second, first) }],
+          ],
+        };
+      },
     };
 
-    const runDuet = (name) => {
+    const runDuet = (name, opts = {}) => {
       const now = nowMs();
       const mains = visibleMainActors();
       if (!mains.length) {
         if (miniPileEnabled) { crabsWave(); renderAllFrames(now); }
         return;
       }
-      const specFn = THEATER_SCRIPTS[name] || THEATER_SCRIPTS.chatGreet;
-      const spec = specFn({ mains, now });
+      const scriptName = hasOwn(THEATER_SCRIPTS, name) ? name : 'chatGreet';
+      const spec = THEATER_SCRIPTS[scriptName]({ mains, now });
+      lastDuetName = scriptName;
+      if (NEW_DUETS.has(scriptName)) duetCooldownUntil[scriptName] = now + NEW_DUET_CD_MS;
       const serial = (duetSerial += 1);
       duetUntil = now + (spec.dur || 2500);
-      const alive = () => serial === duetSerial && !disposed && !stageBusy() && !reducedMotion && !isHostSleeping() && !isWindowBlurred();
+      clearPointerGaze(false);
+      recordInteraction('duet:' + scriptName, mains.length >= 2 ? `${mains[0].id}-${mains[1].id}` : mains[0].id, now);
+      const allowRed = !!opts.allowReduced;
+      const fromDemo = !!opts.fromDemo;
+      const alive = () => serial === duetSerial && !disposed && !dozing && !stageBusy() && (allowRed || !reducedMotion) && !isHostSleeping() && (fromDemo || !isWindowBlurred());
       const exec = (step) => {
-        const [, who, pose, dur, opts] = step;
+        const [, who, pose, dur, sOpts] = step;
         if (who === 'crabsWave') crabsWave();
-        else if (who === 'resetHome') resetHomePositions(false);
+        else if (who === 'resetHome') resetHomePositions(!reducedMotion);
         else if (isFn(who)) who();
-        else if (hasOwn(actors, who) && actors[who]) startClip(actors[who], pose, dur, opts || {});
+        else if (hasOwn(actors, who) && actors[who]) startClip(actors[who], pose, dur, sOpts || {});
       };
       for (const st of spec.steps) {
         if (!st[0]) exec(st);
@@ -3691,8 +3975,8 @@
         } else if (miniPileEnabled && allIdle && !crabBusy && random() < 0.18) {
           const r = random();
           if (r < 0.4 ? runCrabChase(false) : r < 0.8 ? runCrabRide(false) : (crabsWave(), true)) renderAllFrames(now);
-        } else if (allIdle && random() < 0.3) {
-          runDuet(pickDuet());
+        } else if (mains.length >= 2 && allIdle && mains.every((a) => actorFree(a, now)) && random() < 0.4) {
+          runDuet(pickDuet(now));
         } else {
           const target = mains[theaterCursor % mains.length];
           theaterCursor += 1;
@@ -3704,7 +3988,7 @@
               startClip(target, clip, CLIP_MS[clip] || 3600, { patrolDir: random() < 0.5 ? -1 : 1 });
               if (clip === 'walk') {
                 const walker = target;
-                const backOk = () => !stageBusy() && !reducedMotion && actors[walker.id] === walker && !walker.seq && walker.y === 0 && !isHostSleeping();
+                const backOk = () => !stageBusy() && !dozing && !reducedMotion && actors[walker.id] === walker && !walker.seq && walker.y === 0 && !isHostSleeping();
                 later(3700, () => { if (backOk()) startClip(walker, 'walk', 3600, { patrolDir: -walker.patrolDir }); });
                 later(7400, () => { if (backOk()) resetHomePositions(true); });
               }
@@ -4572,6 +4856,7 @@
       if (disposed) return;
       wb = hasDocFocus() ? !doc.hasFocus() : true;
       for (let i = 0; i < dragReleaseHooks.length; i++) dragReleaseHooks[i]();
+      clearPointerGaze(true);
       syncHeartbeat();
     };
     const onWFocus = () => { wb = false; syncPwr(); };
@@ -4663,13 +4948,41 @@
       }
     }
 
+    const applyCuddlePositions = () => {
+      const mains = visibleMainActors();
+      if (mains.length < 2) {
+        cuddleDozing = false;
+        cuddleZzzId = null;
+        return false;
+      }
+      const sorted = [...mains].sort((u, v) => u.x - v.x);
+      const leftA = sorted[0];
+      const rightA = sorted[sorted.length - 1];
+      if (leftA.dragging || rightA.dragging || leftA.stackedOn || rightA.stackedOn) return false;
+      const b = chaseBoundsX();
+      const mid = round((leftA.x + rightA.x) / 2);
+      const targetL = clamp(clampActorX(mid - 25), b.minX, max(b.minX, clampActorX(9999) - 50));
+      const targetR = clampActorX(targetL + 50);
+      leftA.x = targetL;
+      rightA.x = targetR;
+      cuddleDozing = true;
+      const zOwner = mains.find((a) => a.kind !== 'cat') || mains[0];
+      cuddleZzzId = zOwner.id;
+      enforceGroundSeparation();
+      return true;
+    };
+
     function wakeUp() {
       if (!dozing) return;
+      const wasCuddle = cuddleDozing;
       dozing = false;
+      cuddleDozing = false;
+      cuddleZzzId = null;
+      cuddleDozeSerial += 1;
       lastActivityAt = nowMs();
       syncHeartbeat();
-      // 伸懒腰醒来（复用 stretch 姿态，各宠错峰 2 拍）
-      const mains = activeMainActors();
+      // 伸懒腰醒来（复用 stretch 姿态，各宠错峰 2 拍）；贴贴打盹醒来后回到原位
+      const mains = visibleMainActors();
       mains.forEach((a, i) => {
         const go = () => {
           if (!dozing && actors[a.id] === a) {
@@ -4678,6 +4991,19 @@
         };
         if (!i) go(); else later(TICK * 2 * i, go);
       });
+      if (wasCuddle) {
+        if (reducedMotion) {
+          resetHomePositions(false);
+        } else {
+          const backDelay = 1150 + TICK * 2 * max(0, mains.length - 1);
+          later(backDelay, () => {
+            if (!disposed && !dozing && !stageBusy()) {
+              resetHomePositions(false);
+              renderAllFrames();
+            }
+          });
+        }
+      }
       renderAllFrames();
     }
 
@@ -4689,21 +5015,40 @@
       else syncHeartbeat();
     }
 
-    // 进入打盹：先打哈欠（错峰 0.4s），哈欠结束后由 resolvePoseFor 接管为 sleep 并拉宽至 400ms
+    // 进入打盹：先打哈欠（错峰 0.4s），两只都可见时哈欠结束后靠拢贴贴睡并共享一组 Zzz；单只保持原打盹
     function startDoze(skipYawn) {
       if (dozing) return;
       dozing = true;
+      cuddleDozing = false;
+      cuddleZzzId = null;
+      const mySerial = (cuddleDozeSerial += 1);
+      clearPointerGaze(false);
+      clearTypingGaze(false);
       for (const a of activeMainActors()) {
         if (a.overridePose && a.overridePose !== 'dangle') a.overrideUntil = 0;
         a.eyeScan = 0;
       }
+      const mains = visibleMainActors();
+      const canCuddle = mains.length >= 2;
       if (!skipYawn) {
         const prePose = isLateNight() ? 'nightSip' : 'yawn';
         const preMs = isLateNight() ? 1800 : 1200;
-        activeMainActors().forEach((a, idx) => {
+        mains.forEach((a, idx) => {
           if (!idx) startClip(a, prePose, preMs);
-          else later(400 * idx, () => { if (dozing) startClip(a, prePose, preMs); });
+          else later(400 * idx, () => { if (dozing && mySerial === cuddleDozeSerial) startClip(a, prePose, preMs); });
         });
+        if (canCuddle) {
+          const snuggleAt = preMs + 400 * (mains.length - 1) + 20;
+          later(snuggleAt, () => {
+            if (!disposed && dozing && mySerial === cuddleDozeSerial && !stageBusy()) {
+              applyCuddlePositions();
+              renderAllFrames();
+              syncHeartbeat();
+            }
+          });
+        }
+      } else if (canCuddle) {
+        applyCuddlePositions();
       }
       const now = nowMs();
       renderAllFrames(now);
@@ -5018,6 +5363,8 @@
       const now = nowMs();
       if (next) {
         dozing = false;
+        cuddleDozing = false;
+        cuddleZzzId = null;
         awaitHopCount = 0;
         for (const a of activeMainActors()) {
           if (a.overridePose && a.overridePose !== 'dangle') {
@@ -5250,7 +5597,14 @@
         workKind = nextKind;
         if (changed) workVariant = 0;
         for (const w of workingActors()) {
-          if (w.overridePose === 'salute') { w.overridePose = null; w.overrideUntil = 0; }
+          if (w.overridePose === 'salute' || w.overridePose === 'sendWatch') {
+            w.overridePose = null;
+            w.overrideUntil = 0;
+            if (w.seq && w.seq.some((st) => st.pose === 'sendWatch' || st.pose === 'squash')) {
+              w.seq = null;
+              w.seqThen = null;
+            }
+          }
         }
         if (streaming) scheduleWorkVariant();
         recordInteraction('work-kind:' + workKind, leaderActor()?.id || 'stage', nowMs());
@@ -5316,17 +5670,24 @@
         }
       },
       send() {
+        const now = nowMs();
         if (awaitInput) setAwaitInputState(false);
-        const workers = workingActors();
-        const leader = workers[0] || null;
-        if (!leader) {
+        clearTypingGaze(false);
+        clearPointerGaze(false);
+        const mains = visibleMainActors();
+        if (!mains.length) {
           crabsWave();
+          recordInteraction('send', 'minis', now);
           return;
         }
-        for (const w of workers) startClip(w, 'salute', 900, { sym: 'spark' });
-        for (const p of activeMainActors()) {
-          if (!workers.includes(p)) startClip(p, 'lookNod', 1200, { face: faceToward(p, leader), param: 2 });
+        for (const a of mains) {
+          if (!a.dragging) { a.seq = null; a.seqThen = null; }
+          startClip(a, 'sendWatch', 900, { sym: null });
+          if (!reducedMotion && actorFree(a, now) && !findDirectRider(a.id)) {
+            playSeq(a, sendHopSteps);
+          }
         }
+        recordInteraction('send', mains.length >= 2 ? `${mains[0].id}-${mains[1].id}` : mains[0].id, now);
       },
       'host-sleep'(p) {
         hostSleep = !!(p?.sleep);
@@ -5359,6 +5720,175 @@
       renderAllFrames();
     };
 
+    function clearPointerGaze(redraw = false) {
+      clearTimeout(ptrGazeResetTimer);
+      ptrGazeResetTimer = 0;
+      let changed = pointerGazeActive;
+      pointerGazeActive = false;
+      for (const a of activeMainActors()) {
+        if (a.ptrEye || a.ptrBody) {
+          a.ptrEye = null;
+          a.ptrBody = null;
+          changed = true;
+        }
+      }
+      if (redraw && changed && !disposed) renderAllFrames();
+      return changed;
+    }
+
+    function clearTypingGaze(redraw = false) {
+      clearTimeout(typingResetTimer);
+      typingResetTimer = 0;
+      clearTimeout(pauseTimer);
+      pauseTimer = 0;
+      let changed = typingLookUntil > 0;
+      typingLookUntil = 0;
+      for (const a of activeMainActors()) {
+        if (a.typingEye) {
+          a.typingEye = null;
+          changed = true;
+        }
+        if (a.eyeScan) {
+          a.eyeScan = 0;
+          changed = true;
+        }
+        if (a.typingReadAlong) {
+          a.typingReadAlong = false;
+          if (a.overridePose === 'readAlong') {
+            a.overridePose = null;
+            a.overrideUntil = 0;
+          }
+          changed = true;
+        }
+      }
+      if (redraw && changed && !disposed) renderAllFrames();
+      return changed;
+    }
+
+    const readCachedStageRect = () => {
+      if (!stageRectDirty && cachedStageRect) return cachedStageRect;
+      const r = isFn(hostEl.getBoundingClientRect) ? hostEl.getBoundingClientRect() : null;
+      if (!r || !isFin(r.left) || !isFin(r.top)) return cachedStageRect;
+      const rw = isFin(r.width) && r.width > 0 ? r.width : readStageWidth();
+      const rh = isFin(r.height) && r.height > 0 ? r.height : 44;
+      cachedStageRect = {
+        left: r.left,
+        top: r.top,
+        right: isFin(r.right) && r.right > r.left ? r.right : r.left + rw,
+        bottom: isFin(r.bottom) && r.bottom > r.top ? r.bottom : r.top + rh,
+        width: rw,
+        height: rh,
+      };
+      if (r.width > 0 || r.height > 0) stageRectDirty = false;
+      return cachedStageRect;
+    };
+    readCachedStageRect();
+
+    const applyPointerGazeAt = (px, py, now = nowMs(), forceDemo = false) => {
+      if (disposed || (!forceDemo && (isDocHidden() || isWindowBlurred() || isHostSleeping() || parked))) return false;
+      if (dozing || stageBusy()) {
+        clearPointerGaze(true);
+        return false;
+      }
+      const sr = readCachedStageRect();
+      if (!sr || !isFin(px) || !isFin(py)) return false;
+      const inRange = px >= sr.left - 280 && px <= sr.right + 280 && py >= sr.top - 160 && py <= sr.bottom + 160;
+      if (!inRange) {
+        clearPointerGaze(true);
+        return false;
+      }
+      const mains = visibleMainActors();
+      let changed = false;
+      let anyFollowed = false;
+      for (const a of mains) {
+        const busy =
+          a.dragging ||
+          a.stackedOn ||
+          a.seq ||
+          a.leap ||
+          a.ballisticActive ||
+          (a.overridePose && now < a.overrideUntil) ||
+          now < duetUntil ||
+          (a.typingEye && now < typingLookUntil);
+        if (busy) {
+          if (a.ptrEye || a.ptrBody) {
+            a.ptrEye = null;
+            a.ptrBody = null;
+            changed = true;
+          }
+          continue;
+        }
+        anyFollowed = true;
+        const ax = sr.left + a.x + 48;
+        const ay = sr.top + sr.height - 22;
+        const dx = px - ax;
+        const dy = py - ay;
+        const hx = dx < -22 ? -1 : dx > 22 ? 1 : 0;
+        const vy = dy < -20 ? -1 : dy > 20 ? 1 : 0;
+        const eye =
+          vy < 0
+            ? hx < 0 ? 'upL' : hx > 0 ? 'upR' : 'up'
+            : vy > 0
+              ? hx < 0 ? 'downL' : hx > 0 ? 'downR' : 'down'
+              : hx < 0 ? 'openL' : hx > 0 ? 'openR' : 'open';
+        const body = dx < -60 ? 'turnL' : dx > 60 ? 'turnR' : null;
+        if (a.ptrEye !== eye || a.ptrBody !== body) {
+          a.ptrEye = eye;
+          a.ptrBody = body;
+          changed = true;
+        }
+      }
+      if (!anyFollowed) {
+        if (pointerGazeActive || changed) clearPointerGaze(true);
+        return false;
+      }
+      if (!pointerGazeActive) {
+        pointerGazeActive = true;
+        changed = true;
+      }
+      clearTimeout(ptrGazeResetTimer);
+      ptrGazeResetTimer = setTimeout(() => {
+        ptrGazeResetTimer = 0;
+        if (!disposed) clearPointerGaze(true);
+      }, 4000);
+      if (changed) renderAllFrames(now);
+      return changed;
+    };
+
+    const onWinPointerGaze = (ev) => {
+      if (disposed || isDocHidden() || isWindowBlurred() || isHostSleeping() || parked) return;
+      const now = nowMs();
+      if (now - lastPointerGazeAt < 120) return;
+      lastPointerGazeAt = now;
+      if (dozing || stageBusy()) {
+        if (pointerGazeActive) clearPointerGaze(true);
+        return;
+      }
+      applyPointerGazeAt(Number(ev?.clientX), Number(ev?.clientY), now);
+    };
+    const markStageRectDirty = () => { stageRectDirty = true; };
+    const onDocPtrLeave = () => { if (!disposed) clearPointerGaze(true); };
+
+    if (win && isFn(win.addEventListener)) {
+      const pPassive = { passive: true };
+      const sOpt = { capture: true, passive: true };
+      win.addEventListener('pointermove', onWinPointerGaze, pPassive);
+      win.addEventListener('resize', markStageRectDirty, pPassive);
+      win.addEventListener('scroll', markStageRectDirty, sOpt);
+      cleanups.push(() => {
+        win.removeEventListener?.('pointermove', onWinPointerGaze, pPassive);
+        win.removeEventListener?.('resize', markStageRectDirty, pPassive);
+        win.removeEventListener?.('scroll', markStageRectDirty, sOpt);
+      });
+    }
+    if (doc?.documentElement && isFn(doc.documentElement.addEventListener)) {
+      const pPassive = { passive: true };
+      doc.documentElement.addEventListener('pointerleave', onDocPtrLeave, pPassive);
+      cleanups.push(() => {
+        doc.documentElement?.removeEventListener?.('pointerleave', onDocPtrLeave, pPassive);
+      });
+    }
+
     // 鼠标靠近舞台或切回可见标签页时，0ms 恢复 100ms 灵敏心跳
     const onApproach = () => {
       markActivity();
@@ -5374,9 +5904,11 @@
     const onVisibilityChange = () => {
       if (disposed) return;
       if (!isDocHidden()) {
+        stageRectDirty = true;
         syncPwr();
         return;
       }
+      clearPointerGaze(false);
       clearWorkTimers();
       clearAwaitTimer();
       syncHeartbeat();
@@ -5586,8 +6118,40 @@
         };
         const DEMO = {
           doze: () => startDoze(true),
+          'doze:cuddle': () => {
+            if (dozing) { dozing = false; cuddleDozing = false; cuddleZzzId = null; }
+            streaming = false;
+            if (awaitInput) setAwaitInputState(false);
+            resetHomePositions(false);
+            startDoze(true);
+          },
+          'doze:wake': () => {
+            streaming = false;
+            if (awaitInput) setAwaitInputState(false);
+            if (!dozing) {
+              resetHomePositions(false);
+              startDoze(true);
+            }
+            wakeUp();
+          },
           wake: markActivity,
-          theater: () => { markActivity(); runDuet(pickDuet()); },
+          resetIdle: () => {
+            markActivity();
+            streaming = false;
+            if (awaitInput) setAwaitInputState(false);
+            clearPointerGaze(false);
+            clearTypingGaze(false);
+            duetUntil = 0;
+            for (const e of allActiveEnts()) { e.stackedOn = null; e.perchUntil = 0; resetActorTransient(e); e.y = 0; }
+            resetHomePositions(false);
+          },
+          'user:send': () => {
+            markActivity();
+            streaming = false;
+            if (awaitInput) setAwaitInputState(false);
+            NOTIFY.send();
+          },
+          theater: () => { markActivity(); runDuet(pickDuet(now), { allowReduced: true, fromDemo: true }); },
           campSwitch: () => {
             markActivity();
             const prevC = camp;
@@ -5645,7 +6209,31 @@
           effortHigh: () => NOTIFY['effort-tier']({ tier: 'xhigh' }),
         };
         if (hasOwn(DEMO, kind)) DEMO[kind]();
-        else if (hasOwn(THEATER_SCRIPTS, kind)) { markActivity(); runDuet(kind); }
+        else if (typeof kind === 'string' && kind.startsWith('duet:')) {
+          markActivity();
+          streaming = false;
+          if (awaitInput) setAwaitInputState(false);
+          runDuet(kind.slice(5), { allowReduced: true, fromDemo: true });
+        } else if (typeof kind === 'string' && /^user:gaze-(left|right|up|down)$/.test(kind)) {
+          DEMO.resetIdle();
+          const sr = readCachedStageRect();
+          const mains = visibleMainActors();
+          if (sr && mains.length) {
+            const avgCx = mains.reduce((s, a) => s + a.x + 48, 0) / mains.length;
+            const midX = sr.left + avgCx;
+            const midY = sr.top + sr.height - 22;
+            const dir = kind.slice(10);
+            const pt =
+              dir === 'left'
+                ? [max(sr.left - 240, midX - 140), midY]
+                : dir === 'right'
+                  ? [min(sr.right + 240, midX + 140), midY]
+                  : dir === 'up'
+                    ? [midX, sr.top - 90]
+                    : [midX, sr.bottom + 90];
+            applyPointerGazeAt(pt[0], pt[1], now, true);
+          }
+        } else if (hasOwn(THEATER_SCRIPTS, kind)) { markActivity(); runDuet(kind, { allowReduced: true, fromDemo: true }); }
         else if (typeof kind === 'string' && kind.startsWith('work:')) {
           markActivity();
           if (awaitInput) setAwaitInputState(false);
@@ -5729,17 +6317,64 @@
         const now = nowMs();
         if (awaitInput) setAwaitInputState(false);
         markActivity();
+        const mains = visibleMainActors();
         const workers = workingActors();
-        if (!workers.length) return;
-        const trimmed = String(text || '').replace(/\s+$/, '');
+        if (!mains.length || !workers.length) return;
+        const isNewBurst = now - lastUserTypeAt > 1200;
+        lastUserTypeAt = now;
+        const rawText = String(text || '');
+        const isLongText = rawText.length > 200;
+        const trimmed = rawText.replace(/\s+$/, '');
+        const stageW = readStageWidth();
+
+        clearPointerGaze(false);
+        typingLookUntil = now + 1500;
+        for (const a of mains) {
+          a.typingEye = a.x + 48 > stageW * 0.55 ? 'downL' : 'down';
+        }
+        clearTimeout(typingResetTimer);
+        typingResetTimer = setTimeout(() => {
+          typingResetTimer = 0;
+          if (!disposed && nowMs() >= typingLookUntil) clearTypingGaze(true);
+        }, 1500);
+
+        // 空闲那只：每阵（间隔 > 1.2s）点一次头；长文本（> 200 字）切换为 readAlong 看着
+        if (!streaming) {
+          for (const p of mains) {
+            if (workers.includes(p) || p.dragging || p.stackedOn) continue;
+            if (isNewBurst && !reducedMotion) {
+              p.nodY = PX;
+              p.nodUntil = now + 140;
+              p.burstNodCount = (p.burstNodCount || 0) + 1;
+            }
+            const canRead = !p.overridePose || now >= p.overrideUntil || p.typingReadAlong;
+            if (isLongText && canRead) {
+              if (!p.typingReadAlong || p.overridePose !== 'readAlong') {
+                startClip(p, 'readAlong', 1600, { sym: null });
+              } else {
+                p.overrideUntil = now + 1600;
+              }
+              p.typingReadAlong = true;
+            } else if (!isLongText && p.typingReadAlong) {
+              p.typingReadAlong = false;
+              if (p.overridePose === 'readAlong') {
+                p.overridePose = null;
+                p.overrideUntil = 0;
+              }
+            }
+          }
+        }
+
         if (/[?？]$/.test(trimmed)) {
           for (const w of workers) startClip(w, 'tilt', 750, { rot: -9, sym: 'q' });
         } else if (/[!！]$/.test(trimmed)) {
           for (const w of workers) startClip(w, 'wow', 700, { sym: 'bang' });
         } else {
           for (const w of workers) {
-            w.nodY = PX; // 打字点头：整格下沉 1 格
-            w.nodUntil = now + 140;
+            if (!reducedMotion) {
+              w.nodY = PX; // 打字点头：整格下沉 1 格
+              w.nodUntil = now + 140;
+            }
             w.eyeScan = 0;
           }
           clearTimeout(pauseTimer);
@@ -5783,6 +6418,13 @@
           reducedMotion,
           // 生态联动与按需渲染遥测只读诊断
           dozing,
+          cuddleDozing,
+          cuddleZzzId,
+          lastDuetName,
+          gaze: {
+            active: pointerGazeActive,
+            typing: typingLookUntil > now,
+          },
           orchestrator,
           rimLight: { active: rim.on, strength: round(rim.s * 100) / 100, toneKey: rim.t },
           habitat: {
@@ -5833,14 +6475,32 @@
             const a = actors[id];
             const rect = a.el ? a.el.getBoundingClientRect() : null;
             const fx = a.lastFx || {};
+            const aPose = resolvePoseFor(a, now);
+            const activeTypingEye = a.typingEye && now < typingLookUntil
+              ? (a.eyeScan === -1 ? 'downL' : a.eyeScan === 1 ? 'downR' : a.typingEye)
+              : null;
+            const effEye = activeTypingEye || a.ptrEye || (a.eyeScan === -1 ? 'openL' : a.eyeScan === 1 ? 'openR' : 'open');
+            const effBodyTurn = !activeTypingEye ? a.ptrBody || null : null;
+            const aSym =
+              awaitInput && a === pickAlertActor()
+                ? 'bang'
+                : a.sym && now < a.symUntil
+                  ? a.sym
+                  : dozing && aPose === 'sleep'
+                    ? (cuddleDozing && cuddleZzzId && a.id !== cuddleZzzId ? null : dozeSymFor(a))
+                    : null;
             return {
               id,
               x: a.x,
               y: a.y,
               footY: round(computeWorldFootY(a)),
               worldCx: round(getEntWorldCx(a)),
-              pose: resolvePoseFor(a, now),
-              sym: awaitInput && a === pickAlertActor() ? 'bang' : a.sym && now < a.symUntil ? a.sym : null,
+              pose: aPose,
+              sym: aSym,
+              eye: effEye,
+              bodyTurn: effBodyTurn,
+              nodActive: now < a.nodUntil,
+              burstNodCount: a.burstNodCount || 0,
               rot: effectiveRot(a, now),
               pokeCount: a.pokeCount,
               stackedOn: a.stackedOn,
@@ -5906,6 +6566,8 @@
         dragRafPending = false;
         if (resizeRaf && cAF) { try { cAF(resizeRaf); } catch {} resizeRaf = 0; }
         clearTimeout(pauseTimer);
+        clearTimeout(typingResetTimer);
+        clearTimeout(ptrGazeResetTimer);
         clearTimeout(theaterTimer);
         pendingTimers.forEach((t) => clearTimeout(t));
         pendingTimers.clear();

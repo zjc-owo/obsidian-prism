@@ -857,6 +857,16 @@
       if (window.__agClaudeStyle && typeof window.__agClaudeStyle.sync === 'function') {
         window.__agClaudeStyle.sync();
       }
+      const vpAfter = document.querySelector('[data-testid="autoscroll-viewport"]');
+      if (vpAfter) {
+        vpAfter.scrollTop = vpAfter.scrollHeight;
+        requestAnimationFrame(() => {
+          const v2 = document.querySelector('[data-testid="autoscroll-viewport"]');
+          if (v2 && v2.scrollHeight - v2.clientHeight - v2.scrollTop <= 80) {
+            v2.scrollTop = v2.scrollHeight;
+          }
+        });
+      }
       if (sim.winBlurSim) document.documentElement.setAttribute('data-ag-cs-win-blur', '1');
       if (sim.thoughtDemo) await mountThoughtDemoIfNeeded();
     } catch (err) {
@@ -1375,6 +1385,8 @@
         const thoughtSlot = host.querySelector('[data-sim-thought-demo-slot="1"]');
         if (thoughtSlot) populateThoughtDemoDom(thoughtSlot);
       }
+      const initVp = host.querySelector('[data-testid="autoscroll-viewport"]');
+      if (initVp) initVp.scrollTop = initVp.scrollHeight;
     }
 
     syncComposerPopovers();
