@@ -19,6 +19,19 @@ Four dark & daylight themes · A living 512K context vial · Reasoning effort sl
   <a href="./NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
 
+</div>
+
+> [!IMPORTANT]
+> **Unofficial Fork Notice**
+>
+> This repository is an **unofficial modified version** (fork) of [RMvdesi/obsidian-prism](https://github.com/RMvdesi/obsidian-prism), modified by [@zjc-owo](https://github.com/zjc-owo) from `2026-11-26` to `2026-11-28` based on upstream commit `41cc481`. The main changes are the Direction A UI redesign and new behaviors/animations for the pixel companions (crab + cat).
+>
+> This modified version is **not** an official release of Obsidian Prism; the original author [@RMvdesi](https://github.com/RMvdesi) is not involved in and does not endorse this fork. For official downloads and upstream bug reports, please visit [RMvdesi/obsidian-prism](https://github.com/RMvdesi/obsidian-prism) ([Upstream Releases](https://github.com/RMvdesi/obsidian-prism/releases) / [Upstream Issues](https://github.com/RMvdesi/obsidian-prism/issues)). For issues specific to this modified version, please open an [Issue](https://github.com/zjc-owo/obsidian-prism/issues) in this repository.
+>
+> See Section 4 of [`NOTICE`](./NOTICE) for the full list of modified files and summary of changes; this modified version is likewise distributed under [`GPL-3.0-only`](./LICENSE).
+
+<div align="center">
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/hero-dark.webp" />
   <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/hero-light.webp" />

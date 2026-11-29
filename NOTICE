@@ -73,3 +73,205 @@ Design & interaction inspiration is also gratefully credited to:
 Obsidian Prism is an independent open-source project and is not affiliated with
 or endorsed by Google LLC. "Antigravity" and "Google" are trademarks or product
 names of Google LLC, referenced solely to describe compatibility.
+
+================================================================================
+4. MODIFICATIONS IN THIS DISTRIBUTION (GPL-3.0 SECTION 5(a))
+================================================================================
+
+This distribution is an unofficial modified version (fork) of Obsidian Prism
+(https://github.com/RMvdesi/obsidian-prism). It is NOT an official release of
+Obsidian Prism, and the original author RMvdesi is not involved in and does not
+endorse this distribution.
+
+Modifications Copyright (C) 2026 zjc-owo (https://github.com/zjc-owo/obsidian-prism)
+All modifications in this distribution are licensed under the GNU General Public
+License v3.0 (GPL-3.0-only), the same license as the upstream work.
+
+Base upstream commit: 41cc481
+Modification dates:   2026-11-26 to 2026-11-28
+
+Summary of major modifications (70 commits, 41cc481..e98c583):
+
+  - Direction A Design Tokens, Typography & Surface Unification:
+    Added Direction A visual/color/typography tokens, host font stack and
+    compact geometry scale, model-camp synchronization, unified monochrome
+    breathing running indicators and card-style popovers, and removed the
+    periodic model picker, crystal bar, ambient intensity control, and
+    background ripple/aura/rim canvas effects.
+
+  - Composer Bottom Bar, Context/Speed Popovers & Compact Model Menu:
+    Redesigned the composer bottom bar, context/speed popovers, and 5-level
+    compact model menu in the Direction A card style; rewrote
+    `pulse-vial-bridge.js` as a readable data adapter (retiring `vial-core.js`),
+    stabilized main-conversation occupancy and per-conversation warn/danger
+    hysteresis, added subagent row and Gemini quota pool labeling, and fixed
+    clamp/MutationObserver loop and accessibility edge cases.
+
+  - Reasoning Effort Card & Effort Core:
+    Extracted `vendor/effort-slider/effort-core.js` and added a Direction A
+    popover reasoning effort card with a segmented track (including Auto),
+    sliding glow thumb, model-row click tier carry-over, unified trigger effort
+    tier labels, model-only host menu integration, and gesture-ownership and
+    recovery guards.
+
+  - Home Studio Panel:
+    Redesigned `home-studio-panel.js` to the Direction A card language with
+    aligned typography tokens, tightened stat cards, a 52-week activity heatmap
+    with streaks, and midnight cache refresh handling.
+
+  - Side-by-Side Thought Translation Card:
+    Updated `vendor/thought-translator/` with a Direction A side-by-side
+    thought translation comparison card preserving source code formatting and
+    streaming card state.
+
+  - Pixel Companions (Dual Crab + Cat & New Behaviors):
+    Extended `dual-mascot-rig.js` with crab+cat dual default companions,
+    anti-occlusion clearance and narrow-viewport hiding, working acts driven by
+    throttled host step-list verb scanning, partner rotation, critical-moment
+    alerts, idle duets, user interactions, scroll-up translucency, widened
+    chase runway, and focus/sleep guards.
+
+  - Tests, Offline Workbench & Operations Documentation:
+    Added ten `test/direction-a-*.test.mjs` unit and headless Chromium E2E test
+    suites with `test/helpers/chromium.mjs`, updated existing regression suites
+    and offline workbench mocks (adding `workbench/mascot-gallery.html`,
+    `workbench/model-menu-mock.html`, and `workbench/thought-mock.html`;
+    removing `workbench/periodic-demo.html` and retired effect tests), and
+    added `docs/ops/README.md`.
+
+Complete list of changed files (from `git diff --name-status 41cc481 e98c583`;
+this `NOTICE` file is additionally updated with this Section 4, and `README.md`
+/ `README.en.md` carry the corresponding fork notices):
+
+Added (16):
+  docs/ops/README.md
+  test/direction-a-acts-idle.test.mjs
+  test/direction-a-acts.test.mjs
+  test/direction-a-composer.test.mjs
+  test/direction-a-crab.test.mjs
+  test/direction-a-effort-card.test.mjs
+  test/direction-a-home.test.mjs
+  test/direction-a-model-menu.test.mjs
+  test/direction-a-running-indicators.test.mjs
+  test/direction-a-thought.test.mjs
+  test/direction-a-tokens.test.mjs
+  test/helpers/chromium.mjs
+  vendor/effort-slider/effort-core.js
+  workbench/mascot-gallery.html
+  workbench/model-menu-mock.html
+  workbench/thought-mock.html
+
+Modified (86):
+  README.en.md
+  README.md
+  cdp.js
+  config.example.json
+  dual-mascot-rig.js
+  home-studio-panel.js
+  i18n-core.js
+  i18n-locales.js
+  inject.js
+  model-glyph-crystal.js
+  pulse-vial-bridge.js
+  settings-panel.js
+  sidecars/daemon/addon-registry.mjs
+  sidecars/daemon/main.mjs
+  sidecars/daemon/storage-guard-ui.mjs
+  stream-choreography.js
+  style.css
+  test/addon-registry.test.mjs
+  test/auto-update.test.mjs
+  test/bundle.test.mjs
+  test/channel1-reflow-and-gpu-blur.test.mjs
+  test/dual-mascot-rig.test.mjs
+  test/gates/repo-hygiene.test.mjs
+  test/host-enhancer.test.mjs
+  test/i18n-core.test.mjs
+  test/installer.test.mjs
+  test/model-selector-resilience.test.mjs
+  test/motion-engine.test.mjs
+  test/omni-client.test.mjs
+  test/perf-optimizations.test.mjs
+  test/prompt-suggester.test.mjs
+  test/pulse-vial-bridge.test.mjs
+  test/security-fe-slim.test.mjs
+  test/sidebar-hover-cascade-and-css-flatten.test.mjs
+  test/step-plan-style.test.mjs
+  test/storage-archive-workbench.test.mjs
+  test/thought-and-settings.test.mjs
+  test/usage-core.test.mjs
+  test/v107-beta2-thought-proxy.test.mjs
+  test/v107-beta2-ui.test.mjs
+  test/v107-beta3-compact-ctx.test.mjs
+  test/v107-beta3-qa-spinner.test.mjs
+  test/v107-beta3-slider-slash.test.mjs
+  test/v107-beta4-features.test.mjs
+  test/v107-bundle-cache.test.mjs
+  test/v107-channel6-inline-diff.test.mjs
+  test/v107-notranslate-deadcode.test.mjs
+  test/v107-settings-and-fullscreen.test.mjs
+  test/v107-settings-modules-fps.test.mjs
+  test/v107-sidebar-resize-perf.test.mjs
+  test/v107-wave3-canvas-i18n-perf.test.mjs
+  test/v107-wave3-daemon-perf.test.mjs
+  test/v107-wave3-ui-perf.test.mjs
+  test/v108-i18n-and-host-off.test.mjs
+  test/v108-issue57-58.test.mjs
+  test/v108-periodic-lock-and-cssom.test.mjs
+  test/v108-split-view-multipane.test.mjs
+  test/v234-compat.test.mjs
+  test/v235-effort-and-locked-selectors.test.mjs
+  test/vendor-coexist.test.mjs
+  test/workbench.test.mjs
+  ui-runtime.js
+  usage-core.js
+  vendor/effort-slider/slider-coexist.js
+  vendor/effort-slider/upstream-client.js
+  vendor/host-i18n/host-i18n-runtime.js
+  vendor/omni-viewer/omni-client.js
+  vendor/prompt-suggester/suggester-client.js
+  vendor/pulse-dashboard/inline-fallback.js
+  vendor/pulse-dashboard/sidecars/panel/context.mjs
+  vendor/pulse-dashboard/sidecars/panel/metrics.mjs
+  vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs
+  vendor/pulse-dashboard/sidecars/panel/store.mjs
+  vendor/sidebar-studio/sidebar-client.js
+  vendor/thought-translator/thought-client.js
+  vendor/thought-translator/thought-settings-ui.js
+  vendor/wallpaper/wallpaper-client.js
+  workbench/app.js
+  workbench/index.html
+  workbench/replica.css
+  workbench/replica.js
+  workbench/server.cjs
+  workbench/studio.html
+  workbench/studio.js
+  workbench/styles/v2-components.css
+  workbench/styles/v2-tokens.css
+
+Deleted (22):
+  conv-aura.js
+  crystal-prism-core.js
+  home-ripple-host.js
+  prism-rim-canvas.js
+  ripple-core.js
+  test/crystal-prism-core.test.mjs
+  test/home-ripple-165hz-smooth-sleep.test.mjs
+  test/periodic-picker.test.mjs
+  test/ripple-core.test.mjs
+  test/v107-vram-reclaim.test.mjs
+  test/v108-conv-ripple.test.mjs
+  test/vial-core.test.mjs
+  vendor/periodic-picker/audio-fx.js
+  vendor/periodic-picker/bento-ui.js
+  vendor/periodic-picker/host-bridge.js
+  vendor/periodic-picker/keyboard-3d-gl.js
+  vendor/periodic-picker/model-catalog.js
+  vendor/periodic-picker/oled-cyber-screen.js
+  vendor/periodic-picker/pbr-grain-assets.js
+  vendor/periodic-picker/periodic-picker.js
+  vial-core.js
+  workbench/periodic-demo.html
+
+Renamed (0):
+  (none)

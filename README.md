@@ -19,6 +19,19 @@
   <a href="./NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
 
+</div>
+
+> [!IMPORTANT]
+> **非官方修改版声明（Unofficial Fork Notice）**
+>
+> 本仓库是 [RMvdesi/obsidian-prism](https://github.com/RMvdesi/obsidian-prism) 的**非官方修改版**（fork），由 [@zjc-owo](https://github.com/zjc-owo) 于 `2026-11-26` 至 `2026-11-28` 基于上游提交 `41cc481` 修改，主要改动是 Direction A 界面重做和像素伙伴（螃蟹 + 猫）的新动作。
+>
+> 本修改版**不是** Obsidian Prism 官方发布，原作者 [@RMvdesi](https://github.com/RMvdesi) 没有参与，也不为本修改版背书。原版下载与原版问题反馈请前往上游仓库 [RMvdesi/obsidian-prism](https://github.com/RMvdesi/obsidian-prism)（[原版 Releases](https://github.com/RMvdesi/obsidian-prism/releases) / [原版 Issues](https://github.com/RMvdesi/obsidian-prism/issues)）；本修改版相关问题请在本仓库提交 [Issue](https://github.com/zjc-owo/obsidian-prism/issues)。
+>
+> 完整改动清单见 [`NOTICE`](./NOTICE) 第 4 节；本修改版同样以 [`GPL-3.0-only`](./LICENSE) 发布。
+
+<div align="center">
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/hero-dark.webp" />
   <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/hero-light.webp" />
